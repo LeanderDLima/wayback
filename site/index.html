@@ -3,228 +3,215 @@
 <head>
 <meta charset="utf-8">
 <title>WAYBACK</title>
-<meta name="claude:search" content="Website for WAYBACK, an offline parking finder app for Android. True black page with a live 3D arrow lit by a red light. The arrow follows the visitor down the page and points at the download button, which plays the part of the parked car. Also explains the app's screen, garage details, sensors and permissions. A product landing page.">
+<meta name="claude:search" content="Website for WAYBACK, an offline parking finder app for Android. The page is a car park: it goes down through painted levels in red, yellow, blue and green. A live 3D arrow is lit by a coloured light. The arrow follows the visitor down the page and points at the download button, which plays the part of the parked car. Also explains the app's screen, garage details, sensors and permissions. A product landing page.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="An offline parking finder for Android. One press when you leave the car, one arrow when you come back.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24'/%3E%3Cpath d='M50 16 80 80 50 66 20 80z' fill='%23ff2d2a' stroke='%23ff2d2a' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#000000">
 <style>
 @font-face{font-family:"Inter Tight";src:url(inter-tight.woff2) format("woff2");font-weight:100 900;font-display:swap}
-@font-face{font-family:Back;src:url(back.woff2) format("woff2");font-display:block}
-:root{color-scheme:dark;--red:#ff2d2a;--soft:#ffffffb8;--faint:#ffffff8a;--line:#ffffff1f;--gut:max(5vw,20px)}
+@font-face{font-family:Back;src:url(back.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--red:#ff2d2a;--gut:max(5vw,20px)}
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;background:#000}
-body{margin:0;background:#000;color:#fff;font:400 17px/1.5 "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.005em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+html{scroll-behavior:smooth;background:#000;overflow-x:clip}
+body{margin:0;background:#000;color:#fff;font:400 18px/1.45 "Inter Tight",Inter,system-ui,sans-serif;letter-spacing:-.005em;overflow-x:clip;-webkit-font-smoothing:antialiased}
 h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}
-h1,h2{font-weight:600;letter-spacing:-.04em;line-height:1.02;text-wrap:balance}
-h2{font-size:clamp(34px,5.4vw,68px)}
-h3{font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
-p{color:var(--soft);text-wrap:pretty}
-a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px;text-decoration-color:var(--faint)}
-a:hover{text-decoration-color:#fff}
-:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:8px}
-section{padding-inline:var(--gut)}
-.in{max-width:1180px;margin-inline:auto}
+h1,h2{font-weight:700;letter-spacing:-.045em;line-height:1}
+h2{font-size:clamp(40px,6.6vw,92px)}
+/* The name is the rule: the way there is modern, the way back is terminal. */
+h1 b,h2 b{display:block;font:400 .86em/1.08 Back,monospace;letter-spacing:-.07em}
+p{text-wrap:pretty}
+a{color:inherit;text-underline-offset:4px;text-decoration-thickness:1px}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:8px}
+section{position:relative;padding:clamp(76px,10vw,150px) var(--gut);overflow:clip}
+.in{position:relative;max-width:1180px;margin-inline:auto}
 img{display:block;max-width:100%;height:auto}
-/* Room on the right for the dial that rides along. */
-@media(min-width:861px) and (max-width:1560px){#screen,#sure,#garage,#more,#privacy{padding-right:180px}}
+/* Level numbers, painted on the wall. */
+[data-l]::before{content:attr(data-l);position:absolute;right:.07em;top:-.07em;font:400 clamp(170px,36vw,540px)/.9 Back,monospace;letter-spacing:-.09em;color:var(--paint);pointer-events:none}
+@media(min-width:861px) and (max-width:1560px){section[data-l]{padding-right:180px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 
 <style>
-nav{position:absolute;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:28px;padding:22px var(--gut)}
-.mark{margin-right:auto;display:flex;align-items:baseline;font-size:23px;font-weight:700;letter-spacing:-.01em;text-decoration:none}
-.mark b{font:400 23px/1 Back,monospace;margin-left:1px}
-.mark i{align-self:center;width:8px;height:8px;border-radius:9px;background:var(--red);margin-left:8px}
-nav a:not(.mark){font-size:16px;color:var(--soft);text-decoration:none;padding:10px 0}
+nav{position:absolute;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:26px;padding:20px var(--gut)}
+.mark{margin-right:auto;display:flex;align-items:baseline;font-size:25px;font-weight:700;letter-spacing:-.01em;text-decoration:none}
+.mark b{font:400 25px/1 Back,monospace;margin-left:1px}
+.mark i{align-self:center;width:9px;height:9px;border-radius:9px;background:var(--red);margin-left:8px}
+nav a:not(.mark){font:400 16px/1 Back,monospace;letter-spacing:-.03em;color:#ffffffc9;text-decoration:none;padding:14px 0}
 nav a:not(.mark):hover{color:#fff}
-.hero{min-height:max(100svh,640px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4vw;padding-block:90px 50px}
-.hero h1{font-size:clamp(46px,7vw,98px)}
-.hero p{font-size:clamp(17px,1.5vw,20px);max-width:31em;margin-top:26px}
-.hero p+p{margin-top:14px}
+.hero{min-height:max(100svh,640px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4vw;padding-block:90px 50px;overflow-x:clip;overflow-y:visible}
+h1{font-size:clamp(54px,8vw,118px)}
+.hero p{font-size:clamp(19px,1.7vw,23px);max-width:21em;margin-top:28px;color:#ffffffd0}
+.hero p b{font-weight:600;color:#fff}
 .spot{display:grid;justify-items:center}
-.slot{width:min(100%,470px,58svh);aspect-ratio:1}
-.far{font-size:clamp(54px,6vw,86px);font-weight:600;letter-spacing:-.045em;line-height:1;margin-top:40px;font-feature-settings:"tnum"}
-.far small{font-size:.38em;color:var(--faint);margin-left:.12em;letter-spacing:-.02em}
-.state{font-size:16px;color:var(--soft);margin-top:8px;min-height:1.5em}
+.slot{position:relative;width:min(100%,470px,58svh);aspect-ratio:1}
+.far{font:400 clamp(64px,7vw,104px)/1 Back,monospace;letter-spacing:-.09em;margin-top:42px}
+.far small{font-size:.5em;color:var(--red);margin-left:.16em}
+.state{font:400 16px/1.4 Back,monospace;letter-spacing:-.03em;color:#ffffffb0;margin-top:6px;min-height:1.4em}
 @media(max-width:860px){
- nav{gap:20px;padding-block:16px}nav .opt{display:none}
- .hero{grid-template-columns:minmax(0,1fr);gap:26px;padding-block:84px 40px;min-height:0}
- .spot{order:-1}.slot{width:min(76vw,44svh)}.far{margin-top:26px;font-size:54px}
+ nav{gap:20px;padding-block:14px}
+ .hero{grid-template-columns:minmax(0,1fr);gap:30px;padding-block:78px 60px;min-height:0}
+ .spot{order:-1}.slot{width:min(76vw,42svh)}.far{margin-top:26px;font-size:60px}
  .hero p{margin-top:18px}
 }
 /* Until the arrow knows where it is, nothing else is in focus either. */
-nav,.hero>div:first-child,main>section:not(.hero){transition:filter .38s ease-out,opacity .6s}
+nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 .lost{overflow:hidden}
-.lost nav,.lost .hero>div:first-child,.lost main>section:not(.hero),.lost footer{filter:blur(var(--b,14px));opacity:.4}
+.lost nav,.lost .hero>div:first-child{filter:blur(var(--b,14px));opacity:.4}
 </style>
 <nav>
  <a class="mark" href="#top" aria-label="WAYBACK">WAY<b aria-hidden="true">BACK</b><i></i></a>
- <a class="opt" href="#screen">The screen</a><a class="opt" href="#garage">Underground</a><a href="#privacy">Privacy</a>
- <a href="https://github.com/LeanderDLima/wayback">GitHub</a>
+ <a href="#privacy">privacy</a><a href="https://github.com/LeanderDLima/wayback">github</a>
 </nav>
 
 <main id="top">
 <section class="hero">
  <div>
-  <h1>Your car is down&nbsp;there.</h1>
-  <p>WAYBACK is a parking finder for Android that works with no internet at all. Press once when you leave the car. Follow one arrow when you come back.</p>
-  <p>On this page the download is the car, so the arrow already knows where it's going.</p>
+  <h1>Your car is <b>down there.</b></h1>
+  <p>A parking finder for Android. <b>Press once</b> when you leave the car. <b>Follow the arrow</b> back. No internet, ever.</p>
  </div>
  <div class="spot">
   <div class="slot" id="slotHero"></div>
   <div class="far" aria-hidden="true"><span id="far">0</span><small>m</small></div>
-  <div class="state" id="state">Straight line, not a scrolling route.</div>
+  <div class="state" id="state">to the download. start walking.</div>
  </div>
 </section>
 
 <style>
-#screen{padding-block:clamp(70px,11vw,160px)}
-.tri{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,370px) minmax(0,1fr);gap:clamp(28px,5vw,76px);margin-top:clamp(40px,6vw,84px)}
-.shot{border-radius:46px;box-shadow:0 0 0 1px #ffffff2e,0 0 0 9px #0c0c0d,0 0 0 10px #ffffff24}
-.tri>div{display:flex;flex-direction:column;justify-content:space-between;gap:48px}
-.tri .l{padding-block:13% 24%;text-align:right}
-.tri .r{padding-block:7% 6%}
-.tri p{margin-top:7px}
-@media(max-width:860px){.tri{grid-template-columns:minmax(0,1fr)}.tri img{order:-1;width:min(82%,330px);margin-inline:auto;border-radius:38px}.tri>div,.tri .l,.tri .r{text-align:left;padding:0;gap:30px}}
+#screen{background:#ff2d2a;color:#000;--paint:#e81512}
+.tri{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:clamp(34px,8vw,120px);align-items:center;margin-top:clamp(40px,5vw,70px)}
+.shot{border-radius:46px;box-shadow:0 0 0 10px #000,0 34px 60px -20px #0009}
+.tri li{list-style:none;font-size:clamp(25px,3vw,42px);font-weight:600;letter-spacing:-.035em;line-height:1.1}
+.tri li+li{margin-top:clamp(26px,3.4vw,50px)}
+.tri li span{display:block;font:400 clamp(17px,1.5vw,20px)/1.35 Back,monospace;letter-spacing:-.04em;margin-top:9px}
+@media(max-width:860px){.tri{grid-template-columns:minmax(0,1fr)}.tri .shot{width:min(80%,320px);margin-inline:auto;border-radius:38px}}
 </style>
-<section id="screen"><div class="in">
- <h2>One screen. The rest stays out of the way.</h2>
+<section id="screen" data-l="B1"><div class="in">
+ <h2>One screen. <b>One arrow.</b></h2>
  <div class="tri">
-  <div class="l">
-   <div><h3>The red light is your car</h3><p>It sits on the compass where the car is. The arrow is a solid object lit by it, so the side facing your car is the side that glows.</p></div>
-   <div><h3>The number is what helps most</h3><p>Distance while GPS can be trusted. Your level when it can't.</p></div>
-  </div>
   <img class="shot" src="return.webp" width="640" height="1387" alt="The WAYBACK screen: a white arrow lit red from the upper right, 124 metres, 28 degrees right, and the parking record B2, zone C, row 14, pillar C-08, slot 142">
-  <div class="r">
-   <div><h3>Small movements count</h3><p>The gyroscope turns the arrow and magnetic north keeps correcting it, so a steel pillar doesn't throw it off.</p></div>
-   <div><h3>Readings, if you want them</h3><p>GPS error, compass error, tilt and heading sit in the corners. Tap the dial for everything behind them, or switch them off.</p></div>
-   <div><h3>A record, not a pin</h3><p>Level, zone, row, pillar, slot, notes and a photo. All optional.</p></div>
-  </div>
+  <ul>
+   <li>The red light is your car.<span>it really lights the arrow.</span></li>
+   <li>The big number is what helps most.<span>metres outside. your level inside.</span></li>
+   <li>Turn a little, it turns a little.<span>gyroscope first, compass second.</span></li>
+  </ul>
  </div>
 </div></section>
 
 <style>
-#sure{padding-block:clamp(50px,8vw,120px)}
-#sure .in>p{font-size:20px;max-width:34em;margin-top:22px}
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,3vw,44px);margin-top:clamp(34px,5vw,64px)}
-.three figcaption{margin-top:20px;color:var(--soft)}
-.three b{display:block;color:#fff;font-size:21px;font-weight:600;letter-spacing:-.02em}
-@media(max-width:700px){.three{grid-template-columns:minmax(0,1fr);gap:26px}.three figure{display:grid;grid-template-columns:44% minmax(0,1fr);gap:20px;align-items:center}.three figcaption{margin:0}}
+#sure{background:#ffd21f;color:#000;--paint:#f5c200}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,44px);margin-top:clamp(40px,5vw,70px)}
+.three img{border-radius:50%;background:#000}
+.three b{display:block;font:400 clamp(28px,3.6vw,50px)/1 Back,monospace;letter-spacing:-.08em;margin-top:22px}
+.three figcaption{font-size:20px;font-weight:500;line-height:1.25}.three b+span{display:block;margin-top:8px}
+@media(max-width:700px){.three{grid-template-columns:minmax(0,1fr);gap:22px}.three figure{display:grid;grid-template-columns:46% minmax(0,1fr);gap:20px;align-items:center}.three b{margin:0}}
 </style>
-<section id="sure"><div class="in">
- <h2>When it isn't sure, it goes out of focus.</h2>
- <p>The less WAYBACK knows, the blurrier the arrow gets. It also tells you why, in words.</p>
+<section id="sure" data-l="B2"><div class="in">
+ <h2>Not sure? <b>It goes blurry.</b></h2>
  <div class="three">
-  <figure><img src="sharp.webp" width="520" height="520" alt="Sharp white arrow on the compass"><figcaption><b>±5 m</b>Sharp. Walk.</figcaption></figure>
-  <figure><img src="weak.webp" width="520" height="520" alt="Slightly blurred arrow on the compass"><figcaption><b>±35 m</b>Soft. Roughly that way.</figcaption></figure>
-  <figure><img src="lost.webp" width="520" height="520" alt="Heavily blurred arrow on the compass"><figcaption><b>No signal</b>It stops pretending and shows your level.</figcaption></figure>
+  <figure><img src="sharp.webp" width="520" height="520" alt="Sharp white arrow on the compass"><figcaption><b>±5 m</b><span>Sharp. Walk.</span></figcaption></figure>
+  <figure><img src="weak.webp" width="520" height="520" alt="Slightly blurred arrow on the compass"><figcaption><b>±35 m</b><span>Soft. Roughly that way.</span></figcaption></figure>
+  <figure><img src="lost.webp" width="520" height="520" alt="Heavily blurred arrow on the compass"><figcaption><b>lost</b><span>Stops guessing. Shows your level.</span></figcaption></figure>
  </div>
 </div></section>
 
 <style>
-#garage{background:#fff;color:#000;padding-block:clamp(64px,9vw,130px)}
-#garage p{color:#000000ad}
-.board{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.5fr 1.25fr;margin:clamp(34px,5vw,64px) 0 0;border-radius:clamp(18px,3.4vw,44px);overflow:hidden;background:#000;color:#fff}
-.board div{padding:clamp(14px,2.6vw,38px) 4px clamp(12px,2.2vw,32px);text-align:center}
+#garage{background:#1f4fff;--paint:#1a43e0}
+.board{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.5fr 1.25fr;margin:clamp(40px,5vw,70px) 0 0;border-radius:clamp(18px,3.4vw,44px);overflow:hidden;background:#000}
+.board div{padding:clamp(14px,2.6vw,38px) 4px clamp(14px,2.2vw,32px);text-align:center}
 .board div+div+div{border-left:1px solid #ffffff2b}
-.board div:first-child{background:var(--red)}
-.board dt{font-size:clamp(13px,1.4vw,18px);color:#ffffffa6}.board div:first-child dt{color:#ffffffe6}
-.board dd{font-size:clamp(23px,7.2vw,96px);font-weight:700;letter-spacing:-.05em;line-height:1.05}
-.two{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(26px,4vw,60px);margin-top:clamp(34px,5vw,64px)}
-.two p{margin-top:8px}
+.board div:first-child{background:#fff;color:#000}
+.board dt{font-size:clamp(13px,1.4vw,18px);opacity:.7}
+.board dd{font:400 clamp(25px,7.4vw,98px)/1.05 Back,monospace;letter-spacing:-.1em}
+.two{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(26px,4vw,60px);margin-top:clamp(40px,5vw,66px)}
+.two b{display:block;font:400 clamp(30px,3.6vw,50px)/1 Back,monospace;letter-spacing:-.08em;margin-bottom:10px}
+.two p{font-size:20px;line-height:1.3;max-width:17em}
 @media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section id="garage"><div class="in">
- <h2>GPS stops at the ramp. The paint on the wall doesn't.</h2>
- <dl class="board"><div><dt>Level</dt><dd>B2</dd></div><div><dt>Zone</dt><dd>C</dd></div><div><dt>Row</dt><dd>14</dd></div><div><dt>Pillar</dt><dd>C-08</dd></div><div><dt>Slot</dt><dd>142</dd></div></dl>
+<section id="garage" data-l="B3"><div class="in">
+ <h2>GPS dies at the ramp. <b>Paint doesn't.</b></h2>
+ <dl class="board"><div><dt>Level</dt><dd>B2</dd></div><div><dt>Zone</dt><dd>C</dd></div><div><dt>Row</dt><dd>14</dd></div><div><dt>Pillar</dt><dd>C08</dd></div><div><dt>Slot</dt><dd>142</dd></div></dl>
  <div class="two">
-  <div><h3>One tap while you're there</h3><p>Pick the level as you walk off. Save the garages you use a lot and it knows their levels, entrances and height limit.</p></div>
-  <div><h3>“About 6 m below you”</h3><p>On phones with a barometer, air pressure tells it how far up or down the car is, for about 40 minutes after you park.</p></div>
-  <div><h3>Steps fill the gaps</h3><p>When the signal drops, your steps keep the distance moving for a while. It says so, and gives up before it turns into guessing.</p></div>
+  <p><b>1 tap</b>saves the level while you walk off.</p>
+  <p><b>~6 m down</b>is where the car is, felt from air pressure. For about 40 minutes.</p>
+  <p><b>94 steps</b>since the signal died. Your feet keep the count going.</p>
  </div>
 </div></section>
 
 <style>
-#more{padding-block:clamp(70px,10vw,150px)}
-#more .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(34px,7vw,110px);align-items:start}
-#more ul{list-style:none;border-top:1px solid var(--line)}
-#more li{padding:20px 0;border-bottom:1px solid var(--line);color:var(--soft)}
-#more li b{display:block;color:#fff;font-weight:600;font-size:20px;letter-spacing:-.02em}
-#more .shot{margin-top:48px;width:min(100%,330px)}
-@media(max-width:860px){#more .in{grid-template-columns:minmax(0,1fr)}#more .shot{width:min(82%,330px);margin-inline:auto;border-radius:38px}}
+#more{--paint:#141416}
+#more ul{list-style:none;margin-top:clamp(34px,4vw,60px)}
+#more li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 30px;align-items:baseline;padding:clamp(16px,1.9vw,26px) 0;border-top:1px solid #ffffff26;font-size:clamp(25px,3.1vw,44px);font-weight:600;letter-spacing:-.035em;line-height:1.1}
+#more li span{font:400 clamp(17px,1.6vw,22px)/1.35 Back,monospace;letter-spacing:-.04em;color:var(--c)}
+#more div.dots{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 0 -8px}
+.dots button{width:44px;height:44px;padding:8px;border:0;background:none;cursor:pointer;border-radius:50%}
+.dots button i{display:block;width:28px;height:28px;border-radius:50%;background:var(--c);transition:transform .3s cubic-bezier(.3,1.8,.5,1)}
+.dots button[aria-pressed=true] i{transform:scale(.62);outline:2.5px solid var(--c);outline-offset:7px}
+@media(max-width:700px){#more li{grid-template-columns:minmax(0,1fr)}}
 </style>
-<section id="more"><div class="in">
- <div><h2>For the days it goes wrong.</h2><img class="shot" src="arrived.webp" width="640" height="1387" alt="Arrival: the ring is closed around a red car, and the sign reads level B2, row 14, pillar C-08"></div>
+<section id="more" data-l="B4"><div class="in">
+ <h2>You forgot. <b>It didn't.</b></h2>
  <ul>
-  <li><b>You forgot to press Park</b>Link your car's Bluetooth and it asks “Parked here?” when you switch the car off. It only asks.</li>
-  <li><b>You pressed the wrong button</b>It checks before closing a record while the car is still far away, and you have to hold to replace one.</li>
-  <li><b>You can't look at the phone</b>Guide by touch ticks faster as you turn towards the car.</li>
-  <li><b>It's pitch dark down there</b>The torch is on the same screen.</li>
-  <li><b>The ticket is running out</b>One reminder, at the time you pick.</li>
-  <li><b>You drive something tall</b>Give the car and the garage their heights and it warns you when it's tight.</li>
-  <li><b>Moving screens make you queasy</b>Still mode shows eight fixed directions and nothing turns.</li>
-  <li><b>You hate red</b>Nine colours, three kinds of arrow, and a glow you can turn off.</li>
+  <li style="--c:#ff7a1a">Didn't press Park?<span>it asks when you switch the car off.</span></li>
+  <li style="--c:#ffd21f">Pressed the wrong thing?<span>it checks before letting go of a car.</span></li>
+  <li style="--c:#2fe072">Can't look at the phone?<span>it ticks faster as you turn the right way.</span></li>
+  <li style="--c:#35d0ff">Pitch black?<span>the torch is on the same screen.</span></li>
+  <li style="--c:#8f9dff">Ticket running out?<span>one reminder, when you choose.</span></li>
+  <li style="--c:#ff7fb0">Tall car?<span>it warns you before the beam does.</span></li>
+  <li style="--c:#fff">Hate red?<span><span>pick one. the light down there changes too.</span><div class="dots" id="dots"></div></span></li>
  </ul>
 </div></section>
 
 <style>
-#privacy{padding-block:clamp(60px,9vw,130px);border-top:1px solid var(--line)}
-#privacy .in>p{font-size:20px;max-width:35em;margin-top:22px}
-#privacy .in>.perm+p{font-size:17px;margin-top:40px}
-.perm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(30px,6vw,90px);margin-top:clamp(34px,5vw,60px)}
-.perm h3{padding-bottom:16px}
-.perm dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:15px 0;border-top:1px solid var(--line)}
-.perm dt{font-size:18px}.perm dd{color:var(--faint);text-align:right}
-.perm .no dt{color:var(--faint);text-decoration:line-through;text-decoration-color:var(--red);text-decoration-thickness:2px}
-@media(max-width:700px){.perm{grid-template-columns:minmax(0,1fr);gap:44px}}
+#privacy{background:#2fe072;color:#000;--paint:#22cf63}
+.no{list-style:none;margin-top:clamp(34px,4vw,60px)}
+.no li{width:fit-content;font:400 clamp(38px,8.4vw,118px)/1.12 Back,monospace;letter-spacing:-.1em;text-decoration:line-through;text-decoration-thickness:.055em;text-decoration-color:#ff2d2a;text-decoration-skip-ink:none}
+#privacy p{font-size:clamp(20px,1.9vw,25px);line-height:1.35;max-width:27em;margin-top:clamp(28px,3.4vw,50px);font-weight:500}
+#privacy p+p{margin-top:16px;font-weight:400;font-size:18px}
 </style>
-<section id="privacy"><div class="in">
- <h2>It knows where you parked. It can't tell anyone.</h2>
- <p>WAYBACK has no internet permission, so Android won't let it connect to anything. No accounts, no ads, no tracking. Your records stay on your phone, and you can export or erase them.</p>
- <div class="perm">
-  <div class="no"><h3>Blocked</h3><dl>
-   <div><dt>Internet</dt><dd>Never</dd></div><div><dt>Wi-Fi</dt><dd>Never</dd></div><div><dt>Network state</dt><dd>Never</dd></div><div><dt>Location in the background</dt><dd>Never</dd></div></dl></div>
-  <div><h3>Asked for, and why</h3><dl>
-   <div><dt>Precise location</dt><dd>Only while open</dd></div><div><dt>Notifications</dt><dd>Optional, for reminders</dd></div><div><dt>Nearby devices</dt><dd>Optional, to link a car</dd></div><div><dt>Run at startup</dt><dd>Keeps your reminder</dd></div></dl></div>
- </div>
- <p>The code is open, and the build fails if one of the blocked permissions ever appears. <a href="https://github.com/LeanderDLima/wayback/blob/modern/.github/workflows/build.yml">Read the check</a>.</p>
+<section id="privacy" data-l="B5"><div class="in">
+ <h2>It knows where you parked. <b>It can't tell anyone.</b></h2>
+ <ul class="no"><li>internet</li><li>wi-fi</li><li>accounts</li><li>ads</li><li>tracking</li></ul>
+ <p>No internet permission means Android won't let it connect, even if it wanted to. Your records stay on your phone.</p>
+ <p>It asks for location while you use it. Notifications and linking your car are optional. The code is open, and <a href="https://github.com/LeanderDLima/wayback/blob/modern/.github/workflows/build.yml">the build fails</a> if a network permission ever shows up.</p>
 </div></section>
 
 <style>
-#get{padding-block:clamp(70px,10vw,140px) clamp(60px,8vw,110px);text-align:center;border-top:1px solid var(--line)}
-#get .slot{width:min(74vw,380px,44svh);margin:0 auto 52px}
-#get h2{margin-bottom:18px}
-#get p{max-width:30em;margin-inline:auto}
-#car{display:inline-flex;align-items:center;justify-content:center;min-height:60px;width:min(100%,340px);border-radius:99px;font-size:19px;font-weight:600;text-decoration:none;background:var(--red);color:#fff;margin:32px 0 22px;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+#get{text-align:center;padding-top:clamp(84px,10vw,140px)}
+#get .slot{width:min(74vw,380px,44svh);margin:0 auto 56px}
+#car{display:inline-flex;align-items:center;justify-content:center;min-height:66px;width:min(100%,360px);border-radius:99px;font-size:21px;font-weight:600;text-decoration:none;background:var(--red);color:var(--on,#fff);margin:34px 0 20px;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
 #car:active{transform:scale(.955)}
-#get small{display:block;color:var(--faint);font-size:15px}
-footer{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;padding:26px var(--gut) max(34px,env(safe-area-inset-bottom));border-top:1px solid var(--line);color:var(--faint);font-size:15px}
+#get small{display:block;color:#ffffffa0;font:400 15px/1.5 Back,monospace;letter-spacing:-.03em}
+footer{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;padding:26px var(--gut) max(34px,env(safe-area-inset-bottom));border-top:1px solid #ffffff26;color:#ffffffa0;font:400 15px/1.5 Back,monospace;letter-spacing:-.03em}
 </style>
 <section id="get"><div class="in">
  <div class="slot" id="slotEnd"></div>
- <h2>You're probably at the download.</h2>
- <p>Free and open source. Put it on your phone before you next park.</p>
+ <h2>You're probably at <b>the download.</b></h2>
  <a id="car" href="https://github.com/LeanderDLima/wayback">Get it on GitHub</a>
- <small>Android 8 and later. Under 2 MB. GPL-3.0.</small>
+ <small>free. open source. android 8 and up. under 2 mb.</small>
 </div></section>
 </main>
-<footer><span>Made by Leander. It can't find your keys.</span><a href="https://github.com/LeanderDLima/wayback/issues">Something off? Tell me</a></footer>
+<footer><span>made by leander. it can't find your keys.</span><a href="https://github.com/LeanderDLima/wayback/issues">something off? tell me</a></footer>
 
 <style>
-#dial{position:fixed;left:0;top:0;z-index:20;width:400px;height:400px;margin:0;padding:0;border:0;background:none;transform-origin:0 0;cursor:pointer;visibility:hidden;border-radius:50%;-webkit-tap-highlight-color:transparent}
+#corner{position:fixed;z-index:20;right:18px;bottom:46px;width:120px;height:120px;pointer-events:none}
+@media(max-width:860px){#corner{width:84px;height:84px;right:14px}}
+#dial{position:absolute;left:0;top:0;z-index:20;width:400px;height:400px;margin:0;padding:0;border:0;background:none;transform-origin:0 0;cursor:pointer;pointer-events:auto;border-radius:50%;will-change:transform;-webkit-tap-highlight-color:transparent}
 #dial canvas{position:absolute;pointer-events:none}
-#ring{left:-200px;top:-200px;width:800px;height:800px}
+#glow{left:-200px;top:-200px;width:800px;height:800px}
+#ring{left:-30px;top:-30px;width:460px;height:460px}
 #gl{left:60px;top:60px;width:280px;height:280px}
 #dial svg{position:absolute;left:37%;top:37%;width:26%;opacity:0;pointer-events:none}
-#dial::before{content:"";position:absolute;inset:-7%;border-radius:50%;background:#000;box-shadow:0 0 0 3px #ffffff2b;opacity:var(--dock,0)}
-#tag{position:fixed;z-index:21;width:96px;text-align:center;font-weight:600;font-size:14px;line-height:22px;border-radius:20px;background:#000;box-shadow:0 0 0 1px #ffffff2b;pointer-events:none;opacity:0;font-feature-settings:"tnum"}
+#dial::before{content:"";position:absolute;inset:-7%;border-radius:50%;background:#000;opacity:0;transition:opacity .3s}
+#corner #dial::before{opacity:1}
+#tag{position:absolute;left:50%;top:calc(100% + 12px);translate:-50% 0;white-space:nowrap;padding:0 11px;border-radius:20px;background:#000;font:400 15px/25px Back,monospace;letter-spacing:-.04em;opacity:0;transition:opacity .3s .25s}
+#corner.on #tag{opacity:1}
 </style>
-<button id="dial" aria-label="Go to the download"><canvas id="ring"></canvas><canvas id="gl"></canvas>
-<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 48l8.500-21.500Q31 20 38 20H62Q69 20 71.500 26.500L80 48" fill="none" stroke="#fff" stroke-width="7.500" stroke-linecap="round"/><rect x="13" y="45" width="74" height="27" rx="10" fill="#fff"/><rect x="17" y="64" width="12" height="17" rx="4" fill="#fff"/><rect x="71" y="64" width="12" height="17" rx="4" fill="#fff"/><circle cx="26.500" cy="58.500" r="4.500" fill="#ff2d2a"/><circle cx="73.500" cy="58.500" r="4.500" fill="#ff2d2a"/></svg></button>
-<div id="tag" aria-hidden="true"></div>
+<div id="corner"><div id="tag" aria-hidden="true"></div></div>
+<button id="dial" aria-label="Go to the download"><canvas id="glow"></canvas><canvas id="ring"></canvas><canvas id="gl"></canvas>
+<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 48l8.500-21.500Q31 20 38 20H62Q69 20 71.500 26.500L80 48" fill="none" stroke="#fff" stroke-width="7.500" stroke-linecap="round"/><rect x="13" y="45" width="74" height="27" rx="10" fill="#fff"/><rect x="17" y="64" width="12" height="17" rx="4" fill="#fff"/><rect x="71" y="64" width="12" height="17" rx="4" fill="#fff"/><circle cx="26.500" cy="58.500" r="4.500" fill="var(--red)"/><circle cx="73.500" cy="58.500" r="4.500" fill="var(--red)"/></svg></button>
 <script src="arrow.js"></script>
 </body>
 </html>

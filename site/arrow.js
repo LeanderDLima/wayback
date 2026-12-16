@@ -1,9 +1,10 @@
 // The instrument from the app, running on this page. The download button is the car.
 {
   const $ = id => document.getElementById(id), root = document.documentElement, body = document.body;
-  const dial = $('dial'), ring = $('ring'), glc = $('gl'), car = $('car'), tag = $('tag'), carIcon = dial.querySelector('svg');
+  const dial = $('dial'), ring = $('ring'), haloC = $('glow'), corner = $('corner'), glc = $('gl'), car = $('car'), tag = $('tag'), carIcon = dial.querySelector('svg');
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const RED = [1, .176, .165], BOX = 400, TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
+  let RED = [1, .176, .165], TINT = '255,45,42';
+  const BOX = 400, TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
   const turn = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
   const spring = (v, k, z) => ({ v, d: 0, to(goal, dt) { this.d += (k * k * (goal - this.v) - 2 * z * k * this.d) * dt; return this.v += this.d * dt; } });
@@ -99,20 +100,26 @@
   }
 
   // ---- the dial ----
-  const g = ring.getContext('2d'), R = 180, rgba = (a, c = '255,45,42') => `rgba(${c},${clamp(a)})`;
+  // Glow and shadow are painted once and then only moved, so a frame costs very little.
+  const g = ring.getContext('2d'), hg = haloC.getContext('2d'), R = 180, rgba = (a, c = TINT) => `rgba(${c},${clamp(a)})`;
+  const sprite = (n, f) => { const c = document.createElement('canvas'); c.width = c.height = n; f(c.getContext('2d'), n); return c; };
+  let poolS; const paint = () => { poolS = sprite(256, (c, n) => { const q = c.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (let i = 0; i <= 12; i++) { const d = i / 12 * 3.2; q.addColorStop(i / 12, rgba((1 + d * d / .9) ** -1.5 * (1 - i / 12))); } c.fillStyle = q; c.fillRect(0, 0, n, n); }); };
+  paint();
+  const shade = sprite(320, (c, n) => { c.shadowColor = '#000'; c.shadowBlur = 24; c.shadowOffsetX = 1000; c.beginPath(); for (let i = 0; i < N; i++) c.lineTo(n / 2 + ARROW[i] * 88 * S[i] - 1000, n / 2 - ARROW[i] * 88 * C[i]); c.fill(); });
   const draw2 = s => {
-    const k = ring.width / 800, small = s.dock; // in the corner the dial is tiny, so it drops its numbers
-    g.setTransform(k, 0, 0, k, 400 * k, 400 * k); g.clearRect(-400, -400, 800, 800);
+    const k = ring.width / 460, small = s.dock; // in the corner the dial is tiny, so it drops its numbers
+    g.setTransform(k, 0, 0, k, 230 * k, 230 * k); g.clearRect(-230, -230, 460, 460);
     const a = rad(s.angle - 90), bx = Math.cos(a), by = Math.sin(a), out = 1 - s.home, glow = s.light * (1 - .65 * small);
-    const pool = (x, y, r, p) => { const q = g.createRadialGradient(x, y, 0, x, y, r); for (let i = 0; i <= 10; i++) { const d = i / 10 * 3.2; q.addColorStop(i / 10, rgba(p * (1 + d * d / .9) ** -1.5 * (1 - i / 10))); } g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); };
-    pool(bx * (R + 15) * out, by * (R + 15) * out, 205, .62 * glow);
+    const pool = (x, y, r, p, c = g) => { c.globalAlpha = clamp(p); c.drawImage(poolS, x - r, y - r, r * 2, r * 2); c.globalAlpha = 1; };
+    const hk = haloC.width / 800; hg.setTransform(hk, 0, 0, hk, 400 * hk, 400 * hk); hg.clearRect(-400, -400, 800, 800);
+    if (small < .9) pool(bx * (R + 15) * out, by * (R + 15) * out, 205, .62 * glow, hg);
     g.lineCap = 'round';
     const dim = 1 - .74 * s.home;
     for (let d = 0; d < 360; d += small > .5 ? 10 : 2) {
       const t = turn(s.heading, d), off = turn(s.angle, t), near = Math.exp(-((off / 9) ** 2)) * out, lit = Math.max(near * 1.15, (1 + (2 * Math.sin(rad(Math.abs(off)) / 2)) ** 2 / .3) ** -1.5 * .8 * out * s.light);
       const top = Math.exp(-((t / 46) ** 2)), main = d % 30 === 0, mid = d % 10 === 0, w = rad(t - 90), x = Math.cos(w), y = Math.sin(w), r1 = R - (main ? 19 : mid ? 11 : 6) * (1 + .6 * small), r2 = R + near * 17 * out;
       const al = ((main ? .8 : mid ? .38 : .17) + top * .25) * dim, m = clamp(lit);
-      g.strokeStyle = `rgba(255,${mix(255, 45, m) | 0},${mix(255, 42, m) | 0},${clamp(mix(al, 1, m))})`; g.lineWidth = (main ? 2.8 : mid ? 1.8 : 1.3) * (1 + near * .5 + small * 1.6);
+      g.strokeStyle = `rgba(${RED.map(v => mix(255, v * 255, m) | 0)},${clamp(mix(al, 1, m))})`; g.lineWidth = (main ? 2.8 : mid ? 1.8 : 1.3) * (1 + near * .5 + small * 1.6);
       g.beginPath(); g.moveTo(x * r1, y * r1); g.lineTo(x * r2, y * r2); g.stroke();
     }
     g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -126,40 +133,52 @@
     const gg = g.createRadialGradient(-s.leanX * 60, -90 - s.leanY * 60, 0, 0, 0, 190); gg.addColorStop(0, 'rgba(255,255,255,.10)'); gg.addColorStop(1, 'rgba(255,255,255,.02)'); g.fillStyle = gg; g.fillRect(-120, -120, 240, 240);
     pool(bx * 150 * out, by * 150 * out, 330, .55 * s.light);
     // the arrow's shadow, thrown away from the light
-    if (s.home < .6) { g.shadowColor = `rgba(0,0,0,${.9 * (1 - s.home)})`; g.shadowBlur = 16 * k; g.shadowOffsetX = (2000 - bx * 22) * k; g.shadowOffsetY = -by * 22 * k; g.beginPath(); const t = rad(s.angle); for (let i = 0; i < N; i++) { const r = ARROW[i] * 88, x = r * S[i], y = -r * C[i]; g.lineTo(x * Math.cos(t) - y * Math.sin(t) - 2000, x * Math.sin(t) + y * Math.cos(t)); } g.fillStyle = '#000'; g.fill(); g.shadowColor = 'transparent'; }
+    if (s.home < .6) { g.save(); g.translate(-bx * 22, -by * 22); g.rotate(rad(s.angle)); g.globalAlpha = .9 * (1 - s.home); g.drawImage(shade, -160, -160); g.restore(); }
     g.restore();
-    const rim = g.createLinearGradient(bx * 108, by * 108, -bx * 40, -by * 40); rim.addColorStop(0, rgba(s.light, '255,98,95')); rim.addColorStop(1, 'rgba(255,255,255,.12)'); g.strokeStyle = rim; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, R * .6, 0, TAU); g.stroke();
+    const rim = g.createLinearGradient(bx * 108, by * 108, -bx * 40, -by * 40); rim.addColorStop(0, rgba(s.light)); rim.addColorStop(1, 'rgba(255,255,255,.12)'); g.strokeStyle = rim; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, R * .6, 0, TAU); g.stroke();
     // the thread from straight ahead to the car, which closes into a ring when you get there
     const thread = turn(0, s.angle), from = -90, half = 180 * s.home;
     if (s.home > .01) { g.beginPath(); g.arc(0, 0, R + 15, rad(from - half), rad(from + half)); g.strokeStyle = rgba(.24 * s.home); g.lineWidth = 12; g.stroke(); g.strokeStyle = rgba(1); g.lineWidth = 4; g.stroke(); }
     if (out > .02) {
       g.beginPath(); g.arc(0, 0, R + 15, rad(-90), rad(-90 + thread), thread < 0); g.strokeStyle = rgba(.55 * out * s.light); g.lineWidth = 2.4; g.stroke();
       const x = bx * (R + 15), y = by * (R + 15); pool(x, y, 46, .9 * out * s.light);
-      g.fillStyle = `rgba(255,${mix(255, 226, s.light) | 0},${mix(255, 222, s.light) | 0},${out})`; g.beginPath(); g.arc(x, y, 5.5 * (1 + small), 0, TAU); g.fill();
+      g.fillStyle = `rgba(${RED.map(v => mix(255, 225 + v * 30, s.light) | 0)},${out})`; g.beginPath(); g.arc(x, y, 5.5 * (1 + small), 0, TAU); g.fill();
       g.strokeStyle = `rgba(255,255,255,${out})`; g.lineWidth = 4.5; g.beginPath(); g.moveTo(0, -R - 6); g.lineTo(0, -R + 23); g.stroke();
     }
   };
 
   // ---- where the dial sits: in the opening, in the corner while you scroll, and home at the end ----
-  const slots = { hero: $('slotHero'), end: $('slotEnd') };
-  let place = null, from = null, when = 1, last = 0, lastY = scrollY, lastAngle = null, swing = 0, fixed = calm, px = 0, py = 0, W, H;
+  // It is a real child of each place, so it scrolls with the page for free. Between places the browser animates
+  // it on its own thread, at whatever rate the screen runs.
+  const slots = { hero: $('slotHero'), end: $('slotEnd'), corner }, floors = [...document.querySelectorAll('[data-l]')];
+  let place = null, last = 0, lastY = scrollY, lastAngle = null, swing = 0, fixed = calm, px = 0, py = 0, W, H, floor = '';
   const s = { angle: 180, heading: 18, tile: 0, home: 0, light: calm ? .85 : .2, dock: 0, leanX: 0, leanY: 0, bank: 0, nod: 0, haze: calm ? 0 : 1 };
   const bank = spring(0, 10, .34), nod = spring(0, 13, .3), homeS = spring(0, 6, 1), lx = spring(0, 5, 1), ly = spring(0, 5, 1), haze = spring(calm ? 0 : 1, 7, 1), dock = spring(0, 9, 1), far = spring(0, 10, 1);
   let hazeGoal = calm ? 0 : 1;
-  const size = () => { W = innerWidth; H = innerHeight; const d = Math.min(devicePixelRatio || 1, 2.5); for (const [c, n] of [[ring, 800], [glc, 280]]) { const p = Math.round(n * Math.min(d, n === 800 ? 1.6 : 2.5)); if (c.width !== p) c.width = c.height = p; } };
-  const rect = e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, s: r.width }; };
-  const corner = () => { const n = W < 860 ? 80 : 120; return { x: W - n - 20, y: H - n - 46, s: n }; };
+  const sharp = () => {
+    const w = slots[place || 'hero'].clientWidth, d = Math.min(devicePixelRatio || 1, 3), small = place === 'corner';
+    for (const [c, n, cap] of [[ring, 460, 1300], [glc, 280, 900]]) { const p = Math.round(Math.min(cap, n * w / BOX * d * (small ? 1.15 : 1))); if (c.width !== p) c.width = c.height = p; }
+    if (haloC.width !== 320) haloC.width = haloC.height = 320;
+  };
+  const seat = () => { dial.style.transform = `scale(${slots[place].clientWidth / BOX})`; };
+  const size = () => { W = innerWidth; H = innerHeight; if (place) { sharp(); seat(); } };
+  const go = next => {
+    const a = place && dial.getBoundingClientRect(), first = !place; place = next;
+    slots[next].append(dial); seat(); corner.classList.toggle('on', next === 'corner');
+    const b = dial.getBoundingClientRect();
+    if (first || calm) return sharp();
+    const k = slots[next].clientWidth / BOX, from = `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${k * a.width / b.width})`;
+    if (a.width < b.width) sharp(); // get crisp before growing, and after shrinking
+    const f = dial.animate([{ transform: from }, { transform: `scale(${k})` }], { duration: 760, easing: 'cubic-bezier(.22,.9,.24,1)' });
+    f.onfinish = sharp;
+  };
 
   const step = t => {
     const dt = Math.min(.034, last ? (t - last) / 1000 : .016); last = t;
-    const hero = rect(slots.hero), end = rect(slots.end);
-    const next = end.y + end.s * .55 < H ? 'end' : hero.y + hero.s * .62 > 0 ? 'hero' : 'corner';
-    const spot = next === 'hero' ? hero : next === 'end' ? end : corner();
-    if (next !== place) { from = place ? { ...cur } : spot; when = place && !calm ? 0 : 1; place = next; }
-    when = Math.min(1, when + dt / .62);
-    const e = 1 - (1 - when) ** 3; // leaves at once, settles softly, and follows the page exactly once it is there
-    cur = { x: mix(from.x, spot.x, e), y: mix(from.y, spot.y, e), s: mix(from.s, spot.s, e) };
-    const cx = cur.x + cur.s / 2, cy = cur.y + cur.s / 2;
+    const hero = slots.hero.getBoundingClientRect(), end = slots.end.getBoundingClientRect();
+    const next = end.top + end.height * .55 < H ? 'end' : hero.top + hero.height * .62 > 0 ? 'hero' : 'corner';
+    if (next !== place) go(next);
+    const at = dial.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2;
 
     const c = car.getBoundingClientRect(), tx = c.left + c.width / 2, ty = c.top + c.height / 2;
     const want = Math.atan2(tx - cx, -(ty - cy)) / Math.PI * 180, home = place === 'end' && fixed;
@@ -176,29 +195,38 @@
     }
     s.tile = s.home; s.light = mix(.9, .25, s.haze);
     draw2(s); draw3(s);
-    dial.style.transform = `translate(${cur.x}px,${cur.y}px) scale(${cur.s / BOX})`; dial.style.setProperty('--dock', s.dock);
     glc.style.filter = s.haze > .02 ? `blur(${(s.haze * 16).toFixed(1)}px)` : ''; carIcon.style.opacity = clamp((s.home - .45) / .5);
 
     const metres = Math.max(0, Math.hypot(tx - cx, ty - cy) / 20), shown = Math.round(calm ? metres : far.to(metres, dt));
-    if ($('far').textContent !== String(shown)) { $('far').textContent = shown; tag.textContent = shown + ' m'; }
-    tag.style.opacity = clamp(s.dock * 2 - 1); tag.style.left = cx - 48 + 'px'; tag.style.top = cur.y + cur.s + 14 + 'px';
+    const lvl = (floors.find(f => { const r = f.getBoundingClientRect(); return r.top < H * .6 && r.bottom > H * .6; }) || { dataset: {} }).dataset.l || '';
+    if (shown !== step.was || lvl !== floor) { step.was = shown; floor = lvl; $('far').textContent = shown; tag.textContent = (lvl ? lvl + ' ' : '') + shown + 'm'; }
     if (!calm) requestAnimationFrame(step);
   };
-  let cur = { x: 0, y: 0, s: 1 };
 
   addEventListener('resize', () => { size(); if (calm) requestAnimationFrame(step); });
   addEventListener('pointermove', e => { px = e.clientX / W * 2 - 1; py = e.clientY / H * 2 - 1; }, { passive: true });
   if (calm) addEventListener('scroll', () => requestAnimationFrame(step), { passive: true });
   dial.addEventListener('click', () => car.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }));
-  size(); dial.style.visibility = 'visible'; far.v = document.documentElement.scrollHeight / 20;
+  size(); far.v = document.documentElement.scrollHeight / 20;
   requestAnimationFrame(step);
 
   // ---- getting a fix: the error shrinks, and the page comes into focus with it ----
   const say = $('state'), settled = say.textContent;
   const done = () => { fixed = true; hazeGoal = 0; body.classList.remove('lost'); say.textContent = settled; };
   if (!calm && scrollY < innerHeight / 2 && !(location.hash.length > 1)) {
-    body.classList.add('lost'); say.textContent = 'Finding you';
-    [[38, 15, 1], [21, 11, .75], [12, 7, .5], [7, 3, .25]].forEach(([m, b, h], i) => setTimeout(() => { say.textContent = `GPS ±${m} m`; root.style.setProperty('--b', b + 'px'); hazeGoal = h; }, 250 + i * 380));
+    body.classList.add('lost'); say.textContent = 'finding you';
+    [[38, 15, 1], [21, 11, .75], [12, 7, .5], [7, 3, .25]].forEach(([m, b, h], i) => setTimeout(() => { say.textContent = `gps ±${m} m`; root.style.setProperty('--b', b + 'px'); hazeGoal = h; }, 250 + i * 380));
     setTimeout(done, 1850);
   } else done();
+
+  // ---- the nine colours from the app ----
+  const COLOURS = { red: 'ff2d2a', orange: 'ff7a1a', yellow: 'ffd21f', green: '2fe072', cyan: '35d0ff', blue: '3f7dff', violet: 'a35cff', pink: 'ff3e8a', white: 'ffffff' };
+  $('dots').innerHTML = Object.entries(COLOURS).map(([n, c]) => `<button style="--c:#${c}" aria-label="${n}" aria-pressed="${n === 'red'}" data-c="${c}"><i></i></button>`).join('');
+  $('dots').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const v = [0, 2, 4].map(i => parseInt(b.dataset.c.slice(i, i + 2), 16)); RED = v.map(x => x / 255); TINT = v.join(); paint();
+    root.style.setProperty('--red', '#' + b.dataset.c); root.style.setProperty('--on', v[0] * .3 + v[1] * .59 + v[2] * .11 > 130 ? '#000' : '#fff');
+    for (const o of $('dots').children) o.setAttribute('aria-pressed', o === b);
+    if (calm) requestAnimationFrame(step);
+  });
 }
