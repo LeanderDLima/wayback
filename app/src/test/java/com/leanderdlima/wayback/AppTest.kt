@@ -204,6 +204,17 @@ class AppTest {
         tap("UNDO"); assertEquals(42, vm.spots.size); assertEquals("P-042", vm.active!!.serial)
     }
 
+    @Test fun `pocketed without pressing Done`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(3) { gps(carLat, carLon); pass(900) }
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ShadowSystemClock.advanceBy(Duration.ofMinutes(5)); assertNotNull(vm.capture)
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200); assertNull("straight to the arrow", vm.capture); sees("CAR FOUND")
+    }
+
+    @Test fun `driven off without pressing Done`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }
+        assertNotNull(vm.capture); repeat(8) { gps(carLat + metresNorth(90.0), carLon); pass(900) }; assertNull(vm.capture); assertEquals(90.0, vm.guidance!!.distance!!, 4.0)
+    }
+
     @Test fun `recreation and background`() {
         allow(); seed(); launch(); gps(carLat, carLon); ui.onNodeWithContentDescription("Settings").performClick(); pass(700)
         scenario.recreate(); scenario.onActivity { assertSame(vm, it.vm) }; pass(800); assertEquals(Place.SETTINGS, vm.here.place)

@@ -129,6 +129,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val reckoner = DeadReckoner()
     private var estimator = Estimator()
     private var lastUse = 0L
+    private var awaySince = 0L
     private var lastUseHeading = Float.NaN
 
     init {
@@ -143,6 +144,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun resume() {
         foreground = true
         lastUse = SystemClock.elapsedRealtime()
+        // Pocketed the phone without pressing Done, and back a while later: what is wanted now is the arrow.
+        if (awaySince > 0 && lastUse - awaySince > 30_000 && capture != null) settle()
+        awaySince = 0
         tune()
         ticker?.cancel()
         ticker = viewModelScope.launch {
@@ -155,6 +159,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun pause() {
         foreground = false
+        awaySince = SystemClock.elapsedRealtime()
         ticker?.cancel()
         positions.stop()
         compass.stop()
@@ -190,6 +195,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
             if (c.phase == Capture.Phase.LISTENING && waited > CapturePolicy.GIVE_UP_MS) endCapture()
             else if (c.phase == Capture.Phase.REFINING && elapsedNow - (c.firstAt ?: elapsedNow) > CapturePolicy.REFINE_MS) endCapture()
         }
+        // Clearly somewhere else by now, whether or not the steps were felt.
+        val g = guidance
+        if (capture?.running == false && gps == GpsState.LIVE && g?.distance != null && g.distance > 20 + 2 * (g.margin ?: 0f)) settle()
         val h = trueHeading()
         if (!h.isNaN() && (lastUseHeading.isNaN() || !Geo.within(h, lastUseHeading, 12f))) { lastUseHeading = h; lastUse = elapsedNow }
         busy = active != null && guidance?.arrived != true && elapsedNow - lastUse < 60_000

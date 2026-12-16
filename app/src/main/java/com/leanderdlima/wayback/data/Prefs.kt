@@ -27,11 +27,18 @@ class Prefs(context: Context) {
 
     fun load() = Settings(
         skin = read("skin", Skin.DARK),
-        units = read("units", if (Locale.getDefault().country in setOf("US", "GB", "LR", "MM")) Units.IMPERIAL else Units.METRIC),
+        units = read("units", usualUnits()),
         north = read("north", North.TRUE),
         movement = read("movement", Movement.SMOOTH),
         parkedNotice = p.getBoolean("parked_notice", false),
     )
+
+    /** Plenty of phones outside America are set to US English, so the time zone has to agree before we use feet. */
+    private fun usualUnits(): Units {
+        val zone = java.util.TimeZone.getDefault().id
+        val american = zone.startsWith("America/") || zone.startsWith("US/") || zone == "Pacific/Honolulu"
+        return if (Locale.getDefault().country == "US" && american) Units.IMPERIAL else Units.METRIC
+    }
 
     fun save(s: Settings) = p.edit()
         .putString("skin", s.skin.name).putString("units", s.units.name).putString("north", s.north.name)
