@@ -173,6 +173,22 @@
     f.onfinish = sharp;
   };
 
+  // ---- the words that get cut: the line follows your scroll, the letters answer when it reaches them ----
+  const words = calm ? [] : [...document.querySelectorAll('.no li')].map(li => {
+    const w = li.textContent; li.parentNode.classList.add('live');
+    li.innerHTML = `<span class="sr">${w}</span><span aria-hidden="true">${[...w].map((c, i) => `<span class="l" data-c="${c}" style="--k:${i % 2 ? 1 : -1}">${c}</span>`).join('')}</span><span class="line"><i></i></span><b class="tip"></b>`;
+    return { li, at: -1, letters: [...li.querySelectorAll('.l')], line: li.querySelector('i'), tip: li.querySelector('.tip') };
+  });
+  const cut = () => {
+    for (const w of words) {
+      const r = w.li.getBoundingClientRect(); if (r.top > H * 1.2 || r.bottom < -H * .2) continue;
+      const p = clamp((H * .84 - (r.top + r.height / 2)) / (H * .27)); if (p === w.at) continue;
+      w.at = p; w.line.style.transform = `translateX(${(p - 1) * 101}%)`;
+      w.tip.style.transform = `translateX(${p * r.width}px)`; w.tip.style.opacity = p > 0 && p < 1 ? 1 : 0;
+      w.letters.forEach((l, i) => l.classList.toggle('cut', p > (i + .45) / w.letters.length));
+    }
+  };
+
   const step = t => {
     const dt = Math.min(.034, last ? (t - last) / 1000 : .016); last = t;
     const hero = slots.hero.getBoundingClientRect(), end = slots.end.getBoundingClientRect();
@@ -204,6 +220,7 @@
     draw2(s); draw3(s);
     glc.style.filter = s.haze > .02 ? `blur(${(s.haze * 16).toFixed(1)}px)` : ''; carIcon.style.opacity = clamp((s.home - .45) / .5);
 
+    cut();
     const metres = Math.max(0, Math.hypot(tx - cx, ty - cy) / 20), shown = Math.round(calm ? metres : far.to(metres, dt));
     const lvl = (floors.find(f => { const r = f.getBoundingClientRect(); return r.top < H * .6 && r.bottom > H * .6; }) || { dataset: {} }).dataset.l || '';
     if (shown !== step.was || lvl !== floor) { step.was = shown; floor = lvl; $('far').textContent = shown; tag.textContent = (lvl ? lvl + ' ' : '') + shown + 'm'; }
