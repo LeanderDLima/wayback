@@ -286,6 +286,22 @@ class AppTest {
         for (i in 0..5) { gps(carLat - metresNorth(4.0), carLon); pass(60); shot("73-arrive-$i") }
     }
 
+    @Test fun `tile and shortcut park once and never replace a car`() {
+        allow(); launch(); gps(carLat, carLon)
+        ui.runOnUiThread { vm.wantPark() }; pass(500); assertEquals(1, vm.spots.size); ui.runOnUiThread { vm.settle() }; pass(500)
+        ui.runOnUiThread { vm.wantPark() }; pass(500); assertEquals("still one", 1, vm.spots.size); assertNull(vm.capture)
+    }
+
+    @Test fun `photo is kept, shown, and goes with its record`() {
+        find(head = 12f, east = 80.0); val id = vm.active!!.id; val dir = java.io.File(app.filesDir, "photos")
+        vm.photoFor = id; vm.photos.draftUri()
+        val b = android.graphics.Bitmap.createBitmap(2400, 1800, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFF8A8F98.toInt()); drawRect(800f, 0f, 1500f, 1800f, android.graphics.Paint().apply { color = 0xFFE9C420.toInt() }); drawText("B2 C-08", 860f, 900f, android.graphics.Paint().apply { textSize = 170f }) }
+        java.io.File(dir, "draft.jpg").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        ui.runOnUiThread { vm.photoTaken() }; repeat(20) { if (vm.active!!.photo == null) { Thread.sleep(100); pass(50) } }
+        val name = vm.active!!.photo!!; assertTrue(java.io.File(dir, name).exists()); assertFalse(java.io.File(dir, "draft.jpg").exists()); repeat(5) { Thread.sleep(60); pass(100) }; shot("45-photo")
+        ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
+    }
+
     @Test fun `still mode`() {
         find(head = 12f, east = 80.0); shot("40-return")
         ui.runOnUiThread { vm.configure(vm.settings.copy(units = Units.IMPERIAL, movement = Movement.STILL)) }; face(12f); sees("Half right"); reads("407 ft"); shot("43-still")

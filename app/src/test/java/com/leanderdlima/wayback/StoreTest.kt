@@ -24,6 +24,17 @@ class StoreTest {
         assertEquals("P-001", back.serial)
     }
 
+    @Test fun `an older database keeps its records`() {
+        val c = ApplicationProvider.getApplicationContext<android.app.Application>()
+        open().use { s -> s.insertActive(full); s.writableDatabase.execSQL("CREATE TABLE old AS SELECT * FROM spot") }
+        // Put the file back to what 0.1.0 wrote: no photo column, version 1.
+        c.openOrCreateDatabase("wayback.db", 0, null).use { db ->
+            val cols = db.rawQuery("SELECT * FROM spot LIMIT 0", null).use { q -> q.columnNames.filter { it != "photo" }.joinToString() }
+            db.execSQL("DROP TABLE old"); db.execSQL("CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, " + cols.removePrefix("id, ") + ")"); db.execSQL("INSERT INTO t($cols) SELECT $cols FROM spot"); db.execSQL("DROP TABLE spot"); db.execSQL("ALTER TABLE t RENAME TO spot"); db.version = 1
+        }
+        open().use { s -> val k = s.all().single(); assertEquals(full.lat!!, k.lat!!, 1e-12); assertNull(k.photo); s.update(k.copy(photo = "1.jpg")); assertEquals("1.jpg", s.all().single().photo) }
+    }
+
     @Test fun `one destination at a time`() {
         val s = open()
         val a = s.insertActive(full); val b = s.insertActive(full.copy(created = full.created + 1))

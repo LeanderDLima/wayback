@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Plain SQLite. It survives restarts, dead batteries and being ignored for a year. */
-class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 1) {
+class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -17,7 +17,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
                 lat REAL, lon REAL, accuracy REAL, altitude REAL, fix_time INTEGER,
                 source TEXT NOT NULL, mock INTEGER NOT NULL, heading REAL,
                 readings INTEGER NOT NULL, sensor_lat REAL, sensor_lon REAL,
-                site INTEGER, vehicle INTEGER, remind_at INTEGER,
+                site INTEGER, vehicle INTEGER, remind_at INTEGER, photo TEXT,
                 level TEXT NOT NULL, zone TEXT NOT NULL, bay_row TEXT NOT NULL, pillar TEXT NOT NULL,
                 slot TEXT NOT NULL, entrance TEXT NOT NULL, notes TEXT NOT NULL,
                 found_at INTEGER, active INTEGER NOT NULL)"""
@@ -26,7 +26,9 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         db.execSQL("CREATE TABLE vehicle(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, plate TEXT NOT NULL, height INTEGER)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 2) db.execSQL("ALTER TABLE spot ADD COLUMN photo TEXT")
+    }
 
     fun all(): List<Spot> =
         readableDatabase.rawQuery("SELECT * FROM spot ORDER BY created DESC, id DESC", null).use { c ->
@@ -121,7 +123,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         it.put("fix_time", fixTime); it.put("source", source.name); it.put("mock", if (mock) 1 else 0)
         it.put("heading", heading); it.put("readings", readings)
         it.put("sensor_lat", sensorLat); it.put("sensor_lon", sensorLon)
-        it.put("site", site); it.put("vehicle", vehicle); it.put("remind_at", remindAt)
+        it.put("site", site); it.put("vehicle", vehicle); it.put("remind_at", remindAt); it.put("photo", photo)
         it.put("level", garage.level); it.put("zone", garage.zone); it.put("bay_row", garage.row)
         it.put("pillar", garage.pillar); it.put("slot", garage.slot); it.put("entrance", garage.entrance)
         it.put("notes", garage.notes)
@@ -140,7 +142,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
             source = runCatching { Source.valueOf(str("source")) }.getOrDefault(Source.NONE),
             mock = getInt(i("mock")) == 1, heading = dbl("heading")?.toFloat(),
             readings = getInt(i("readings")), sensorLat = dbl("sensor_lat"), sensorLon = dbl("sensor_lon"),
-            site = lng("site"), vehicle = lng("vehicle"), remindAt = lng("remind_at"),
+            site = lng("site"), vehicle = lng("vehicle"), remindAt = lng("remind_at"), photo = str("photo").ifEmpty { null },
             garage = Garage(str("level"), str("zone"), str("bay_row"), str("pillar"), str("slot"), str("entrance"), str("notes")),
             foundAt = lng("found_at"), active = getInt(i("active")) == 1,
         )

@@ -7,10 +7,13 @@ car park can show. Tick them off before calling a version stable.
 
 - [ ] Bench > WALK > SIMULATED GPS. Walk around the room. The distance changes with your steps.
 - [ ] Bench > PLACE > 150 M, then find the hidden car by walking. No peeking at the distance.
-- [ ] Bench > BREAK > RUN THE WHOLE STORY. The arrow wears away and comes back.
+- [ ] Bench > BREAK > RUN THE WHOLE STORY. The arrow goes out of focus and comes back.
 - [ ] Bench > DATA > KILL THE APP with a car parked. Open it again. Nothing is lost.
 - [ ] Bench > DATA > REMINDER IN 20 S, close the app, wait.
-- [ ] Bench > SPEED with the phone flat on a table. Redraws fall close to zero.
+- [ ] Bench > Speed with the phone flat on a table. Redraws fall close to zero.
+- [ ] Tilt and turn the phone slowly. The arrow answers at once, and the reflections slide over it.
+- [ ] Turn fast and stop. It must not overshoot the car.
+- [ ] Settings > Guide by touch, then find the car without looking at the screen.
 
 ## Outside, with WAYBACK
 
@@ -24,7 +27,8 @@ car park can show. Tick them off before calling a version stable.
 
 - [ ] Underground: PARK with no signal. The level and notes save, and the screen says why there is no position.
 - [ ] Multi-storey: the app never tells you a floor you did not type.
-- [ ] Next to steel pillars: it reports interference.
+- [ ] Next to steel pillars: "Steel nearby" shows and the arrow holds steady.
+- [ ] Take a photo of the pillar, then look at it on the way back.
 - [ ] Walk from daylight into the garage. Weak, then counting steps, then lost, in that order.
 
 ## The phone itself

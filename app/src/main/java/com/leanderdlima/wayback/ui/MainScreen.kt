@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
@@ -90,7 +92,7 @@ import com.leanderdlima.wayback.dial.ringRadius
 enum class Mode { EMPTY, RECORDING, RETURN }
 
 @Composable
-fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: () -> Unit) {
+fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit) {
     val spot = vm.active
     val mode = when { spot == null -> Mode.EMPTY; vm.capture?.spotId == spot.id -> Mode.RECORDING; else -> Mode.RETURN }
     val view = LocalView.current
@@ -103,6 +105,23 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     LaunchedEffect(vm.capture?.phase) { if (vm.capture?.phase == Capture.Phase.LOCKED) Touch.confirm(view) }
     // Walked away without pressing anything: that is an answer too. Picking a level starts the wait again.
     LaunchedEffect(vm.capture, spot?.garage) { vm.capture?.let { if (!it.running && it.steps >= CapturePolicy.WALKED_OFF) { kotlinx.coroutines.delay(15_000); vm.settle() } } }
+
+    // Like a Geiger counter for your car: slow and faint when it is off to the side, quick as you close in, and a
+    // calm double beat while you are on it.
+    LaunchedEffect(vm.settings.touchGuide, mode, vm.here.place) {
+        if (!vm.settings.touchGuide || mode != Mode.RETURN || vm.here.place != Place.MAIN) return@LaunchedEffect
+        while (true) {
+            val now = vm.guidance
+            val sure = now != null && !now.arrived && (now.confidence == Confidence.SOLID || now.confidence == Confidence.ROUGH)
+            val off = kotlin.math.abs(Geo.delta(0f, motion.look.angle))
+            when {
+                !sure -> kotlinx.coroutines.delay(600)
+                motion.aligned -> { Touch.detent(view); kotlinx.coroutines.delay(110); Touch.detent(view); kotlinx.coroutines.delay(950) }
+                off < 100 -> { Touch.detent(view); kotlinx.coroutines.delay((130 + off * 7).toLong()) }
+                else -> kotlinx.coroutines.delay(300)
+            }
+        }
+    }
 
     val at = remember { Place2D() }
     val backdrop = rememberBackdrop(motion)
@@ -146,7 +165,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                         Spacer(Modifier.weight(1.2f))
                     }
                     Sight(vm, motion, mode, Modifier.width(minOf(h, w * .37f)).fillMaxHeight(), hole)
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, mode, spot, onPark, onAllow, small = false, max = h) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, mode, spot, onPark, onAllow, onPhoto, small = false, max = h) }
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Head(vm, spot)
                     Spacer(Modifier.height(if (small) 2.dp else 8.dp))
@@ -154,7 +173,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                     Sight(vm, motion, mode, Modifier.fillMaxWidth().weight(1f), hole)
                     Number(vm, motion, mode, head, if (small) 60 else 88)
                     Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                    Dock(vm, mode, spot, onPark, onAllow, small, max = h * .46f)
+                    Dock(vm, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f)
                     Spacer(Modifier.height(10.dp))
                 }
             }
@@ -260,7 +279,7 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
 
 /** The glass at the bottom. Its contents, and its height, follow what you are doing. */
 @Composable
-private fun Dock(vm: WaybackModel, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, small: Boolean, max: Dp) {
+private fun Dock(vm: WaybackModel, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp) {
     val still = LocalStill.current
     Glass(Modifier.fillMaxWidth(), corner = 34.dp) {
         AnimatedContent(
@@ -274,7 +293,7 @@ private fun Dock(vm: WaybackModel, mode: Mode, spot: Spot?, onPark: () -> Unit, 
                 when {
                     m == Mode.EMPTY -> Empty(vm, onPark, small)
                     s == null -> Unit // on its way out
-                    m == Mode.RECORDING -> Recording(vm, s, onAllow)
+                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto)
                     else -> Return(vm, s, onPark, onAllow, small)
                 }
             }
@@ -301,7 +320,7 @@ private fun Empty(vm: WaybackModel, onPark: () -> Unit, small: Boolean) {
 }
 
 @Composable
-private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit) {
+private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit) {
     val site = vm.sites.firstOrNull { it.id == s.site }
     val known = site?.levelList().orEmpty()
     Say(if (site != null) site.name else "Which level?", side.padding(horizontal = 6.dp), size = 15, weight = 600)
@@ -311,6 +330,8 @@ private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit) {
     else if (vm.capture?.phase == Capture.Phase.NO_SKY) Pill("Try GPS again", { vm.retake(s.id) }, side.fillMaxWidth(), height = 46.dp)
     Row(side, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
         Box(Modifier.size(54.dp).press(depth = .88f) { vm.discardCapture() }.semantics { contentDescription = "Undo" }.background(Ink.fill, CircleShape), Alignment.Center) { Glyph(Icon.UNDO, size = 22.dp) }
+        if (s.photo != null) Photo(vm.photos, s.photo, 300, Modifier.size(54.dp).press(depth = .88f, label = "See the photo") { vm.open(Place.PHOTO, s.id) }.semantics { contentDescription = "Photo of the spot" }.clip(CircleShape))
+        else Box(Modifier.size(54.dp).press(depth = .88f) { onPhoto(s.id) }.semantics { contentDescription = "Take a photo of the spot" }.background(Ink.fill, CircleShape), Alignment.Center) { Glyph(Icon.CAMERA, size = 22.dp) }
         Pill("Details", { vm.open(Place.NOTES, s.id) }, Modifier.weight(1f), height = 54.dp)
         Pill("Done", vm::settle, Modifier.weight(1.25f), Tone.WHITE, 54.dp)
     }
@@ -334,7 +355,8 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
                 }
             }
         }
-        Glyph(Icon.NEXT, Ink.faint, 20.dp)
+        if (s.photo != null) Photo(vm.photos, s.photo, 300, Modifier.padding(start = 10.dp).size(if (small) 54.dp else 64.dp).press(depth = .9f, label = "See the photo") { vm.open(Place.PHOTO, s.id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(18.dp)))
+        else Glyph(Icon.NEXT, Ink.faint, 20.dp)
     }
     if (g?.reason == Reason.NO_PERMISSION || g?.reason == Reason.APPROXIMATE) Pill("Allow precise location", onAllow, side.fillMaxWidth(), height = 46.dp)
     if (!small && s.hasPosition) Row(side.fillMaxWidth().press(label = "Open Plus Code", depth = .98f) { vm.open(Place.CODE, s.id) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {

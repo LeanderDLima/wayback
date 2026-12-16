@@ -1,7 +1,7 @@
 WAYBACK remembers where you parked and points you back.
 
-Press Park and it stores the position, a Plus Code, and whatever is painted on the wall: level, zone, row, pillar, slot. On the way back, the compass around the edge of the screen and a painted floor arrow show the direction.
+Press Park and it stores the position, a Plus Code, and whatever is painted on the wall: level, zone, row, pillar, slot. On the way back, your car is a light on the compass, and a solid arrow lit by it shows the direction.
 
-The arrow wears away when GPS or the compass becomes unreliable, so you can see how far to trust it. When GPS fails completely, your level takes the place of the distance.
+The arrow goes out of focus when GPS or the compass becomes unreliable, so you can see how far to trust it. When GPS fails completely, your level takes the place of the distance.
 
 No internet permission, no account, no ads, no tracking. Everything stays on the phone.

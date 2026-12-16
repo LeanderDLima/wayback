@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.dial.rememberMotion
+import com.leanderdlima.wayback.notify.Shortcuts
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
 import com.leanderdlima.wayback.ui.CodePage
@@ -45,6 +46,7 @@ import com.leanderdlima.wayback.ui.LogPage
 import com.leanderdlima.wayback.ui.MainScreen
 import com.leanderdlima.wayback.ui.MovePage
 import com.leanderdlima.wayback.ui.NotesPage
+import com.leanderdlima.wayback.ui.PhotoPage
 import com.leanderdlima.wayback.ui.RecordPage
 import com.leanderdlima.wayback.ui.SettingsPage
 import com.leanderdlima.wayback.ui.Sheet
@@ -54,15 +56,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == RETURN) vm.home()
+        act(intent)
     }
 
-    companion object { const val RETURN = "com.leanderdlima.wayback.RETURN" }
+    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); else -> Unit }
+
+    companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         fastest()
+        Shortcuts.publish(this)
+        if (savedInstanceState == null) act(intent)
         setContent { App(vm, ::canAsk, ::openAppSettings) }
     }
 
@@ -138,6 +144,10 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
         if (Build.VERSION.SDK_INT >= 33 && !Watch.allowed(context)) { pending[1] = then; askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS) } else then()
     }
 
+    LaunchedEffect(vm.parkRequest) { if (vm.parkRequest) { vm.parkRequest = false; park() } }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) vm.photoTaken() }
+    val shoot = { id: Long -> vm.photoFor = id; runCatching { camera.launch(vm.photos.draftUri()) }; Unit }
+
     BackHandler(vm.trail.size > 1) { vm.back() }
     LaunchedEffect(vm.settings, vm.here) { motion.poke() }
 
@@ -155,15 +165,16 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     val r = 30.dp.toPx() * p
                     renderEffect = if (Build.VERSION.SDK_INT >= 31 && r > 1f) BlurEffect(r, r, TileMode.Clamp) else null
                 },
-            ) { MainScreen(vm, motion, park, allow) }
+            ) { MainScreen(vm, motion, park, allow, shoot) }
             Sheet(vm, sheet) { stop ->
                 when (stop.place) {
                     Place.MAIN -> Unit
-                    Place.NOTES -> NotesPage(vm, stop.id, notify)
+                    Place.NOTES -> NotesPage(vm, stop.id, shoot, notify)
                     Place.LOG -> LogPage(vm)
                     Place.RECORD -> RecordPage(vm, stop.id)
                     Place.SETTINGS -> SettingsPage(vm, motion, allow, notify)
                     Place.CODE -> CodePage(vm, stop.id)
+                    Place.PHOTO -> PhotoPage(vm, stop.id, shoot)
                     Place.MOVE -> MovePage(vm, stop.id)
                     Place.GARAGE -> GaragePage(vm, stop.id)
                 }

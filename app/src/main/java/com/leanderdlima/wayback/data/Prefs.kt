@@ -20,6 +20,8 @@ data class Settings(
     val units: Units = Units.METRIC,
     val north: North = North.TRUE,
     val movement: Movement = Movement.SMOOTH,
+    /** Ticks that quicken as you turn towards the car, for walking without looking. */
+    val touchGuide: Boolean = false,
     /** Show a notification for as long as the car is parked. Off until asked for. */
     val parkedNotice: Boolean = false,
 )
@@ -35,6 +37,7 @@ class Prefs(context: Context) {
         units = read("units", usualUnits()),
         north = read("north", North.TRUE),
         movement = read("movement", Movement.SMOOTH),
+        touchGuide = p.getBoolean("touch_guide", false),
         parkedNotice = p.getBoolean("parked_notice", false),
     )
 
@@ -48,7 +51,7 @@ class Prefs(context: Context) {
     fun save(s: Settings) = p.edit()
         .putString("accent", s.accent.name)
         .putString("units", s.units.name).putString("north", s.north.name)
-        .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice)
+        .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
         .apply()
 
     /** Whether the system permission dialog has been shown, so we know when it will not show again. */

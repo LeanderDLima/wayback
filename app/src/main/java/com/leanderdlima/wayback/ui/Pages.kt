@@ -149,6 +149,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
             Column { Say(s.serial, size = 26, weight = 600); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
         }
         if (s.garage.notes.isNotBlank()) Say(s.garage.notes, Modifier.padding(top = 12.dp, start = 4.dp), color = Ink.soft)
+        if (s.photo != null) Photo(vm.photos, s.photo, 1000, Modifier.padding(top = 16.dp).fillMaxWidth().height(190.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(22.dp)))
         if (s.hasPosition) Group("Plus Code") {
             CodeText(s.code!!, s.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 12.dp), 26)
             CodeKeys(s.lat!!, s.lon!!, s.error, s, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
@@ -180,7 +181,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
 
 /** Everything written on the wall. Saved on every keystroke, so there is nothing to lose. */
 @Composable
-fun NotesPage(vm: WaybackModel, id: Long, onNotify: (() -> Unit) -> Unit) {
+fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (() -> Unit) -> Unit) {
     val spot = vm.spot(id)
     if (spot == null) { LaunchedEffect(Unit) { vm.home() }; return }
     var g by remember(id) { mutableStateOf(spot.garage) }
@@ -206,6 +207,10 @@ fun NotesPage(vm: WaybackModel, id: Long, onNotify: (() -> Unit) -> Unit) {
         Pick("Entrance", g.entrance, site?.doorList().orEmpty().ifEmpty { DOORS }) { set(g.copy(entrance = it)) }
         Entry("Notes", g.notes, "Near the blue lift", notes = true) { set(g.copy(notes = it)) }
 
+        Group("Photo") {
+            if (spot.photo != null) Photo(vm.photos, spot.photo, 1000, Modifier.fillMaxWidth().height(170.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" })
+            else LinkRow("Take a photo of the pillar", last = true) { onPhoto(id) }
+        }
         Group("Garage", if (vm.sites.isEmpty()) "Save the places you use a lot. WAYBACK then knows their levels when you park there again." else null) {
             vm.sites.forEach { o -> LinkRow(o.name, if (o.id == site?.id) "Here" else "") { vm.useSite(id, if (o.id == site?.id) null else o.id) } }
             if (site == null) LinkRow("Save this garage", last = true) { vm.open(Place.GARAGE, -id) } else LinkRow("Edit ${site.name}", last = true) { vm.open(Place.GARAGE, site.id) }
@@ -234,6 +239,19 @@ fun NotesPage(vm: WaybackModel, id: Long, onNotify: (() -> Unit) -> Unit) {
             } else Fact("Coordinates", "None", last = true)
         }
         if (spot.active) HoldPill("Take the position again", { vm.retake(id); vm.home() }, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold, standing at the car", height = 48.dp)
+    }
+}
+
+@Composable
+fun PhotoPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit) {
+    val s = vm.spot(id)
+    if (s?.photo == null) { LaunchedEffect(Unit) { if (vm.here.place == Place.PHOTO) vm.back() }; return }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp).navigationBarsPadding()) {
+        Photo(vm.photos, s.photo, 1600, Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(26.dp)).semantics { contentDescription = "Photo of the spot" }, crop = false)
+        Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(9.dp)) {
+            Pill("Take again", { onPhoto(id) }, Modifier.weight(1f), height = 50.dp)
+            HoldPill("Delete", { vm.dropPhoto(id) }, Modifier.weight(1f), holding = "Hold to delete", height = 50.dp, danger = true)
+        }
     }
 }
 
@@ -445,6 +463,9 @@ fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify
                 Segments(listOf("True north", "Magnetic"), s.north.ordinal, { vm.configure(s.copy(north = North.entries[it])) })
             }
         }
+        Group("Guide by touch", "Ticks quicken as you turn towards the car, so you can walk with your eyes up. Needs touch feedback switched on in Android.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
+        }
         Group("While parked", "Shows your level and how long you've been parked. Nothing runs in the background for it.") {
             Box(Modifier.padding(12.dp)) {
                 Segments(listOf("Quiet", "Notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
@@ -484,7 +505,7 @@ fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify
                 if (gate == GpsState.OFF) runCatching { context.startActivity(Intent(System.ACTION_LOCATION_SOURCE_SETTINGS)) } else onAllow()
             }
         }
-        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file that also shows where you parked.") {
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file that also shows where you parked. Photos are not included.") {
             if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json") } }
             LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) } }
         }

@@ -24,6 +24,7 @@ import com.leanderdlima.wayback.core.PlusCode
 import com.leanderdlima.wayback.core.Smoother
 import com.leanderdlima.wayback.data.Archive
 import com.leanderdlima.wayback.data.Garage
+import com.leanderdlima.wayback.data.Photos
 import com.leanderdlima.wayback.data.Prefs
 import com.leanderdlima.wayback.data.Settings
 import com.leanderdlima.wayback.data.Site
@@ -43,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -61,6 +62,7 @@ data class Capture(
 class WaybackModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val store = Store(app)
     private val prefs = Prefs(app)
+    val photos = Photos(app)
     private val hardware = Rig.hardware(app)
     val positions = hardware.positions
     val compass = hardware.compass
@@ -177,7 +179,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE -> { positions.stop(); compass.start() }
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO -> { positions.stop(); compass.start() }
         }
         refresh()
     }
@@ -364,6 +366,27 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (s.refined) save(s.copy(lat = s.sensorLat, lon = s.sensorLon, sensorLat = null, sensorLon = null))
     }
 
+    /** Survives the camera app pushing us out of memory. */
+    var photoFor: Long
+        get() = saved["photoFor"] ?: 0L
+        set(v) { saved["photoFor"] = v }
+
+    fun photoTaken() {
+        val id = photoFor
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) { photos.keep(id) } ?: return@launch
+            spot(id)?.let { save(it.copy(photo = name)) }
+            sweep()
+        }
+    }
+
+    fun dropPhoto(id: Long) { spot(id)?.let { save(it.copy(photo = null)) }; sweep() }
+    private fun sweep() = photos.sweep(spots.mapNotNull { it.photo }.toSet())
+
+    /** Set by the tile and the shortcut, acted on once the screen is there to ask for permission. */
+    var parkRequest by mutableStateOf(false)
+    fun wantPark() { home(); if (active == null) parkRequest = true else notice = null }
+
     fun found() {
         val s = active ?: return
         val now = System.currentTimeMillis()
@@ -385,8 +408,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         reload()
     }
 
-    fun delete(id: Long) { if (here.id == id) back(); store.delete(id); reload() }
-    fun clearHistory() { store.clearHistory(); reload() }
+    fun delete(id: Long) { if (here.id == id) back(); store.delete(id); reload(); sweep() }
+    fun clearHistory() { store.clearHistory(); reload(); sweep() }
 
     fun saveSite(s: Site): Long = store.save(s).also { sites = store.sites() }
     fun deleteSite(id: Long) { store.deleteSite(id); sites = store.sites() }
@@ -400,6 +423,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         configure(prefs.load())
         home()
         reload()
+        sweep()
         notice = Voice.ERASED
     }
 

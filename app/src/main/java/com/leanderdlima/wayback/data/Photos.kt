@@ -1,0 +1,51 @@
+package com.leanderdlima.wayback.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+
+/**
+ * A picture of the pillar. Taken by the phone's own camera app, so WAYBACK needs no camera permission, and kept
+ * in the app's private folder, so it never shows up in the gallery or a cloud album.
+ */
+class Photos(private val c: Context) {
+    private val dir get() = File(c.filesDir, "photos").apply { mkdirs() }
+    private val draft get() = File(dir, "draft.jpg")
+
+    /** Where the camera app should put the picture. */
+    fun draftUri(): Uri = FileProvider.getUriForFile(c, c.packageName + ".files", draft.apply { delete() })
+
+    /** Keeps the new picture, smaller, upright, and without the location data cameras write into it. */
+    fun keep(id: Long): String? = runCatching {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(draft.path, size)
+        if (size.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 1600) sample *= 2
+        val raw = BitmapFactory.decodeFile(draft.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val turn = when (ExifInterface(draft.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+        val k = minOf(1f, 1600f / maxOf(raw.width, raw.height))
+        val up = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postScale(k, k); postRotate(turn) }, true)
+        val name = "$id-${System.currentTimeMillis()}.jpg"
+        File(dir, name).outputStream().use { up.compress(Bitmap.CompressFormat.JPEG, 84, it) }
+        draft.delete()
+        name
+    }.getOrNull()
+
+    fun load(name: String, longest: Int): Bitmap? = runCatching {
+        val f = File(dir, name)
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, size)
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= longest) sample *= 2
+        BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }.getOrNull()
+
+    /** Deletes pictures whose record is gone. */
+    fun sweep(keep: Set<String>) { runCatching { dir.listFiles()?.forEach { if (it.name !in keep && it.name != "draft.jpg") it.delete() } } }
+}

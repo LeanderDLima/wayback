@@ -48,6 +48,8 @@ data class Spot(
     val site: Long? = null,
     val vehicle: Long? = null,
     val remindAt: Long? = null,
+    /** File name of the picture of the pillar. */
+    val photo: String? = null,
     /** Degrees from true north at the moment of saving. */
     val heading: Float? = null,
     val garage: Garage = Garage.EMPTY,

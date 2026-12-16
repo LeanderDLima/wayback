@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -280,5 +281,16 @@ fun CodeText(code: String, accuracy: Float?, modifier: Modifier = Modifier, size
     Row(modifier.clearAndSetSemantics { contentDescription = "Plus Code $code" + if (cut < code.length) ". Reliable to the first $firm characters." else "" }) {
         BasicText(code.take(cut), style = style, maxLines = 1, softWrap = false)
         if (cut < code.length) BasicText(code.drop(cut), Modifier.blur((size * .13f).dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = .62f }, style, maxLines = 1, softWrap = false)
+    }
+}
+
+/** The picture of the pillar, read off the main thread. */
+@Composable
+fun Photo(photos: com.leanderdlima.wayback.data.Photos, name: String, longest: Int, modifier: Modifier = Modifier, crop: Boolean = true) {
+    val map by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, name) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { photos.load(name, longest)?.let { it.asImageBitmap() } }
+    }
+    Box(modifier.background(Ink.fill)) {
+        map?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = if (crop) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit) }
     }
 }
