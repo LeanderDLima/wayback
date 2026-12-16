@@ -1,0 +1,435 @@
+package com.leanderdlima.wayback
+
+import android.app.Application
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.leanderdlima.wayback.core.CapturePolicy
+import com.leanderdlima.wayback.core.CompassState
+import com.leanderdlima.wayback.core.DeadReckoner
+import com.leanderdlima.wayback.core.Estimator
+import com.leanderdlima.wayback.core.Fix
+import com.leanderdlima.wayback.core.FixPolicy
+import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.core.GpsState
+import com.leanderdlima.wayback.core.Guidance
+import com.leanderdlima.wayback.core.Guide
+import com.leanderdlima.wayback.core.PlusCode
+import com.leanderdlima.wayback.core.Smoother
+import com.leanderdlima.wayback.data.Archive
+import com.leanderdlima.wayback.data.Garage
+import com.leanderdlima.wayback.data.Prefs
+import com.leanderdlima.wayback.data.Settings
+import com.leanderdlima.wayback.data.Site
+import com.leanderdlima.wayback.data.Source
+import com.leanderdlima.wayback.data.Spot
+import com.leanderdlima.wayback.data.Store
+import com.leanderdlima.wayback.data.Vehicle
+import com.leanderdlima.wayback.notify.Watch
+import com.leanderdlima.wayback.rig.Rig
+import com.leanderdlima.wayback.sensor.HeadingSource
+import com.leanderdlima.wayback.sensor.HeadingStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** MAIN is the instrument. Everything else is a drawer that opens from it. */
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE }
+
+/** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
+data class Capture(
+    val spotId: Long,
+    val startedAt: Long,
+    val previousActive: Long?,
+    val phase: Phase = Phase.LISTENING,
+    val firstAt: Long? = null,
+    val steps: Int = 0,
+) {
+    enum class Phase { LISTENING, REFINING, LOCKED, NO_SKY }
+    val running get() = phase == Phase.LISTENING || phase == Phase.REFINING
+}
+
+class WaybackModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
+    private val store = Store(app)
+    private val prefs = Prefs(app)
+    private val hardware = Rig.hardware(app)
+    val positions = hardware.positions
+    val compass = hardware.compass
+
+    // ---- state the screens read ----
+
+    var settings by mutableStateOf(prefs.load()); private set
+    var spots by mutableStateOf(store.all()); private set
+    var sites by mutableStateOf(store.sites()); private set
+    var vehicles by mutableStateOf(store.vehicles()); private set
+    val active by derivedStateOf { spots.firstOrNull { it.active } }
+
+    /** Best position of the phone: real, or carried by steps when [gps] says ESTIMATED. */
+    var fix by mutableStateOf<Fix?>(null); private set
+    var sats by mutableStateOf<Pair<Int, Int>?>(null); private set
+    var gps by mutableStateOf(GpsState.SEARCHING); private set
+    var heading by mutableStateOf(HeadingStatus()); private set
+    /** Magnetic to true north, degrees east. Null until any position is known. */
+    var declination by mutableStateOf<Float?>(null); private set
+    var guidance by mutableStateOf<Guidance?>(null); private set
+    var capture by mutableStateOf<Capture?>(null); private set
+    /** Ticks once a second, for clocks and ages. */
+    var wallNow by mutableStateOf(System.currentTimeMillis()); private set
+    var elapsedNow by mutableStateOf(SystemClock.elapsedRealtime()); private set
+    /** One-off console line that outranks the usual one. */
+    var notice by mutableStateOf<String?>(null); private set
+    /** Steps carried since GPS was lost. */
+    var strides by mutableStateOf(0); private set
+    /** The screen stays lit only while the phone is being used to walk somewhere. */
+    var busy by mutableStateOf(false); private set
+
+    /** Something moved. The drawing loop sleeps until this says otherwise. */
+    val wake = Channel<Unit>(Channel.CONFLATED)
+
+    // ---- drawers ----
+
+    data class Stop(val place: Place, val id: Long = 0)
+
+    var trail by mutableStateOf(restoreTrail()); private set
+    val here get() = trail.last()
+    var goingBack by mutableStateOf(false); private set
+
+    private fun restoreTrail(): List<Stop> {
+        val known = saved.get<ArrayList<String>>("trail") ?: return listOf(Stop(Place.MAIN))
+        return known.map { s -> s.split(':').let { Stop(Place.valueOf(it[0]), it[1].toLong()) } }
+            .takeIf { t -> t.all { it.id == 0L || it.place == Place.GARAGE || spots.any { s -> s.id == it.id } } } ?: listOf(Stop(Place.MAIN))
+    }
+
+    private fun moveTo(next: List<Stop>, back: Boolean) {
+        goingBack = back
+        trail = next
+        saved["trail"] = ArrayList(next.map { "${it.place}:${it.id}" })
+        if (foreground) tune()
+    }
+
+    fun open(place: Place, id: Long = 0) { notice = null; moveTo(trail + Stop(place, id), false) }
+    fun back() { if (trail.size > 1) moveTo(trail.dropLast(1), true) }
+    fun home() { if (trail.size > 1) moveTo(listOf(Stop(Place.MAIN)), true) }
+
+    // ---- lifecycle: the hardware runs only while someone is looking ----
+
+    private var foreground = false
+    private var ticker: Job? = null
+    private var realFix: Fix? = null
+    private val smoother = Smoother()
+    private val reckoner = DeadReckoner()
+    private var estimator = Estimator()
+    private var lastUse = 0L
+    private var lastUseHeading = Float.NaN
+
+    init {
+        viewModelScope.launch { positions.fix.collect { onFix(it) } }
+        viewModelScope.launch { positions.sats.collect { sats = it } }
+        viewModelScope.launch { compass.status.collect { heading = it; refresh() } }
+        positions.onRaw = ::onRawFix
+        compass.onTurn = { wake.trySend(Unit) }
+        compass.onStep = ::onStep
+    }
+
+    fun resume() {
+        foreground = true
+        lastUse = SystemClock.elapsedRealtime()
+        tune()
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (true) {
+                tick()
+                delay(1000)
+            }
+        }
+    }
+
+    fun pause() {
+        foreground = false
+        ticker?.cancel()
+        positions.stop()
+        compass.stop()
+        // The phone is in a pocket and walking off. Whatever is stored is the car.
+        endCapture()
+    }
+
+    /** Full rate on the instrument, off in the paperwork. Slower once parked position and phone are at rest. */
+    private fun tune() {
+        val capturing = capture?.running == true
+        when (here.place) {
+            Place.MAIN -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
+            Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
+            Place.SETTINGS -> { positions.stop(); compass.start() }
+            Place.LOG, Place.RECORD, Place.GARAGE -> { positions.stop(); compass.stop() }
+        }
+        refresh()
+    }
+
+    fun permissionChanged() { positions.stop(); if (foreground) tune() }
+
+    var askedLocation: Boolean
+        get() = prefs.askedLocation
+        set(v) { prefs.askedLocation = v }
+
+    private fun tick() {
+        wallNow = System.currentTimeMillis()
+        elapsedNow = SystemClock.elapsedRealtime()
+        // Catches location being switched on, or permission taken away, while we are open.
+        if (positions.blocker() != null) positions.stop() else tune()
+        capture?.let { c ->
+            val waited = elapsedNow - c.startedAt
+            if (c.phase == Capture.Phase.LISTENING && waited > CapturePolicy.GIVE_UP_MS) endCapture()
+            else if (c.phase == Capture.Phase.REFINING && elapsedNow - (c.firstAt ?: elapsedNow) > CapturePolicy.REFINE_MS) endCapture()
+        }
+        val h = trueHeading()
+        if (!h.isNaN() && (lastUseHeading.isNaN() || !Geo.within(h, lastUseHeading, 12f))) { lastUseHeading = h; lastUse = elapsedNow }
+        busy = active != null && guidance?.arrived != true && elapsedNow - lastUse < 60_000
+        refresh()
+    }
+
+    private fun onFix(f: Fix?) {
+        realFix = f?.let(smoother::push)
+        if (f == null) { smoother.reset(); reckoner.reset() } else { compass.calibrateFor(f); reckoner.anchor(realFix!!) }
+        refresh()
+    }
+
+    private fun onStep() {
+        lastUse = SystemClock.elapsedRealtime()
+        capture?.takeIf { it.running }?.let {
+            val n = it.steps + 1
+            capture = it.copy(steps = n)
+            if (n >= CapturePolicy.WALKED_OFF) endCapture()
+        }
+        val base = realFix ?: return
+        if (base.ageMs(lastUse) > 3_000 && heading.state != CompassState.TILT && heading.state != CompassState.UNCALIBRATED) {
+            reckoner.step(trueHeading())
+            refresh()
+        }
+    }
+
+    fun refresh() {
+        val now = SystemClock.elapsedRealtime()
+        val base = FixPolicy.state(positions.blocker(), realFix, now)
+        val carried = if (base == GpsState.STALE) reckoner.position() else null
+        gps = if (carried != null) GpsState.ESTIMATED else base
+        fix = carried ?: realFix
+        strides = if (carried != null) reckoner.steps else 0
+        val at = realFix?.let { Triple(it.lat, it.lon, it.altitude) }
+            ?: active?.takeIf { it.hasPosition }?.let { Triple(it.lat!!, it.lon!!, it.altitude) }
+        declination = at?.let { HeadingSource.declination(it.first, it.second, it.third, System.currentTimeMillis()) }
+        val target = active
+        val next = if (target == null) null else Guide.compute(
+            target.lat, target.lon, target.error, fix, gps, compassState(), heading.errorDeg,
+            guidance?.arrived == true, now,
+        )
+        if (next != guidance) { guidance = next; wake.trySend(Unit) }
+    }
+
+    /** Without a compass, GPS still knows which way you are walking, as long as you walk. */
+    private fun compassState(): CompassState =
+        if (heading.state == CompassState.ABSENT && course() != null) CompassState.GPS_COURSE else heading.state
+
+    private fun course(): Float? = realFix?.takeIf {
+        gps == GpsState.LIVE && (it.speed ?: 0f) > 0.8f && it.ageMs(SystemClock.elapsedRealtime()) < 4_000
+    }?.course
+
+    /** Heading from true north, read every frame. NaN when there is none. */
+    fun trueHeading(): Float {
+        val m = compass.magnetic
+        if (!m.isNaN()) return Geo.norm360(m + (declination ?: 0f))
+        return if (heading.state == CompassState.ABSENT) course() ?: Float.NaN else Float.NaN
+    }
+
+    // ---- parking ----
+
+    /** Writes the record first and improves it second, so nothing is lost if the phone dies now. */
+    fun park() {
+        val now = System.currentTimeMillis()
+        val started = SystemClock.elapsedRealtime()
+        val previous = active?.id
+        val fresh = realFix?.takeIf { it.ageMs(started) < 4_000 }
+        val known = if (fresh == null) positions.lastKnown()?.takeIf { it.ageMs(started) < CapturePolicy.LAST_KNOWN_MAX_MS } else null
+        val garage = Site.near(sites, (fresh ?: known)?.lat, (fresh ?: known)?.lon)
+        val spot = store.insertActive(
+            Spot(
+                created = now, heading = trueHeading().takeIf { !it.isNaN() && declination != null },
+                lat = known?.lat, lon = known?.lon, accuracy = known?.accuracy, altitude = known?.altitude, mock = known?.mock == true,
+                fixTime = known?.let { now - it.ageMs(started) }, source = if (known != null) Source.LAST_KNOWN else Source.NONE,
+                site = garage?.id, vehicle = vehicles.firstOrNull { it.id == prefs.lastVehicle }?.id ?: vehicles.singleOrNull()?.id,
+            )
+        )
+        notice = null
+        estimator = Estimator()
+        capture = Capture(spot.id, started, previous)
+        reload()
+        positions.stop(); tune()
+        if (fresh != null) onRawFix(fresh)
+    }
+
+    private fun onRawFix(f: Fix) {
+        val c = capture?.takeIf { it.running } ?: return
+        if (f.elapsed < c.startedAt - 4_000) return
+        val s = spots.firstOrNull { it.id == c.spotId } ?: return
+        estimator.add(f)
+        val e = estimator.estimate() ?: return
+        // A worse live fix must not replace a decent last-known one.
+        if (s.source == Source.LAST_KNOWN && e.accuracy > s.error) return
+        save(
+            s.copy(
+                lat = e.lat, lon = e.lon, accuracy = e.accuracy, altitude = e.best.altitude, mock = f.mock, readings = e.used,
+                fixTime = s.created + (e.best.elapsed - c.startedAt), source = Source.GPS, sensorLat = null, sensorLon = null,
+                site = s.site ?: Site.near(sites, e.lat, e.lon)?.id,
+            )
+        )
+        capture = c.copy(phase = Capture.Phase.REFINING, firstAt = c.firstAt ?: SystemClock.elapsedRealtime())
+        if (e.used >= CapturePolicy.ENOUGH && e.accuracy <= CapturePolicy.GOOD_M) endCapture()
+    }
+
+    /** Stop improving the position and keep what is stored. */
+    fun endCapture() {
+        val c = capture ?: return
+        capture = when (c.phase) {
+            Capture.Phase.LISTENING -> c.copy(phase = Capture.Phase.NO_SKY)
+            Capture.Phase.REFINING -> c.copy(phase = Capture.Phase.LOCKED)
+            else -> c
+        }
+    }
+
+    /** Take the position again, for a record the driver is still standing next to. */
+    fun retake(id: Long) {
+        val now = SystemClock.elapsedRealtime()
+        estimator = Estimator()
+        capture = Capture(id, now, capture?.previousActive)
+        realFix?.takeIf { it.ageMs(now) < 4_000 }?.let(::onRawFix)
+    }
+
+    /** Undo an accidental save: the new record goes, the old destination comes back. */
+    fun discardCapture() {
+        val c = capture ?: return
+        capture = null
+        store.delete(c.spotId)
+        store.activate(c.previousActive?.takeIf { p -> spots.any { it.id == p } })
+        home()
+        reload()
+        notice = "SAVE UNDONE."
+    }
+
+    /** The driver is done at the car. From here the instrument points back. */
+    fun settle() { endCapture(); capture = null; notice = null; home() }
+
+    // ---- the record ----
+
+    fun spot(id: Long) = spots.firstOrNull { it.id == id }
+    fun edit(id: Long, garage: Garage) { spot(id)?.let { save(it.copy(garage = garage)) } }
+    fun useVehicle(id: Long, vehicle: Long?) { prefs.lastVehicle = vehicle ?: 0; spot(id)?.let { save(it.copy(vehicle = vehicle)) } }
+    fun useSite(id: Long, site: Long?) { spot(id)?.let { save(it.copy(site = site)) } }
+    fun remind(id: Long, at: Long?) { spot(id)?.let { save(it.copy(remindAt = at)) } }
+
+    /** Moves the point by hand. What GPS said stays in the record. */
+    fun movePoint(id: Long, lat: Double, lon: Double) {
+        val s = spot(id) ?: return
+        endCapture()
+        save(s.copy(lat = lat, lon = lon, sensorLat = s.sensorLat ?: s.lat, sensorLon = s.sensorLon ?: s.lon))
+    }
+
+    fun undoMove(id: Long) {
+        val s = spot(id) ?: return
+        if (s.refined) save(s.copy(lat = s.sensorLat, lon = s.sensorLon, sensorLat = null, sensorLon = null))
+    }
+
+    fun found() {
+        val s = active ?: return
+        val now = System.currentTimeMillis()
+        store.update(s.copy(foundAt = now, active = false, remindAt = null))
+        capture = null
+        home()
+        reload()
+        notice = Voice.found(now - s.created)
+    }
+
+    fun setDestination(id: Long) { capture = null; store.activate(id); home(); reload() }
+
+    /** Points the instrument at a code somebody gave you. */
+    fun goToCode(full: String) {
+        val a = PlusCode.decode(full)
+        capture = null
+        store.insertActive(Spot(created = System.currentTimeMillis(), lat = a.lat, lon = a.lon, accuracy = (PlusCode.cellMetres(a.length) / 2).toFloat().coerceAtLeast(1f), source = Source.CODE))
+        home()
+        reload()
+    }
+
+    fun delete(id: Long) { if (here.id == id) back(); store.delete(id); reload() }
+    fun clearHistory() { store.clearHistory(); reload() }
+
+    fun saveSite(s: Site): Long = store.save(s).also { sites = store.sites() }
+    fun deleteSite(id: Long) { store.deleteSite(id); sites = store.sites() }
+    fun saveVehicle(v: Vehicle): Long = store.save(v).also { vehicles = store.vehicles() }
+    fun deleteVehicle(id: Long) { store.deleteVehicle(id); vehicles = store.vehicles() }
+
+    fun eraseEverything() {
+        store.eraseEverything(); prefs.erase()
+        capture = null
+        positions.clear()
+        settings = prefs.load()
+        home()
+        reload()
+        notice = Voice.ERASED
+    }
+
+    fun configure(s: Settings) { settings = s; prefs.save(s); watch(); wake.trySend(Unit) }
+
+    private fun save(s: Spot) { store.update(s); reload() }
+
+    fun reload() {
+        spots = store.all(); sites = store.sites(); vehicles = store.vehicles()
+        refresh(); watch()
+    }
+
+    fun watch() = Watch.sync(getApplication(), active, settings.parkedNotice)
+
+    /** Lets the DEV app put test records straight into the store. */
+    fun edit(block: (Store) -> Unit) { block(store); reload() }
+
+    // ---- files ----
+
+    var fileResult by mutableStateOf<String?>(null); private set
+
+    fun export(to: Uri) = file { resolver ->
+        val text = Archive.write(spots, sites, vehicles)
+        (resolver.openOutputStream(to, "wt") ?: error("no stream")).use { it.write(text.toByteArray()) }
+        "EXPORTED ${spots.size} RECORDS."
+    }
+
+    fun import(from: Uri) = file { resolver ->
+        val text = (resolver.openInputStream(from) ?: error("no stream")).use { it.readBytes().decodeToString() }
+        val c = Archive.read(text)
+        val added = store.merge(c.spots)
+        val names = sites.map { it.name }.toSet()
+        c.sites.filter { it.name !in names }.forEach { store.save(it) }
+        val cars = vehicles.map { it.name to it.plate }.toSet()
+        c.vehicles.filter { (it.name to it.plate) !in cars }.forEach { store.save(it) }
+        if (added == 0) "NO NEW RECORDS IN THAT FILE." else "IMPORTED $added RECORDS."
+    }
+
+    private fun file(work: (android.content.ContentResolver) -> String) {
+        viewModelScope.launch {
+            fileResult = withContext(Dispatchers.IO) {
+                runCatching { work(getApplication<Application>().contentResolver) }.getOrElse {
+                    if (it is IllegalArgumentException) "THAT IS NOT A WAYBACK FILE." else "COULD NOT USE THAT FILE. NOTHING CHANGED."
+                }
+            }
+            reload()
+        }
+    }
+
+    override fun onCleared() { positions.stop(); compass.stop(); store.close() }
+}

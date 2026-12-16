@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older cannot tell cloud from transfer, so nothing is backed up there. -->
+<full-backup-content>
+    <exclude domain="root" /><exclude domain="file" /><exclude domain="database" />
+    <exclude domain="sharedpref" /><exclude domain="external" />
+</full-backup-content>

@@ -1,0 +1,57 @@
+package com.leanderdlima.wayback
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.leanderdlima.wayback.data.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class StoreTest {
+    private fun open() = Store(ApplicationProvider.getApplicationContext())
+    private val full = Spot(
+        created = 1_700_000_000_000, lat = 25.11812, lon = 55.20061, accuracy = 4.5f, altitude = 3.0, fixTime = 1_700_000_000_500,
+        source = Source.GPS, readings = 5, sensorLat = 25.1181, sensorLon = 55.2006, site = 1, vehicle = 2, remindAt = 99, heading = 38f, garage = Garage("B2", "C", "14", "C-08", "142", "WEST", "Near the \"blue\" lift; it's broken"),
+    )
+
+    @Test fun `records survive closing the app`() {
+        val id = open().let { s -> s.insertActive(full).id.also { s.close() } }
+        val back = open().all().single()
+        assertEquals(full.copy(id = id, active = true), back)
+        assertEquals("P-001", back.serial)
+    }
+
+    @Test fun `one destination at a time`() {
+        val s = open()
+        val a = s.insertActive(full); val b = s.insertActive(full.copy(created = full.created + 1))
+        assertEquals(listOf(b.id), s.all().filter { it.active }.map { it.id })
+        s.activate(a.id); assertEquals(listOf(a.id), s.all().filter { it.active }.map { it.id })
+        s.clearHistory(); assertEquals("clearing keeps the active car", listOf(a.id), s.all().map { it.id })
+        s.eraseEverything(); assertTrue(s.all().isEmpty()); assertEquals("P-001", s.insertActive(full).serial)
+    }
+
+    @Test fun `export comes back the same and only once`() {
+        val s = open(); s.insertActive(full); s.insertActive(Spot(created = 5, garage = Garage(level = "G")))
+        val text = Archive.write(s.all()); val before = s.all().map { it.copy(id = 0, active = false, site = null, vehicle = null, remindAt = null) }
+        assertEquals(0, s.merge(Archive.read(text).spots))
+        s.eraseEverything(); assertEquals(2, s.merge(Archive.read(text).spots))
+        assertEquals(before, s.all().map { it.copy(id = 0) })
+    }
+
+    @Test fun `garages and cars come along`() {
+        val s = open(); s.save(Site(name = "Mall", levels = "P2, P1, G", clearanceCm = 210, lat = 25.1, lon = 55.2)); s.save(Vehicle(name = "Van", plate = "A 1", heightCm = 205))
+        val c = Archive.read(Archive.write(emptyList(), s.sites(), s.vehicles()))
+        assertEquals(s.sites().map { it.copy(id = 0) }, c.sites); assertEquals(s.vehicles().map { it.copy(id = 0) }, c.vehicles); assertEquals(listOf("P2", "P1", "G"), c.sites[0].levelList())
+        assertEquals(5, Clearance.check(s.vehicles()[0], s.sites()[0]))
+    }
+
+    @Test fun `junk files are refused`() {
+        for (junk in listOf("", "hello", "{}", "[]", "{\"app\":\"OTHER\",\"format\":1}"))
+            assertThrows(junk, IllegalArgumentException::class.java) { Archive.read(junk) }
+        val odd = Archive.read("""{"app":"WAYBACK","format":1,"records":[{"created":9,"lat":999,"lon":55},{"lat":1},7]}""").spots.single()
+        assertFalse(odd.hasPosition)
+    }
+}

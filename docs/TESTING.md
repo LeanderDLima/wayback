@@ -1,0 +1,38 @@
+# Testing on a real phone
+
+The automated tests play the part of the sensors. These are the things only a real phone and a real
+car park can show. Tick them off before calling a version stable.
+
+## At home, with WAYBACK DEV
+
+- [ ] Bench > WALK > SIMULATED GPS. Walk around the room. The distance changes with your steps.
+- [ ] Bench > PLACE > 150 M, then find the hidden car by walking. No peeking at the distance.
+- [ ] Bench > BREAK > RUN THE WHOLE STORY. The arrow wears away and comes back.
+- [ ] Bench > DATA > KILL THE APP with a car parked. Open it again. Nothing is lost.
+- [ ] Bench > DATA > REMINDER IN 20 S, close the app, wait.
+- [ ] Bench > SPEED with the phone flat on a table. Redraws fall close to zero.
+
+## Outside, with WAYBACK
+
+- [ ] Park in the open. The position locks within about 15 seconds.
+- [ ] Walk 100 m or more and follow the arrow back. Note how far off it was.
+- [ ] Turn the phone through a full circle. No jump at north, no lag you notice.
+- [ ] Do the same in landscape, on both sides.
+- [ ] Walk while turning the phone. The arrow stays on the car.
+
+## In a car park
+
+- [ ] Underground: PARK with no signal. The level and notes save, and the screen says why there is no position.
+- [ ] Multi-storey: the app never tells you a floor you did not type.
+- [ ] Next to steel pillars: it reports interference.
+- [ ] Walk from daylight into the garage. Weak, then counting steps, then lost, in that order.
+
+## The phone itself
+
+- [ ] Restart the phone with a car parked. The record, the notification and the reminder are still there.
+- [ ] Take the location permission away while the arrow is showing. The garage details stay.
+- [ ] Battery saver on. Positions may come slower, and the app should say so.
+- [ ] TalkBack on: park, and find the way back.
+- [ ] Largest font size.
+- [ ] 30 minutes on screen: read the battery use in Android's settings.
+- [ ] OLED: the arrow and level shift by a pixel or two each minute. Look for image retention after a long session.

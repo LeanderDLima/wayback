@@ -1,0 +1,148 @@
+package com.leanderdlima.wayback.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+/** Plain SQLite. It survives restarts, dead batteries and being ignored for a year. */
+class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE spot(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created INTEGER NOT NULL,
+                lat REAL, lon REAL, accuracy REAL, altitude REAL, fix_time INTEGER,
+                source TEXT NOT NULL, mock INTEGER NOT NULL, heading REAL,
+                readings INTEGER NOT NULL, sensor_lat REAL, sensor_lon REAL,
+                site INTEGER, vehicle INTEGER, remind_at INTEGER,
+                level TEXT NOT NULL, zone TEXT NOT NULL, bay_row TEXT NOT NULL, pillar TEXT NOT NULL,
+                slot TEXT NOT NULL, entrance TEXT NOT NULL, notes TEXT NOT NULL,
+                found_at INTEGER, active INTEGER NOT NULL)"""
+        )
+        db.execSQL("CREATE TABLE site(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, levels TEXT NOT NULL, doors TEXT NOT NULL, clearance INTEGER, notes TEXT NOT NULL, lat REAL, lon REAL)")
+        db.execSQL("CREATE TABLE vehicle(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, plate TEXT NOT NULL, height INTEGER)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+
+    fun all(): List<Spot> =
+        readableDatabase.rawQuery("SELECT * FROM spot ORDER BY created DESC, id DESC", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.spot()) }
+        }
+
+    /** Saves a new record as the one active destination. Returns it with its serial number. */
+    fun insertActive(s: Spot): Spot = tx { db ->
+        db.execSQL("UPDATE spot SET active = 0")
+        s.copy(id = db.insertOrThrow("spot", null, s.copy(active = true).values()), active = true)
+    }
+
+    fun update(s: Spot) {
+        writableDatabase.update("spot", s.values(), "id = ?", arrayOf(s.id.toString()))
+    }
+
+    /** Makes [id] the destination, or clears the destination when null. */
+    fun activate(id: Long?) = tx { db ->
+        db.execSQL("UPDATE spot SET active = 0")
+        if (id != null) db.execSQL("UPDATE spot SET active = 1, found_at = NULL WHERE id = ?", arrayOf<Any>(id))
+    }
+
+    fun delete(id: Long) {
+        writableDatabase.delete("spot", "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Clears history but never the car you are still looking for. */
+    fun clearHistory() {
+        writableDatabase.delete("spot", "active = 0", null)
+    }
+
+    fun eraseEverything() = tx { db ->
+        for (t in listOf("spot", "site", "vehicle")) db.delete(t, null, null)
+        db.execSQL("DELETE FROM sqlite_sequence")
+    }
+
+    /** Adds records that are not here yet. Returns how many were new. */
+    fun merge(incoming: List<Spot>): Int = tx { db ->
+        val known = all().map { Triple(it.created, it.lat, it.lon) }.toHashSet()
+        incoming.sortedBy { it.created }.count { s ->
+            known.add(Triple(s.created, s.lat, s.lon)).also { fresh ->
+                if (fresh) db.insertOrThrow("spot", null, s.copy(active = false).values())
+            }
+        }
+    }
+
+    // ---- garages and vehicles ----
+
+    fun sites(): List<Site> = readableDatabase.rawQuery("SELECT * FROM site ORDER BY name COLLATE NOCASE", null).use { c ->
+        buildList {
+            while (c.moveToNext()) add(
+                Site(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), if (c.isNull(4)) null else c.getInt(4), c.getString(5),
+                    if (c.isNull(6)) null else c.getDouble(6), if (c.isNull(7)) null else c.getDouble(7))
+            )
+        }
+    }
+
+    fun save(s: Site): Long = put("site", s.id, ContentValues().also {
+        it.put("name", s.name); it.put("levels", s.levels); it.put("doors", s.doors); it.put("clearance", s.clearanceCm)
+        it.put("notes", s.notes); it.put("lat", s.lat); it.put("lon", s.lon)
+    })
+
+    fun deleteSite(id: Long) { writableDatabase.delete("site", "id = ?", arrayOf(id.toString())) }
+
+    fun vehicles(): List<Vehicle> = readableDatabase.rawQuery("SELECT * FROM vehicle ORDER BY id", null).use { c ->
+        buildList { while (c.moveToNext()) add(Vehicle(c.getLong(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3))) }
+    }
+
+    fun save(v: Vehicle): Long = put("vehicle", v.id, ContentValues().also {
+        it.put("name", v.name); it.put("plate", v.plate); it.put("height", v.heightCm)
+    })
+
+    fun deleteVehicle(id: Long) { writableDatabase.delete("vehicle", "id = ?", arrayOf(id.toString())) }
+
+    private fun put(table: String, id: Long, v: ContentValues): Long =
+        if (id == 0L) writableDatabase.insertOrThrow(table, null, v)
+        else id.also { writableDatabase.update(table, v, "id = ?", arrayOf(id.toString())) }
+
+    private inline fun <T> tx(block: (SQLiteDatabase) -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            return block(db).also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun Spot.values() = ContentValues().also {
+        it.put("created", created)
+        it.put("lat", lat); it.put("lon", lon); it.put("accuracy", accuracy); it.put("altitude", altitude)
+        it.put("fix_time", fixTime); it.put("source", source.name); it.put("mock", if (mock) 1 else 0)
+        it.put("heading", heading); it.put("readings", readings)
+        it.put("sensor_lat", sensorLat); it.put("sensor_lon", sensorLon)
+        it.put("site", site); it.put("vehicle", vehicle); it.put("remind_at", remindAt)
+        it.put("level", garage.level); it.put("zone", garage.zone); it.put("bay_row", garage.row)
+        it.put("pillar", garage.pillar); it.put("slot", garage.slot); it.put("entrance", garage.entrance)
+        it.put("notes", garage.notes)
+        it.put("found_at", foundAt); it.put("active", if (active) 1 else 0)
+    }
+
+    private fun Cursor.spot(): Spot {
+        fun i(n: String) = getColumnIndexOrThrow(n)
+        fun dbl(n: String) = i(n).let { if (isNull(it)) null else getDouble(it) }
+        fun lng(n: String) = i(n).let { if (isNull(it)) null else getLong(it) }
+        fun str(n: String) = getString(i(n)).orEmpty()
+        return Spot(
+            id = getLong(i("id")), created = getLong(i("created")),
+            lat = dbl("lat"), lon = dbl("lon"), accuracy = dbl("accuracy")?.toFloat(), altitude = dbl("altitude"),
+            fixTime = lng("fix_time"),
+            source = runCatching { Source.valueOf(str("source")) }.getOrDefault(Source.NONE),
+            mock = getInt(i("mock")) == 1, heading = dbl("heading")?.toFloat(),
+            readings = getInt(i("readings")), sensorLat = dbl("sensor_lat"), sensorLon = dbl("sensor_lon"),
+            site = lng("site"), vehicle = lng("vehicle"), remindAt = lng("remind_at"),
+            garage = Garage(str("level"), str("zone"), str("bay_row"), str("pillar"), str("slot"), str("entrance"), str("notes")),
+            foundAt = lng("found_at"), active = getInt(i("active")) == 1,
+        )
+    }
+}

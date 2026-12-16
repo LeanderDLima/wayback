@@ -1,0 +1,189 @@
+package com.leanderdlima.wayback.sensor
+
+import android.content.Context
+import android.hardware.GeomagneticField
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import com.leanderdlima.wayback.core.AngleFilter
+import com.leanderdlima.wayback.core.Attitude
+import com.leanderdlima.wayback.core.CompassState
+import com.leanderdlima.wayback.core.Fix
+import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.core.Pedometer
+import kotlin.math.abs
+import kotlin.math.sqrt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+data class HeadingStatus(
+    val state: CompassState = CompassState.WAITING,
+    /** The sensor's own error estimate in degrees, when the phone provides one. */
+    val errorDeg: Float? = null,
+    /** Measured magnetic field, microtesla. */
+    val fieldUt: Float? = null,
+)
+
+/**
+ * The compass. Uses Android's fused rotation vector (gyroscope + accelerometer + magnetometer)
+ * and falls back to simpler sensors. Reports "absent" rather than guessing when there are none.
+ */
+class HeadingSource(context: Context) : SensorEventListener, Compass {
+    private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+
+    private val magnetometer: Sensor? = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+    private val accelerometer: Sensor? = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val gyroscope: Sensor? = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+
+    // Some phones expose a rotation vector with no magnetometer behind it. That one drifts and
+    // does not know where north is, so it is not trusted as a compass.
+    private val rotation: Sensor? =
+        if (magnetometer == null) null
+        else sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
+
+    private val method: String = when {
+        rotation?.type == Sensor.TYPE_ROTATION_VECTOR -> "ROTATION VECTOR"
+        rotation != null -> "GEOMAGNETIC VECTOR"
+        magnetometer != null && accelerometer != null -> "ACCEL + MAG"
+        else -> "NONE"
+    }
+    private val available get() = method != "NONE"
+    override val parts = Parts(magnetometer != null, accelerometer != null, gyroscope != null, method)
+
+    private val _status = MutableStateFlow(HeadingStatus(if (available) CompassState.WAITING else CompassState.ABSENT))
+    override val status: StateFlow<HeadingStatus> = _status
+
+    /** Filtered magnetic heading. Read every frame, so it is a plain field. NaN until known. */
+    @Volatile override var magnetic = Float.NaN
+        private set
+
+    /** Surface.ROTATION_*, kept current by the activity. */
+    @Volatile override var displayRotation = 0
+
+    override var onTurn: (() -> Unit)? = null
+    override var onStep: (() -> Unit)? = null
+    private val pedometer = Pedometer { onStep?.invoke() }
+    private var told = Float.NaN
+
+    private val filter = AngleFilter()
+    private val matrix = FloatArray(9)
+    private val quat = FloatArray(4)
+    private val gravity = FloatArray(3)
+    private val field = FloatArray(3)
+    private var hasGravity = false
+    private var lastNs = 0L
+    private var running = false
+    private var accuracy = -1
+    private var errorDeg: Float? = null
+    private var strength = Float.NaN
+    private var expected = Float.NaN
+    private var tilted = false
+    private var disturbed = false
+
+    override fun start() {
+        if (running || !available) return
+        running = true
+        filter.reset(); lastNs = 0; hasGravity = false
+        if (rotation != null) {
+            sm.registerListener(this, rotation, SensorManager.SENSOR_DELAY_GAME)
+            sm.registerListener(this, magnetometer, SensorManager.SENSOR_DELAY_UI)
+            if (accelerometer != null) sm.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
+        } else {
+            sm.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
+            sm.registerListener(this, magnetometer, SensorManager.SENSOR_DELAY_GAME)
+        }
+    }
+
+    override fun stop() {
+        if (!running) return
+        running = false
+        sm.unregisterListener(this)
+        magnetic = Float.NaN
+        told = Float.NaN
+        strength = Float.NaN
+        _status.value = HeadingStatus(CompassState.WAITING)
+    }
+
+    /** The Earth's field differs by region, so the interference check needs to know where it is. */
+    override fun calibrateFor(fix: Fix) {
+        expected = model(fix.lat, fix.lon, fix.altitude, fix.time).fieldStrength / 1000f
+    }
+
+    override fun onSensorChanged(e: SensorEvent) {
+        when (e.sensor.type) {
+            Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> {
+                // Four values only: some phones throw when handed the fifth one back.
+                val n = minOf(4, e.values.size)
+                System.arraycopy(e.values, 0, quat, 0, n)
+                if (n == 3) {
+                    quat[3] = sqrt((1f - quat[0] * quat[0] - quat[1] * quat[1] - quat[2] * quat[2]).coerceAtLeast(0f))
+                }
+                errorDeg = e.values.getOrNull(4)?.takeIf { it > 0f }?.let { Math.toDegrees(it.toDouble()).toFloat() }
+                SensorManager.getRotationMatrixFromVector(matrix, quat)
+                heading(e.timestamp)
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                for (i in 0..2) gravity[i] = if (hasGravity) gravity[i] + 0.15f * (e.values[i] - gravity[i]) else e.values[i]
+                hasGravity = true
+                pedometer.push(e.values[0], e.values[1], e.values[2], e.timestamp)
+            }
+            Sensor.TYPE_MAGNETIC_FIELD -> {
+                val b = sqrt(e.values[0] * e.values[0] + e.values[1] * e.values[1] + e.values[2] * e.values[2])
+                strength = if (strength.isNaN()) b else strength + 0.12f * (b - strength)
+                accuracy = e.accuracy
+                if (rotation == null && hasGravity) {
+                    for (i in 0..2) field[i] += 0.2f * (e.values[i] - field[i])
+                    if (SensorManager.getRotationMatrix(matrix, null, gravity, field)) heading(e.timestamp)
+                }
+                publish()
+            }
+        }
+    }
+
+    private fun heading(ns: Long) {
+        val raw = Attitude.azimuth(matrix, displayRotation)
+        tilted = raw.isNaN()
+        if (!tilted) {
+            val dt = if (lastNs == 0L) 0f else (ns - lastNs) / 1e9f
+            lastNs = ns
+            magnetic = filter.push(raw, dt)
+            // A phone lying still costs no redraws at all.
+            if (told.isNaN() || abs(Geo.delta(told, magnetic)) > .12f) { told = magnetic; onTurn?.invoke() }
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor, value: Int) {
+        if (sensor.type == Sensor.TYPE_MAGNETIC_FIELD) { accuracy = value; publish() }
+    }
+
+    private fun publish() {
+        if (!strength.isNaN()) {
+            // With a known location, compare to the model. Without one, use the range found on Earth.
+            val off = if (!expected.isNaN()) abs(strength - expected) / expected
+            else if (strength in 22f..67f) 0f else 1f
+            disturbed = off > if (disturbed) 0.28f else 0.38f
+        }
+        val next = HeadingStatus(
+            state = when {
+                magnetic.isNaN() -> if (tilted) CompassState.TILT else CompassState.WAITING
+                tilted -> CompassState.TILT
+                disturbed -> CompassState.INTERFERENCE
+                accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE || accuracy == SensorManager.SENSOR_STATUS_NO_CONTACT -> CompassState.UNCALIBRATED
+                accuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW -> CompassState.ROUGH
+                else -> CompassState.OK
+            },
+            errorDeg = errorDeg?.let { Math.round(it).toFloat() },
+            fieldUt = if (strength.isNaN()) null else Math.round(strength).toFloat(),
+        )
+        if (next != _status.value) _status.value = next
+    }
+
+    companion object {
+        private fun model(lat: Double, lon: Double, alt: Double?, time: Long) =
+            GeomagneticField(lat.toFloat(), lon.toFloat(), (alt ?: 0.0).toFloat(), time)
+
+        /** Angle between magnetic and true north here, from the World Magnetic Model built into Android. */
+        fun declination(lat: Double, lon: Double, alt: Double?, time: Long): Float = model(lat, lon, alt, time).declination
+    }
+}
