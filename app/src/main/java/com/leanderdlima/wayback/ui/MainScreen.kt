@@ -86,7 +86,8 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     LaunchedEffect(g?.arrived) { if (g?.arrived == true && mode == Mode.RETURN) Touch.confirm(view) }
     LaunchedEffect(vm.capture?.phase) { if (vm.capture?.phase == Capture.Phase.LOCKED) Touch.confirm(view) }
     // Walked away without pressing anything: that is an answer too.
-    LaunchedEffect(vm.capture) { vm.capture?.let { if (!it.running && it.steps >= CapturePolicy.WALKED_OFF) { kotlinx.coroutines.delay(2500); vm.settle() } } }
+    // Picking a level starts the wait again, so the buttons never vanish from under a thumb.
+    LaunchedEffect(vm.capture, spot?.garage) { vm.capture?.let { if (!it.running && it.steps >= CapturePolicy.WALKED_OFF) { kotlinx.coroutines.delay(15_000); vm.settle() } } }
 
     val density = LocalDensity.current
     val cell = with(density) { cellPx(density.density).toDp() }

@@ -181,6 +181,10 @@ class CoreTest {
         assertTrue("keeps up with a walk", Geo.distance(25.0 + 1.4 * 19 / 111_195, 55.0, last.lat, last.lon) < 3)
     }
 
+    @Test fun `an old reading from another city is forgotten at once`() {
+        val s = Smoother(); s.push(fix(37.42, -122.08, 5f, 0)); assertEquals(0.0, s.push(fix(25.0, 55.0, 5f, 1000)).let { Geo.distance(25.0, 55.0, it.lat, it.lon) }, .01)
+    }
+
     // ---- steps ----
 
     @Test fun `counts steps, ignores a table and a turn of the wrist`() {
@@ -258,6 +262,13 @@ class CoreTest {
             for (d in 0 until 360) { com.leanderdlima.wayback.pixel.Instrument.edge(g, f, d.toFloat(), e)
                 val seen = Math.toDegrees(kotlin.math.atan2((e.x - x).toDouble(), (y - e.y).toDouble())).toFloat()
                 assertTrue("$d seen at $seen", Geo.within(d.toFloat(), seen, 1.2f)); assertTrue(e.x == 0 || e.y == 0 || e.x == g.w - 1 || e.y == g.h - 1) } }
+    }
+
+    @Test fun `a frame costs almost nothing`() {
+        val g = com.leanderdlima.wayback.pixel.PixelGrid(160, 330); val f = com.leanderdlima.wayback.pixel.Frame().apply { px = 80f; py = 165f; reach = 60f; relative = 20f; paint = .6f; doubt = 20f; hasHeading = true }
+        repeat(300) { com.leanderdlima.wayback.pixel.Instrument.draw(g, f) }
+        val t = System.nanoTime(); repeat(300) { f.heading = it.toFloat(); f.shownHeading = f.heading; com.leanderdlima.wayback.pixel.Instrument.draw(g, f) }
+        val ms = (System.nanoTime() - t) / 3e8; println("FRAME %.3f ms".format(ms)); assertTrue("$ms ms", ms < 4)
     }
 
     @Test fun `paint left on the arrow matches the number`() {

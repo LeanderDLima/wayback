@@ -153,8 +153,8 @@ class AppTest {
     @Test fun `walking off ends the recording by itself`() {
         allow(); launch(); gps(carLat, carLon, 14f); face(0f); tap("Park"); gps(carLat, carLon, 13f)
         walk(6, 0f); assertFalse(vm.capture!!.running)
-        gps(carLat + metresNorth(60.0), carLon, 3f); assertTrue(Geo.distance(carLat, carLon, store().all().single().lat!!, carLon) < 1)
-        pass(3000); assertNull("back to the arrow", vm.capture)
+        gps(carLat + metresNorth(14.0), carLon, 3f); assertTrue(Geo.distance(carLat, carLon, store().all().single().lat!!, carLon) < 1)
+        pass(3000); assertNotNull("still time to pick a level", vm.capture); pass(14_000); assertNull("back to the arrow", vm.capture)
     }
 
     private fun find(head: Float = 322f, dist: Double = 95.0, east: Double = -80.0, acc: Float = 4.6f) {

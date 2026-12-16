@@ -52,7 +52,9 @@ class Smoother {
         val p = fix
         val gap = if (p == null) 0.0 else (f.elapsed - p.elapsed) / 1000.0
         val r = (f.accuracy * f.accuracy).toDouble()
-        if (p == null || gap < 0 || gap > 15) { variance = r; return f.also { fix = it } }
+        // Half a kilometre in a second is not a walk. The first reading was an old one, so start over.
+        val lost = p != null && Geo.distance(p.lat, p.lon, f.lat, f.lon) > 500 + f.accuracy
+        if (p == null || lost || gap < 0 || gap > 15) { variance = r; return f.also { fix = it } }
         variance += gap * WALK * WALK
         val k = variance / (variance + r)
         variance *= 1 - k
