@@ -386,7 +386,7 @@ class AppTest {
         val o = android.os.Bundle().apply { putInt("appWidgetMinWidth", 340) }
         fun pic(name: String, s: com.leanderdlima.wayback.data.Spot?, w: Int) { o.putInt("appWidgetMinWidth", w); val v = com.leanderdlima.wayback.notify.ParkWidget.views(app, s, o).apply(app, android.widget.FrameLayout(app)); val d = app.resources.displayMetrics.density
             v.measure(android.view.View.MeasureSpec.makeMeasureSpec((w * d).toInt(), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec((122 * d).toInt(), android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File("build/shots/$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File("build/shots/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         seed(); val s = store().all().first { it.active }; pic("95-widget", s, 340); pic("96-widget-small", s, 160); pic("97-widget-empty", null, 340)
     }
 
