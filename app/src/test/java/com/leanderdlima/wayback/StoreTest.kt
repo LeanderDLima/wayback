@@ -21,7 +21,7 @@ class StoreTest {
         val id = open().let { s -> s.insertActive(full).id.also { s.close() } }
         val back = open().all().single()
         assertEquals(full.copy(id = id, active = true), back)
-        assertEquals("P-001", back.serial)
+        assertEquals("WB-001", back.serial)
     }
 
     @Test fun `an older database keeps its records`() {
@@ -41,7 +41,7 @@ class StoreTest {
         assertEquals(listOf(b.id), s.all().filter { it.active }.map { it.id })
         s.activate(a.id); assertEquals(listOf(a.id), s.all().filter { it.active }.map { it.id })
         s.clearHistory(); assertEquals("clearing keeps the active car", listOf(a.id), s.all().map { it.id })
-        s.eraseEverything(); assertTrue(s.all().isEmpty()); assertEquals("P-001", s.insertActive(full).serial)
+        s.eraseEverything(); assertTrue(s.all().isEmpty()); assertEquals("WB-001", s.insertActive(full).serial)
     }
 
     @Test fun `export comes back the same and only once`() {

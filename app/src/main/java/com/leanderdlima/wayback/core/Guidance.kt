@@ -49,6 +49,7 @@ object Guide {
         headingErrorDeg: Float?,
         wasArrived: Boolean,
         now: Long,
+        arriveM: Double = ARRIVE_M,
     ): Guidance {
         if (targetLat == null || targetLon == null) {
             return Guidance(gps, compass, null, null, null, 0f, Confidence.NONE, false, Reason.NO_COORDS)
@@ -66,7 +67,7 @@ object Guide {
 
         // Arrival needs a fresh, tight fix. A bad one can sit on top of the car by pure luck.
         val fresh = gps == GpsState.LIVE && margin <= ARRIVE_MAX_MARGIN
-        val reach = maxOf(ARRIVE_M, margin.toDouble()) * if (wasArrived) 1.6 else 1.0
+        val reach = maxOf(arriveM, margin.toDouble()) * if (wasArrived) 1.6 else 1.0
         val arrived = fresh && d <= reach
 
         val compassDead = compass == CompassState.ABSENT || compass == CompassState.WAITING

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Link a car's Bluetooth and WAYBACK asks "Parked here?" when you switch it off, and "Back in the car?" when you return. It only asks. It never saves by itself, never replaces an open record, and won't save while you're moving or long after you left the car.
+- Your dial: colour, arrow finish, glow, motion and how much is written on it, with a live dial in view.
+- Torch on the way back.
+- Saving has three feels: a tick for the first position, a firm one when it is final, an uneven one when GPS was poor.
+- The dial clicks past north, east, south and west.
+- Amber means the position is unsure, blue means a sensor is the problem, green means you're there.
+- When the car was parked too long ago to compare heights, it says how far up or down you've gone since opening the app.
+- Fine tuning: arrival distance and how long the screen stays on.
+- Records are numbered WB-001 and up. Nothing in the log is lost.
+
 ## 0.3.0
 
 - The car's light behaves like light. It fades with distance, throws the arrow's real shadow, bounces off the glass and gleams on the edges facing it.

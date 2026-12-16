@@ -10,23 +10,16 @@ import com.leanderdlima.wayback.core.Units
 
 /** Every line the app says, in one file. Change the personality here. */
 object Voice {
-    private val idle = listOf(
-        "Ready when you are.",
-        "You will not remember. That's fine.",
-        "It was near a pillar. They all are.",
-        "“Level blue” is not a level. Check the sign.",
-        "Park. I'll do the remembering.",
-    )
-
-    fun idle(seed: Int, gps: GpsState): String = when (gps) {
-        GpsState.SEARCHING -> "Looking for satellites."
-        GpsState.WEAK -> "A rough fix. You can still park on it."
+    /** Before parking: what the sky is like right now, and what that means for a record made here. */
+    fun idle(gps: GpsState, accuracy: Float?, units: Units): String = when (gps) {
+        GpsState.SEARCHING -> "Looking for satellites. Near a window or outside is quicker."
+        GpsState.WEAK -> "A rough position. Park anyway, and add the level."
         GpsState.NO_PERMISSION -> "Park asks for location once. Notes work without it."
         GpsState.OFF -> "Your phone's location is off. Notes still work."
         GpsState.APPROXIMATE -> "Approximate location can't find a car."
         GpsState.STALE -> "Lost the satellites. Park keeps the last good position."
         GpsState.ABSENT -> "No GPS in this device. Notes still work."
-        else -> idle[Math.floorMod(seed, idle.size)]
+        else -> if ((accuracy ?: 99f) <= 6f) "Sharp position. Good to park." else "Fair position. It sharpens while you stand still."
     }
 
     fun gps(s: GpsState) = when (s) {
@@ -101,7 +94,20 @@ object Voice {
 
     /** "Your car is about 6 m below you." [c] is how far you are above it. */
     fun height(c: com.leanderdlima.wayback.core.Climb?, units: Units): String? = c?.takeIf { it.telling }?.let { "Your car is about ${span(it, units)} ${if (it.metres > 0) "below" else "above"} you." }
+    /** When the car is too long ago to compare with, at least how far you have come since opening the app. */
+    fun moved(c: com.leanderdlima.wayback.core.Climb?, units: Units): String? = c?.takeIf { it.telling }?.let { "You've gone ${if (it.metres > 0) "up" else "down"} about ${span(it, units)}." }
     fun span(c: com.leanderdlima.wayback.core.Climb, units: Units): String { val m = kotlin.math.abs(c.metres); return if (units == Units.METRIC) "${Math.round(m)} m" else "${Math.round(m * 3.28084 / 5) * 5} ft" }
+
+    /** Compass trouble has its own colour, because the cure is different from GPS trouble. */
+    fun isSensor(r: Reason?) = r == Reason.NO_COMPASS || r == Reason.CALIBRATE || r == Reason.INTERFERENCE || r == Reason.TILT || r == Reason.HOLDING
+
+    /** One line of raw readings, for people who like them. */
+    fun raw(vm: WaybackModel): String = listOfNotNull(
+        vm.guidance?.bearing?.let { "Bearing ${facing(it.toInt())}" },
+        vm.heading.fieldUt?.let { "Field ${it.toInt()} µT" },
+        vm.sats?.let { "Satellites ${it.first}/${it.second}" },
+        vm.sinceOpening?.takeIf { it.telling }?.let { "Height ${if (it.metres > 0) "+" else "-"}${span(it, vm.settings.units)}" },
+    ).joinToString("  ·  ")
 
     fun tilt(t: Int) = if (t > 90) "face down" else if (t < 2) "flat" else "$t°"
     fun facing(c: Int) = "$c° ${com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat())}"
@@ -128,7 +134,8 @@ object Voice {
         else -> "Straight line, not a walking route."
     }
 
-    fun capture(phase: Capture.Phase, gps: GpsState, walked: Boolean, hasPosition: Boolean): String = when {
+    fun capture(phase: Capture.Phase, gps: GpsState, walked: Boolean, hasPosition: Boolean, poor: Boolean = false): String = when {
+        phase == Capture.Phase.LOCKED && poor -> "Saved, but GPS was rough here. Add the level."
         phase == Capture.Phase.LOCKED && walked -> "You walked off, so I stopped there."
         phase == Capture.Phase.LOCKED -> "Position recorded. Stored on this phone."
         gps == GpsState.OFF -> "Your phone's location is off. Add the level."

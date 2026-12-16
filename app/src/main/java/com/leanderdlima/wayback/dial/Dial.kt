@@ -29,6 +29,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.data.Detail
+import com.leanderdlima.wayback.data.Finish
 import com.leanderdlima.wayback.ui.Ink
 import com.leanderdlima.wayback.ui.sans
 import kotlin.math.abs
@@ -47,7 +49,7 @@ fun ringRadius(side: Float) = side / 2 * (1 - EDGE)
  * against each other as the phone leans, by a few pixels, which is all it takes to feel like an object.
  */
 @Composable
-fun Dial(motion: Motion, bezel: () -> List<Pair<String, String>?>, modifier: Modifier) {
+fun Dial(motion: Motion, bezel: () -> List<Pair<String, String>?>, detail: Detail, modifier: Modifier) {
     Box(
         modifier.graphicsLayer {
             motion.revision
@@ -56,13 +58,13 @@ fun Dial(motion: Motion, bezel: () -> List<Pair<String, String>?>, modifier: Mod
             cameraDistance = 14f * density
         },
     ) {
-        Ring(motion, bezel)
+        Ring(motion, bezel, detail)
         Centre(motion)
     }
 }
 
 @Composable
-private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>) {
+private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>, detail: Detail) {
     val measure = rememberTextMeasurer()
     Box(Modifier.fillMaxSize().drawWithCache {
         val r = ringRadius(size.minDimension)
@@ -71,7 +73,7 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>) {
         val k = (r / 150.dp.toPx()).coerceIn(.62f, 1.15f) / fontScale
         fun type(size: Int, weight: Int) = sans(size, weight, Color.White).let { it.copy(fontSize = it.fontSize * k) }
         val letters = listOf("N", "E", "S", "W").mapIndexed { i, s -> measure.measure(s, type(if (i == 0) 21 else 18, if (i == 0) 700 else 600)) }
-        val numbers = if (!roomy) emptyMap() else (0 until 12).filter { it % 3 != 0 }.associateWith { measure.measure("${it * 30}", type(12, 500)) }
+        val numbers = if (!roomy || detail == Detail.MINIMAL) emptyMap() else (0 until 12).filter { it % 3 != 0 }.associateWith { measure.measure("${it * 30}", type(12, 500)) }
         val glyphs = HashMap<Char, androidx.compose.ui.text.TextLayoutResult>()
         fun glyph(ch: Char) = glyphs.getOrPut(ch) { measure.measure(ch.toString(), type(13, 600)) }
         val inset = (k * fontScale).coerceAtMost(1f)
@@ -88,6 +90,9 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>) {
 
             for (d in 0 until 360 step (if (roomy) 2 else 5)) {
                 val a = Geo.delta(0f, d - l.heading)
+                // Switching on, the scale lights up from the mark outwards.
+                val on = ((l.boot * 1.35f - abs(a) / 180f) / .35f).coerceIn(0f, 1f)
+                if (on <= 0f) continue
                 val off = abs(Geo.delta(l.angle, a))
                 val car = if (l.beacon > .01f) exp(-(off / width) * (off / width)) * l.beacon else 0f
                 // The lamp also simply lights the marks near it, less with the square of the distance.
@@ -97,8 +102,8 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>) {
                 val top = exp(-(a / 46f) * (a / 46f))
                 val main = d % 30 == 0
                 val mid = d % 10 == 0
-                val alpha = ((if (main) .62f else if (mid) .40f else .20f) + top * (if (mid) .38f else .30f)) * known
-                val len = (if (main) long else if (mid) short * 1.25f else short) * (1f + top * .16f)
+                val alpha = ((if (main) .62f else if (mid) .40f else .20f) + top * (if (mid) .38f else .30f)) * known * on
+                val len = (if (main) long else if (mid) short * 1.25f else short) * (1f + top * .16f) * (.4f + .6f * on)
                 val rise = car * height * swell * 1.4f
                 val rad = Math.toRadians(a.toDouble())
                 val s = sin(rad).toFloat(); val k = -cos(rad).toFloat()
@@ -111,18 +116,19 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>) {
             // Letters ride the ring but stay upright. A tilted letter takes longer to read.
             for (i in 0 until 12) {
                 val a = Geo.delta(0f, i * 30 - l.heading)
+                val on = ((l.boot * 1.35f - abs(a) / 180f) / .35f).coerceIn(0f, 1f)
                 val t = if (i % 3 == 0) letters[i / 3] else numbers[i] ?: continue
                 val rad = Math.toRadians(a.toDouble())
                 val q = r - (if (i % 3 == 0) 33 else 30).dp.toPx() * inset
                 val top = exp(-(a / 40f) * (a / 40f))
-                drawText(t, alpha = ((if (i % 3 == 0) .82f else .34f) + top * .3f).coerceAtMost(1f) * known,
+                drawText(t, alpha = ((if (i % 3 == 0) .82f else .34f) + top * .3f).coerceAtMost(1f) * known * on,
                     topLeft = Offset(c.x + sin(rad).toFloat() * q - t.size.width / 2f, c.y - cos(rad).toFloat() * q - t.size.height / 2f))
             }
-            level(l, c, r)
+            if (detail != Detail.MINIMAL) level(l, c, r)
             arc(l, c, r)
             mark(l, c, r)
             // Engraved in the four corners a round dial leaves in a square, bent to the same circle.
-            if (roomy) bezel().forEachIndexed { i, pair -> if (pair != null) engrave(pair.first, pair.second, floatArrayOf(-45f, 45f, 225f, 135f)[i], c, r + 33.dp.toPx() * inset, ::glyph) }
+            if (roomy && detail != Detail.MINIMAL) bezel().forEachIndexed { i, pair -> if (pair != null) engrave(pair.first, pair.second, floatArrayOf(-45f, 45f, 225f, 135f)[i], c, r + 33.dp.toPx() * inset, ::glyph) }
             motion.drew(System.nanoTime() - started)
         }
     })
@@ -179,7 +185,7 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     val a = Math.toRadians(l.angle.toDouble())
     val at = Offset(c.x + sin(a).toFloat() * q, c.y - cos(a).toFloat() * q)
     val glow = 17.dp.toPx() * (1 + l.haze)
-    drawCircle(Brush.radialGradient(listOf(Ink.accent.copy(alpha = .75f * clear), Color.Transparent), at, glow), glow, at)
+    drawCircle(Brush.radialGradient(listOf(Ink.accent.copy(alpha = .75f * clear * (.35f + .65f * l.shine)), Color.Transparent), at, glow), glow, at)
     drawCircle(lerp(Ink.accent, Color.White, .85f * (1 - l.haze)), 4.5.dp.toPx() * l.beacon, at)
 }
 
@@ -284,7 +290,9 @@ private inline fun <T> DrawScope.drawIntoCanvas(block: (androidx.compose.ui.grap
 
 private fun fill(p: Solid.Pose, l: Look) {
     val lamp = Ink.accent
-    val made = lerp(Color(0xFFF2F2F5), lamp, maxOf(l.lock * l.reach, l.tile, if (l.reach < .5f) l.lock else 0f).coerceIn(0f, 1f))
+    val raw = when (l.finish) { Finish.CERAMIC -> Color(0xFFF2F2F5); Finish.METAL -> Color(0xFFC9CDD4); Finish.COLOUR -> lerp(lamp, Color.White, .06f) }
+    p.metal = if (l.finish == Finish.METAL) 1f - maxOf(l.lock * .5f, l.tile).coerceIn(0f, 1f) else 0f
+    val made = lerp(raw, lamp, maxOf(l.lock * l.reach, l.tile, if (l.reach < .5f) l.lock else 0f).coerceIn(0f, 1f))
     p.angle = upright(l); p.trail = l.trail
     p.arrow = l.arrow.coerceAtLeast(0f); p.drop = l.drop.coerceAtLeast(0f); p.dot = l.dot.coerceAtLeast(0f); p.tile = l.tile.coerceAtLeast(0f)
     p.bank = l.bank; p.nod = l.nod

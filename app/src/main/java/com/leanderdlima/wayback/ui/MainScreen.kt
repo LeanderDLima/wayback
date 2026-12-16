@@ -105,7 +105,34 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     // One click when the arrow locks on, like a detent. A firmer one when a position locks or you arrive.
     LaunchedEffect(motion.aligned) { if (motion.aligned) Touch.detent(view) }
     LaunchedEffect(g?.arrived) { if (g?.arrived == true && mode == Mode.RETURN) Touch.confirm(view) }
-    LaunchedEffect(vm.capture?.phase) { if (vm.capture?.phase == Capture.Phase.LOCKED) Touch.confirm(view) }
+    // Saving has three feels: a tick when the first position arrives, a firm double when it is final, and an
+    // uneven one when it is final but poor, or there is none.
+    LaunchedEffect(vm.capture?.phase) {
+        when (vm.capture?.phase) {
+            Capture.Phase.REFINING -> Touch.detent(view)
+            Capture.Phase.LOCKED -> if ((vm.active?.accuracy ?: 99f) <= 20f) Touch.confirm(view) else Touch.unsure(view)
+            Capture.Phase.NO_SKY -> Touch.unsure(view)
+            else -> Unit
+        }
+    }
+    // Once, when a direction you were following stops being worth following.
+    val trusted = g?.confidence == Confidence.SOLID || g?.confidence == Confidence.ROUGH
+    var followed by remember { mutableStateOf(false) }
+    LaunchedEffect(trusted, mode) { if (followed && !trusted && g?.arrived != true && mode == Mode.RETURN && vm.here.place == Place.MAIN) Touch.unsure(view); followed = trusted && mode == Mode.RETURN }
+    // A click as north, east, south or west goes past the mark, like a lens ring.
+    LaunchedEffect(vm.settings.clicks, vm.settings.touchGuide, vm.here.place) {
+        if (!vm.settings.clicks || vm.settings.touchGuide || vm.here.place != Place.MAIN) return@LaunchedEffect
+        var before = Float.NaN
+        var done = -1
+        androidx.compose.runtime.snapshotFlow { motion.course }.collect { c ->
+            if (c == null) { before = Float.NaN; return@collect }
+            val point = ((c + 45) / 90) % 4
+            val off = Geo.delta(point * 90f, c.toFloat())
+            if (kotlin.math.abs(off) > 9 || point != done) { if (done == point || kotlin.math.abs(off) > 9) done = -1 }
+            if (done != point && kotlin.math.abs(off) < 30 && !before.isNaN() && kotlin.math.abs(before) < 45 && (off == 0f || off > 0 != before > 0)) { Touch.detent(view); done = point }
+            before = off
+        }
+    }
     // Walked away without pressing anything: that is an answer too. Picking a level starts the wait again.
     LaunchedEffect(vm.capture, spot?.garage) { vm.capture?.let { if (!it.running && it.steps >= CapturePolicy.WALKED_OFF) { kotlinx.coroutines.delay(15_000); vm.settle() } } }
 
@@ -144,7 +171,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                     at.radius = ringRadius(side)
                     LaunchedEffect(slot) { motion.poke() }
                     Light(motion, at, Modifier.fillMaxSize())
-                    Dial(motion, { Voice.bezel(vm, motion, mode == Mode.RETURN) }, Modifier.layout { m, _ ->
+                    Dial(motion, { Voice.bezel(vm, motion, mode == Mode.RETURN) }, vm.settings.detail, Modifier.layout { m, _ ->
                         val s = side.toInt()
                         val p = m.measure(Constraints.fixed(s, s))
                         layout(s, s) { p.place((centre.x - s / 2f).toInt(), (centre.y - s / 2f).toInt()) }
@@ -195,6 +222,7 @@ private fun headline(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?):
 private fun Head(vm: WaybackModel, spot: Spot?) = Row(Modifier.fillMaxWidth().height(54.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     Wordmark(parked = spot != null, Modifier.padding(start = 4.dp))
     Spacer(Modifier.weight(1f))
+    if (spot != null && vm.torch.fitted) Round(Icon.TORCH, if (vm.torch.on) "Torch, on" else "Torch", { vm.torch.toggle() }, lit = vm.torch.on)
     Round(Icon.LOG, "Parking log", { vm.open(Place.LOG) })
     Round(Icon.SETTINGS, "Settings", { vm.open(Place.SETTINGS) })
 }
@@ -205,11 +233,14 @@ private fun Island(vm: WaybackModel, mode: Mode, spot: Spot?) {
     val still = LocalStill.current
     val alert = vm.guidance?.takeIf { mode == Mode.RETURN }?.let { Voice.alert(it, vm.settings.units, vm.fix?.ageMs(vm.elapsedNow), vm.strides) }
     val left = spot?.remindAt?.minus(vm.wallNow)
+    val here = mode == Mode.RETURN && vm.guidance?.arrived == true
+    val sensor = mode == Mode.RETURN && Voice.isSensor(vm.guidance?.reason) || mode == Mode.EMPTY && vm.heading.state == CompassState.UNCALIBRATED
     val text = when {
         mode == Mode.EMPTY && vm.heading.state == CompassState.UNCALIBRATED -> "Compass needs calibration"
         mode == Mode.EMPTY -> if (vm.gps == GpsState.SEARCHING) "Finding you" else "GPS ${Voice.gps(vm.gps).lowercase()}"
         mode == Mode.RECORDING -> if (vm.capture?.running == true) "Recording" else if (spot!!.hasPosition) "Saved" else "Notes only"
         alert != null -> alert.title
+        here -> "You're here"
         left != null && left < 15 * 60_000 -> if (left > 0) "Parking ends in ${Readout.age(left + 59_000).calm()}" else "Parking ran out"
         else -> "Parked ${Readout.clock(vm.wallNow - spot!!.created).removePrefix("T+").removePrefix("00:")}"
     }
@@ -217,7 +248,9 @@ private fun Island(vm: WaybackModel, mode: Mode, spot: Spot?) {
     val done = mode == Mode.RECORDING && vm.capture?.running == false
     Glass(Modifier.animateContentSize(if (still) snap() else spring(.72f, 380f)), corner = 19.dp) {
         Row(Modifier.heightIn(min = 38.dp).padding(horizontal = 15.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (trouble) Glyph(Icon.WARN, Ink.alarm, 18.dp)
+            if (trouble && sensor) Glyph(Icon.COMPASS, Ink.fault, 18.dp)
+            else if (trouble) Glyph(Icon.WARN, Ink.unsure, 18.dp)
+            else if (here) Glyph(Icon.CHECK, Ink.good, 18.dp)
             else if (done) Glyph(Icon.CHECK, Ink.white, 18.dp)
             else Box(Modifier.size(7.dp).background(if (mode == Mode.EMPTY) Ink.soft else Ink.accent, CircleShape))
             Spacer(Modifier.width(8.dp))
@@ -267,12 +300,12 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
     val alert = g?.takeIf { mode == Mode.RETURN }?.let { Voice.alert(it, vm.settings.units, vm.fix?.ageMs(vm.elapsedNow), vm.strides) }
     val c = vm.capture
     val line = when (mode) {
-        Mode.EMPTY -> vm.notice ?: Voice.idle(vm.spots.size, vm.gps)
-        Mode.RECORDING -> Voice.capture(c!!.phase, vm.gps, c.steps >= CapturePolicy.WALKED_OFF, vm.active?.hasPosition == true)
+        Mode.EMPTY -> vm.notice ?: Voice.idle(vm.gps, vm.fix?.accuracy, vm.settings.units)
+        Mode.RECORDING -> Voice.capture(c!!.phase, vm.gps, c.steps >= CapturePolicy.WALKED_OFF, vm.active?.hasPosition == true, (vm.active?.accuracy ?: 0f) > 20f)
         Mode.RETURN -> {
             // A different floor is worth more than any remark, and most of all when GPS has gone.
-            val floor = Voice.height(vm.aboveCar, vm.settings.units)
-            if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
+            val floor = Voice.height(vm.aboveCar, vm.settings.units) ?: if (vm.aboveCar == null) Voice.moved(vm.sinceOpening, vm.settings.units) else null
+            vm.notice ?: if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
         }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -281,12 +314,13 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
             Rolling(head.value, sans(shown, 600))
             if (head.unit.isNotEmpty()) BasicText(head.unit.calm(), Modifier.align(Alignment.Bottom).padding(start = (shown * .07f).dp, bottom = (shown * .115f).dp).clearAndSetSemantics {}, sans((shown * .36f).toInt(), 600, Ink.faint, tight = true), softWrap = false)
         }
-        if (order != null) Say(order, Modifier.padding(top = 2.dp), size = 21, weight = 600, color = if (motion.aligned || g?.arrived == true) Ink.accentText else Ink.white, lines = 1)
+        if (order != null) Say(order, Modifier.padding(top = 2.dp), size = 21, weight = 600, color = if (g?.arrived == true) Ink.good else if (motion.aligned) Ink.accentText else Ink.white, lines = 1)
         Box(Modifier.heightIn(min = if (order == null) 40.dp else 22.dp), contentAlignment = Alignment.Center) {
             AnimatedContent(line, transitionSpec = { fadeIn(tween(260, 90)) togetherWith fadeOut(tween(140)) using SizeTransform(clip = false) }, label = "line") {
                 Say(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp), size = 14, color = Ink.soft, align = TextAlign.Center, lines = 3)
             }
         }
+        if (vm.settings.detail == com.leanderdlima.wayback.data.Detail.FULL) Voice.raw(vm).takeIf { it.isNotEmpty() }?.let { Say(it, Modifier.padding(top = 4.dp), size = 12, color = Ink.faint, align = TextAlign.Center, lines = 2) }
     }
 }
 
@@ -393,7 +427,7 @@ fun Tight(vm: WaybackModel, spot: Spot, modifier: Modifier = Modifier) {
     val gap = Clearance.check(v, s) ?: return
     if (gap > 15) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Glyph(Icon.WARN, Ink.alarm, 20.dp)
+        Glyph(Icon.WARN, Ink.unsure, 20.dp)
         Spacer(Modifier.width(9.dp))
         Say("The limit here is ${Clearance.metres(s!!.clearanceCm!!).calm()}. ${v!!.name} is ${Clearance.metres(v.heightCm!!).calm()}. " + if (gap <= 0) "It does not fit." else "That leaves $gap cm.", size = 14)
     }

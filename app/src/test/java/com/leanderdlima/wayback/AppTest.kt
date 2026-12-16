@@ -162,7 +162,7 @@ class AppTest {
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("Look around"); pass(800); shot("07-arrived")
         tap("That's my car")
-        assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back P-001"); assertEquals("P-001", vm.active!!.serial)
+        assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back WB-001"); assertEquals("WB-001", vm.active!!.serial)
     }
 
     @Test fun `walking off ends the recording by itself`() {
@@ -215,8 +215,8 @@ class AppTest {
         ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(200); ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { up() }; pass(1500); assertEquals(42, vm.spots.size)
         ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(1200); ui.onNodeWithContentDescription("Level B2", useUnmergedTree = true).assertExists()
         ui.onRoot().performTouchInput { up() }; pass(200)
-        assertEquals(43, vm.spots.size); assertEquals("old one kept", "P-042", vm.spots[1].serial)
-        ui.onNodeWithContentDescription("Undo").performClick(); pass(700); assertEquals(42, vm.spots.size); assertEquals("P-042", vm.active!!.serial)
+        assertEquals(43, vm.spots.size); assertEquals("old one kept", "WB-042", vm.spots[1].serial)
+        ui.onNodeWithContentDescription("Undo").performClick(); pass(700); assertEquals(42, vm.spots.size); assertEquals("WB-042", vm.active!!.serial)
     }
 
     @Test fun `pocketed without pressing Done`() {
@@ -272,7 +272,7 @@ class AppTest {
     @Test fun `other screens`() {
         allow(); seed(); launch(); gps(carLat, carLon); face(40f)
         ui.onNodeWithContentDescription("Parking log").performClick(); pass(700); shot("31-log")
-        ui.onAllNodesWithText("P-041", substring = true, useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
+        ui.onAllNodesWithText("WB-041", substring = true, useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
         ui.onNodeWithContentDescription("Settings").performClick(); pass(700); face(40f); shot("33-settings")
         reveal("Show the readings"); pass(300); shot("34-sensors"); reveal("Internet permission"); pass(300); shot("35-about")
     }
@@ -326,6 +326,35 @@ class AppTest {
         assertNull(com.leanderdlima.wayback.Voice.height(vm.aboveCar, vm.settings.units))
         pressure(1011.28f); gps(carLat - metresNorth(60.0), carLon); face(30f); gps(carLat - metresNorth(60.0), carLon); pass(1200)
         assertEquals(6.0, vm.aboveCar!!.metres, .6); ui.onNodeWithText("Your car is about 6 m below you.").assertExists(); shot("84-floor")
+    }
+
+    private fun send(action: String, id: Long) { scenario.onActivity { a -> a.startActivity(android.content.Intent(a, MainActivity::class.java).setAction(action).putExtra("id", id)); shadowOf(a).nextStartedActivity; androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(a, android.content.Intent(a, MainActivity::class.java).setAction(action).putExtra("id", id)) }; pass(700) }
+
+    @Test fun `car bluetooth asks, saves on yes, and protects an open record`() {
+        allow(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); launch(); gps(carLat, carLon)
+        val car = vm.vehicles.let { vm.saveVehicle(com.leanderdlima.wayback.data.Vehicle(name = "Yaris", bluetooth = "00:11:22:33:44:55", bluetoothName = "Yaris audio")); vm.vehicles.single() }
+        assertEquals("Yaris audio", car.bluetoothName)
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        com.leanderdlima.wayback.notify.CarLink.left(app, car)
+        assertEquals("only asks", 0, vm.spots.size); assertEquals("Parked here?", nm.activeNotifications.single { it.id == 3 }.notification.extras.getString("android.title"))
+        send(MainActivity.PARKED_HERE, car.id); assertEquals(1, vm.spots.size); assertEquals(car.id, vm.active!!.vehicle); ui.runOnUiThread { vm.settle() }; pass(400)
+        com.leanderdlima.wayback.notify.CarLink.left(app, car); send(MainActivity.PARKED_HERE, car.id); assertEquals("open record untouched", 1, vm.spots.size); assertTrue(vm.notice!!.contains("WB-001"))
+        ui.runOnUiThread { vm.foundByCar(vm.active!!.id) }; pass(300); assertNull(vm.active)
+        Prefs(app).leftCarAt = System.currentTimeMillis() - 6 * 60_000; send(MainActivity.PARKED_HERE, car.id); assertEquals("too late to be sure", 1, vm.spots.size)
+    }
+
+    @Test fun `a dropout on the road saves nothing`() {
+        allow(); launch(); com.leanderdlima.wayback.notify.CarLink.left(app, com.leanderdlima.wayback.data.Vehicle(name = "Yaris"))
+        send(MainActivity.PARKED_HERE, 0); assertEquals(1, vm.spots.size)
+        vm.positions.onRaw!!(com.leanderdlima.wayback.core.Fix(carLat, carLon, 5f, System.currentTimeMillis(), SystemClock.elapsedRealtime(), speed = 14f)); pass(300)
+        assertEquals(0, vm.spots.size); assertEquals("You're still moving, so nothing was saved.", vm.notice)
+    }
+
+    @Test fun `dial page previews every choice`() {
+        find(head = 12f, east = 80.0); ui.runOnUiThread { vm.open(Place.DIAL) }; pass(1600); shot("85-dial")
+        ui.onNodeWithText("Metal").performClick(); pass(900); shot("86-metal"); assertEquals(com.leanderdlima.wayback.data.Finish.METAL, Prefs(app).load().finish)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(accent = Accent.CYAN, detail = com.leanderdlima.wayback.data.Detail.FULL, finish = com.leanderdlima.wayback.data.Finish.METAL)); vm.home() }; pass(1500); gps(vm.fix!!.lat, vm.fix!!.lon); face(12f, tilt = 20f); shot("87-full")
+        ui.runOnUiThread { vm.configure(vm.settings.copy(accent = Accent.RED, detail = com.leanderdlima.wayback.data.Detail.MINIMAL, finish = com.leanderdlima.wayback.data.Finish.COLOUR, shine = com.leanderdlima.wayback.data.Shine.SOFT)) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(12f, tilt = 20f); shot("88-minimal")
     }
 
     @Test fun `still mode`() {

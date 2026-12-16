@@ -44,6 +44,9 @@ ignored while steel is pulling it around. Between GPS readings, your steps keep 
 - **Garage details.** Level, zone, row, pillar, slot, entrance, notes, and a photo of the pillar. All optional.
 - **Garages you use a lot.** Save their levels, entrances and height limit, and WAYBACK recognises them.
 - **Cars.** Give a car its height and it warns you when a garage is tight.
+- **Asks when you park.** Link your car's Bluetooth and it asks "Parked here?" when the car switches off. It never saves by itself, and location is still only used while the app is open.
+- **Your dial.** Colour, arrow finish, glow, motion and how much is written on it.
+- **Torch** for dark garages.
 - **Above or below.** With a barometer, it says how many metres up or down the car is, for about 40 minutes after parking.
 - **Instruments.** GPS error, compass error, tilt and heading sit around the dial. Tap it for every reading behind the arrow.
 - **Plus Codes.** Copy, share, or type one in and be pointed there. Worked out on the phone.

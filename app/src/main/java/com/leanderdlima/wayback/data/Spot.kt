@@ -56,7 +56,7 @@ data class Spot(
     val foundAt: Long? = null,
     val active: Boolean = false,
 ) {
-    val serial get() = "P-" + id.toString().padStart(3, '0')
+    val serial get() = "WB-" + id.toString().padStart(3, '0')
     val hasPosition get() = lat != null && lon != null
 
     val code get() = if (lat != null && lon != null) PlusCode.encode(lat, lon) else null
@@ -96,7 +96,11 @@ data class Site(
     }
 }
 
-data class Vehicle(val id: Long = 0, val name: String, val plate: String = "", val heightCm: Int? = null)
+data class Vehicle(
+    val id: Long = 0, val name: String, val plate: String = "", val heightCm: Int? = null,
+    /** The car's own Bluetooth, when linked. Never exported. */
+    val bluetooth: String? = null, val bluetoothName: String? = null,
+)
 
 object Clearance {
     /** Null when either height is unknown. Never a guess. */

@@ -32,11 +32,11 @@ fun Light(motion: Motion, at: Place2D, modifier: Modifier) {
     Canvas(modifier) {
         motion.revision
         val l = motion.look
-        if (at.radius <= 0f) return@Canvas
+        if (at.radius <= 0f || l.shine <= 0f) return@Canvas
         val a = Math.toRadians(l.angle.toDouble())
         val r = at.radius * l.reach * 1.02f
         val src = at.centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r) + Offset(-l.leanX, l.leanY) * (at.radius * .5f)
-        val power = l.light * (1f + l.breath * .25f)
+        val power = l.light * (1f + l.breath * .25f) * l.shine
         if (Build.VERSION.SDK_INT >= 33 && shader != null) shader.draw(this, src, at, l, power)
         else if (power > .01f) drawRect(
             Brush.radialGradient(listOf(Ink.accent.copy(alpha = .5f * power), Ink.accent.copy(alpha = .11f * power), Color.Transparent), src, size.minDimension * (l.spread * 1.25f))

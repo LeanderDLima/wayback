@@ -86,6 +86,8 @@ object Touch {
     fun down(v: View) { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
     fun detent(v: View) { v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     fun confirm(v: View) { v.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS) }
+    /** Uneven on purpose: something is not as good as it should be. */
+    fun unsure(v: View) { v.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS) }
 }
 
 // ---- text ----
@@ -157,8 +159,8 @@ fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone
 }
 
 @Composable
-fun Round(icon: Icon, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 46.dp) =
-    Glass(modifier.size(size).press(depth = .88f, onClick = onClick).semantics { contentDescription = name }, corner = size / 2) { Glyph(icon, size = 22.dp, modifier = Modifier.align(Alignment.Center)) }
+fun Round(icon: Icon, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 46.dp, lit: Boolean = false) =
+    Glass(modifier.size(size).press(depth = .88f, onClick = onClick).semantics { contentDescription = name }, corner = size / 2) { if (lit) Box(Modifier.matchParentSize().background(Ink.white, CircleShape)); Glyph(icon, if (lit) Color.Black else Ink.white, 22.dp, modifier = Modifier.align(Alignment.Center)) }
 
 /** For things that should not happen by accident. Holding fills it, letting go cancels. */
 @Composable
@@ -237,11 +239,11 @@ fun Group(title: String? = null, note: String? = null, content: @Composable Colu
 fun Split() = Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Ink.line))
 
 @Composable
-fun Fact(name: String, value: String, alarm: Boolean = false, last: Boolean = false) {
+fun Fact(name: String, value: String, alarm: Boolean = false, last: Boolean = false, tone: Color = Ink.unsure) {
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 13.dp), Arrangement.SpaceBetween) {
         Say(name)
         Spacer(Modifier.width(16.dp))
-        Say(value, Modifier.weight(1f, fill = false), color = if (alarm) Ink.alarm else Ink.soft, align = TextAlign.End)
+        Say(value, Modifier.weight(1f, fill = false), color = if (alarm) tone else Ink.soft, align = TextAlign.End)
     }
     if (!last) Split()
 }

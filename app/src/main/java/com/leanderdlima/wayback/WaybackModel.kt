@@ -22,6 +22,7 @@ import com.leanderdlima.wayback.core.GpsState
 import com.leanderdlima.wayback.core.Guidance
 import com.leanderdlima.wayback.core.Guide
 import com.leanderdlima.wayback.core.PlusCode
+import com.leanderdlima.wayback.core.Readout
 import com.leanderdlima.wayback.core.Smoother
 import com.leanderdlima.wayback.core.Wander
 import com.leanderdlima.wayback.data.Archive
@@ -47,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -138,6 +139,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val reckoner = DeadReckoner()
     val wander = Wander()
     val barometer = Barometer(app)
+    val torch = com.leanderdlima.wayback.sensor.Torch(app)
+    private var byCar = false
+    private var noticeAt = 0L
     private var ground = prefs.ground
     private var opened: Pair<Float, Long>? = null
     /** You against the car, and you against where you opened the app. Null when it cannot be said. */
@@ -167,6 +171,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (awaySince > 0 && lastUse - awaySince > 30_000 && capture != null) settle()
         awaySince = 0
         barometer.start()
+        torch.start()
         tune()
         ticker?.cancel()
         ticker = viewModelScope.launch {
@@ -184,6 +189,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         positions.stop()
         compass.stop()
         barometer.stop()
+        torch.stop()
         opened = null
         // The phone is in a pocket and walking off. Whatever is stored is the car.
         endCapture()
@@ -195,7 +201,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN, Place.INSTRUMENTS -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO -> { positions.stop(); compass.start() }
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL -> { positions.stop(); compass.start() }
         }
         refresh()
     }
@@ -210,6 +216,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         wallNow = System.currentTimeMillis()
         elapsedNow = SystemClock.elapsedRealtime()
         climb()
+        // While a car is parked the line under the number is for directions, so a remark there does not stay.
+        if (notice == null || active == null) noticeAt = 0 else if (noticeAt == 0L) noticeAt = elapsedNow else if (elapsedNow - noticeAt > 10_000) notice = null
         // Catches location being switched on, or permission taken away, while we are open.
         if (positions.blocker() != null) positions.stop() else tune()
         capture?.let { c ->
@@ -222,7 +230,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (capture?.running == false && gps == GpsState.LIVE && g?.distance != null && g.distance > 20 + 2 * (g.margin ?: 0f)) settle()
         val h = trueHeading()
         if (!h.isNaN() && (lastUseHeading.isNaN() || !Geo.within(h, lastUseHeading, 12f))) { lastUseHeading = h; lastUse = elapsedNow }
-        busy = active != null && guidance?.arrived != true && elapsedNow - lastUse < 60_000
+        busy = active != null && guidance?.arrived != true && elapsedNow - lastUse < settings.awakeMin * 60_000L
         refresh()
     }
 
@@ -278,7 +286,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         val target = active
         val next = if (target == null) null else Guide.compute(
             target.lat, target.lon, target.error, fix, gps, compassState(), heading.errorDeg,
-            guidance?.arrived == true, now,
+            guidance?.arrived == true, now, settings.arriveM.toDouble(),
         )
         if (next != guidance) { guidance = next; wake.trySend(Unit) }
     }
@@ -328,6 +336,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         wander.push(f)
         val c = capture?.takeIf { it.running } ?: return
         if (f.elapsed < c.startedAt - 4_000) return
+        // Bluetooth also drops out on the road. Nobody parks at this speed.
+        if (byCar && (f.speed ?: 0f) > 3f) { byCar = false; discardCapture(); notice = "You're still moving, so nothing was saved."; return }
         val s = spots.firstOrNull { it.id == c.spotId } ?: return
         estimator.add(f)
         val e = estimator.estimate() ?: return
@@ -375,7 +385,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** The driver is done at the car. From here the instrument points back. */
-    fun settle() { endCapture(); capture = null; notice = null; home() }
+    fun settle() { byCar = false; endCapture(); capture = null; notice = null; home() }
 
     // ---- the record ----
 
@@ -417,6 +427,21 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Set by the tile and the shortcut, acted on once the screen is there to ask for permission. */
     var parkRequest by mutableStateOf(false)
     fun wantPark() { home(); if (active == null) parkRequest = true else notice = null }
+
+    /** The answer to "Parked here?". Late answers are not saved, because by then you may be standing somewhere else. */
+    fun parkedByCar(vehicle: Long) {
+        Watch.forgetCar(getApplication())
+        val ago = System.currentTimeMillis() - prefs.leftCarAt
+        home()
+        when {
+            active != null -> notice = "${active!!.serial} is still open. Hold Park again to replace it."
+            ago > com.leanderdlima.wayback.notify.CarLink.FRESH_MS -> notice = "Your car switched off ${Readout.age(ago).lowercase()} ago. Park only if you're still beside it."
+            else -> { if (vehicle > 0) prefs.lastVehicle = vehicle; byCar = true; parkRequest = true }
+        }
+    }
+
+    /** "Back in the car?" answered with yes. Only closes the record that was asked about. */
+    fun foundByCar(id: Long) { Watch.forgetCar(getApplication()); if (active?.id == id) found() else home() }
 
     fun found() {
         val s = active ?: return

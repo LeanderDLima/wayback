@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Plain SQLite. It survives restarts, dead batteries and being ignored for a year. */
-class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 2) {
+class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -23,11 +23,16 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
                 found_at INTEGER, active INTEGER NOT NULL)"""
         )
         db.execSQL("CREATE TABLE site(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, levels TEXT NOT NULL, doors TEXT NOT NULL, clearance INTEGER, notes TEXT NOT NULL, lat REAL, lon REAL)")
-        db.execSQL("CREATE TABLE vehicle(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, plate TEXT NOT NULL, height INTEGER)")
+        db.execSQL("CREATE TABLE vehicle(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, plate TEXT NOT NULL, height INTEGER, bt TEXT, bt_name TEXT)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        if (old < 2) db.execSQL("ALTER TABLE spot ADD COLUMN photo TEXT")
+        fun add(table: String, column: String) {
+            val there = db.rawQuery("SELECT * FROM $table LIMIT 0", null).use { column in it.columnNames }
+            if (!there) db.execSQL("ALTER TABLE $table ADD COLUMN $column TEXT")
+        }
+        if (old < 2) add("spot", "photo")
+        if (old < 3) { add("vehicle", "bt"); add("vehicle", "bt_name") }
     }
 
     fun all(): List<Spot> =
@@ -94,11 +99,11 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
     fun deleteSite(id: Long) { writableDatabase.delete("site", "id = ?", arrayOf(id.toString())) }
 
     fun vehicles(): List<Vehicle> = readableDatabase.rawQuery("SELECT * FROM vehicle ORDER BY id", null).use { c ->
-        buildList { while (c.moveToNext()) add(Vehicle(c.getLong(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3))) }
+        buildList { while (c.moveToNext()) add(Vehicle(c.getLong(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3), c.getString(4), c.getString(5))) }
     }
 
     fun save(v: Vehicle): Long = put("vehicle", v.id, ContentValues().also {
-        it.put("name", v.name); it.put("plate", v.plate); it.put("height", v.heightCm)
+        it.put("name", v.name); it.put("plate", v.plate); it.put("height", v.heightCm); it.put("bt", v.bluetooth); it.put("bt_name", v.bluetoothName)
     })
 
     fun deleteVehicle(id: Long) { writableDatabase.delete("vehicle", "id = ?", arrayOf(id.toString())) }

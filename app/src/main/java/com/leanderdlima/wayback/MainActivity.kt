@@ -40,6 +40,7 @@ import com.leanderdlima.wayback.notify.Shortcuts
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
 import com.leanderdlima.wayback.ui.CodePage
+import com.leanderdlima.wayback.ui.DialPage
 import com.leanderdlima.wayback.ui.GaragePage
 import com.leanderdlima.wayback.ui.LocalStill
 import com.leanderdlima.wayback.ui.InstrumentsPage
@@ -60,9 +61,9 @@ class MainActivity : ComponentActivity() {
         act(intent)
     }
 
-    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); else -> Unit }
+    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); else -> Unit }
 
-    companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK" }
+    companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK"; const val PARKED_HERE = "com.leanderdlima.wayback.PARKED_HERE"; const val FOUND = "com.leanderdlima.wayback.FOUND" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -176,6 +177,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.SETTINGS -> SettingsPage(vm, motion, allow, notify)
                     Place.CODE -> CodePage(vm, stop.id)
                     Place.PHOTO -> PhotoPage(vm, stop.id, shoot)
+                    Place.DIAL -> DialPage(vm)
                     Place.INSTRUMENTS -> InstrumentsPage(vm, motion)
                     Place.MOVE -> MovePage(vm, stop.id)
                     Place.GARAGE -> GaragePage(vm, stop.id)

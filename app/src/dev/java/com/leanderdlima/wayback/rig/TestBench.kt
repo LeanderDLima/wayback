@@ -162,6 +162,11 @@ private fun Break(vm: WaybackModel) {
     Segments(listOf("±4 m", "±12 m", "±38 m", "Lost"), SimWorld.signal.ordinal, { if (!SimWorld.on) Rig.positions.switch(true); SimWorld.signal = SimWorld.Signal.entries[it]; Rig.positions.now() })
     Segments(listOf("Steady", "Wandering"), if (SimWorld.noise) 1 else 0, { SimWorld.noise = it == 1 })
     Pill("Send one bad reading, 150 m off", { Rig.positions.spike() }, Modifier.fillMaxWidth(), height = 40.dp, enabled = SimWorld.on)
+    Label("Car Bluetooth. Asks the same question a real car would.")
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val car = vm.vehicles.firstOrNull() ?: com.leanderdlima.wayback.data.Vehicle(name = "Test car")
+    Two({ m -> Pill("Switch car off", { com.leanderdlima.wayback.notify.CarLink.left(context, car); SimWorld.note("CAR OFF") }, m, height = 40.dp) },
+        { m -> Pill("Switch car on", { com.leanderdlima.wayback.notify.CarLink.back(context, car); SimWorld.note("CAR ON") }, m, height = 40.dp) })
     Label("Compass fault")
     Segments(listOf("None", "Hold", "Steel", "Uncal", "Absent", "Tilt"), SimWorld.fault.ordinal, { SimWorld.fault = SimWorld.Fault.entries[it]; vm.refresh() })
     Two({ m -> Pill("Fix everything", { SimWorld.reset(); vm.refresh() }, m, height = 40.dp) },

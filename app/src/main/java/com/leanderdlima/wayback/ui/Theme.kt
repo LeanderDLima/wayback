@@ -26,7 +26,11 @@ object Ink {
     val faint = Color(0x80FFFFFF)
     val line = Color(0x1FFFFFFF)
     val fill = Color(0x14FFFFFF)
-    /** Trouble, and things you cannot undo. Stays red whatever colour you pick. */
+    /** Three states with their own colour, the same everywhere and always next to words or a sign. */
+    val unsure = Color(0xFFFFB340)   // the position can't be trusted
+    val fault = Color(0xFF8FB8FF)    // a sensor is the problem
+    val good = Color(0xFF4ADE80)     // you are there
+    /** Things you cannot undo, and things typed wrong. */
     val alarm = Color(0xFFFF6961)
     val danger = Color(0xFFFF2D2A)
 

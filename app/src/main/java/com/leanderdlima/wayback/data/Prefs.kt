@@ -13,7 +13,13 @@ enum class Accent(val argb: Long) {
 }
 
 /** STILL swaps the turning dial and arrow for eight fixed directions and words. */
-enum class Movement { SMOOTH, STILL }
+enum class Movement { SMOOTH, STILL, CALM }
+
+/** What the arrow is made of. */
+enum class Finish { CERAMIC, METAL, COLOUR }
+enum class Shine(val amount: Float) { OFF(0f), SOFT(.55f), FULL(1f) }
+/** How much is written on the instrument. */
+enum class Detail { MINIMAL, STANDARD, FULL }
 
 data class Settings(
     val accent: Accent = Accent.RED,
@@ -24,6 +30,15 @@ data class Settings(
     val touchGuide: Boolean = false,
     /** Show a notification for as long as the car is parked. Off until asked for. */
     val parkedNotice: Boolean = false,
+    val finish: Finish = Finish.CERAMIC,
+    val shine: Shine = Shine.FULL,
+    val detail: Detail = Detail.STANDARD,
+    /** A tick as the dial passes north, east, south and west. */
+    val clicks: Boolean = true,
+    /** How close counts as arrived, metres. GPS error still widens it. */
+    val arriveM: Int = 12,
+    /** How long the screen stays on after you last moved, minutes. */
+    val awakeMin: Int = 1,
 )
 
 class Prefs(context: Context) {
@@ -39,6 +54,8 @@ class Prefs(context: Context) {
         movement = read("movement", Movement.SMOOTH),
         touchGuide = p.getBoolean("touch_guide", false),
         parkedNotice = p.getBoolean("parked_notice", false),
+        finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), detail = read("detail", Detail.STANDARD),
+        clicks = p.getBoolean("clicks", true), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
     )
 
     /** Plenty of phones outside America are set to US English, so the time zone has to agree before we use feet. */
@@ -52,12 +69,19 @@ class Prefs(context: Context) {
         .putString("accent", s.accent.name)
         .putString("units", s.units.name).putString("north", s.north.name)
         .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
+        .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("detail", s.detail.name)
+        .putBoolean("clicks", s.clicks).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
         .apply()
 
     /** Whether the system permission dialog has been shown, so we know when it will not show again. */
     var askedLocation: Boolean
         get() = p.getBoolean("asked_location", false)
         set(v) = p.edit().putBoolean("asked_location", v).apply()
+
+    /** When the car's Bluetooth last went away. */
+    var leftCarAt: Long
+        get() = p.getLong("left_car_at", 0)
+        set(v) = p.edit().putLong("left_car_at", v).apply()
 
     var lastVehicle: Long
         get() = p.getLong("last_vehicle", 0)

@@ -20,6 +20,7 @@ import com.leanderdlima.wayback.core.Geo
 import com.leanderdlima.wayback.core.GpsState
 import com.leanderdlima.wayback.core.Guide
 import com.leanderdlima.wayback.core.Spring
+import com.leanderdlima.wayback.data.Finish
 import com.leanderdlima.wayback.data.Movement
 import com.leanderdlima.wayback.data.North
 import kotlin.math.abs
@@ -63,6 +64,10 @@ class Look {
     /** Slow pulse while waiting for GPS. */
     var breath = 0f
     var dim = 1f
+    /** Chosen in settings: what the arrow is made of, and how much the light spills. */
+    var finish = Finish.CERAMIC; var shine = 1f
+    /** Switching on, 0 to 1. The arrow does not wait for it. */
+    var boot = 0f
 }
 
 /**
@@ -70,7 +75,7 @@ class Look {
  * The frame loop exists only between "something changed" and "it has arrived".
  */
 @Stable
-class Motion(private val vm: WaybackModel) {
+class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
     val look = Look()
 
     /** Bumped when [look] is worth drawing again. Read only while drawing. */
@@ -120,16 +125,19 @@ class Motion(private val vm: WaybackModel) {
     private var waveAt = 10f
     private var phase: Capture.Phase? = null
     private var wasAligned = false
+    private var wasThere = false
     private var lost = false
 
     var systemStill = false
+    private val quiet get() = vm.settings.movement == Movement.CALM
     val still get() = systemStill || vm.settings.movement == Movement.STILL
 
-    init { vm.onStride = { if (!still && look.arrow + look.drop > .5f) { push.velocity += 2.0f; nod.velocity += 2.6f; poke() } } }
+    init { if (!show) vm.onStride = { if (!still && !quiet && look.arrow + look.drop > .5f) { push.velocity += 2.0f; nod.velocity += 2.6f; poke() } } }
 
     fun poke() { vm.wake.trySend(Unit) }
 
     suspend fun run() {
+        if (show) return perform()
         poke()
         while (true) {
             vm.wake.receive()
@@ -142,6 +150,33 @@ class Motion(private val vm: WaybackModel) {
         }
     }
 
+    /** The instrument on display in settings: turning in an unseen hand, with everything you picked applied. */
+    private suspend fun perform() {
+        val l = look
+        l.hasHeading = true; l.arrow = 1f; l.dot = 0f; l.reach = 1f; l.beacon = 1f; l.boot = 1f; l.doubt = 8f; l.spread = .27f; l.light = .8f
+        var last = 0L
+        while (true) {
+            withFrameNanos { t -> if (last != 0L) clock += ((t - last) / 1e9f).coerceIn(0f, .1f); last = t }
+            val calm = still
+            val t = if (calm) 1.2f else clock
+            fun at(t: Float) = 24f + 46f * kotlin.math.sin(t * .62f) + 9f * kotlin.math.sin(t * 1.7f)
+            val v = (at(t + .02f) - at(t - .02f)) / .04f
+            l.heading = Geo.norm360(at(t)); l.angle = Geo.norm360(52f - at(t))
+            val off = abs(Geo.delta(0f, l.angle))
+            val lively = if (calm || quiet) 0f else 1f
+            l.lock = (1f - (off - 5f) / 5f).coerceIn(0f, 1f); aligned = off < 7f
+            l.bank = -v * .0042f * lively; l.trail = v * .10f * lively
+            l.nod = .10f * kotlin.math.sin(t * 2.3f) * lively
+            l.leanX = .10f * kotlin.math.sin(t * .9f) * lively; l.leanY = .07f * kotlin.math.sin(t * .7f) * lively
+            l.upX = .22f * kotlin.math.sin(t * .9f); l.upY = .34f + .16f * kotlin.math.sin(t * .5f); l.upZ = kotlin.math.sqrt(1 - l.upX * l.upX - l.upY * l.upY)
+            l.bubbleX = l.upX; l.bubbleY = l.upY; l.level = if (calm) 0f else 1f
+            l.finish = vm.settings.finish; l.shine = vm.settings.shine.amount
+            tilt = Attitude.tilt(l.upX, l.upY, l.upZ).roundToInt(); course = l.heading.roundToInt() % 360
+            revision++
+            if (calm) { kotlinx.coroutines.delay(250); last = 0L }
+        }
+    }
+
     private fun step(dt: Float): Boolean {
         // Under a sheet the dial is frosted over. Nobody can see it move, so it does not.
         if (vm.here.place != Place.MAIN && clock > 0f) return false
@@ -151,6 +186,8 @@ class Motion(private val vm: WaybackModel) {
         val calm = still
         var moving = false
         clock += dt
+        l.finish = vm.settings.finish; l.shine = vm.settings.shine.amount
+        if (calm) l.boot = 1f else if (l.boot < 1f) { l.boot = (l.boot + dt / .55f).coerceAtMost(1f); moving = true }
 
         // ---- direction: exact, quick, never springy ----
         val raw = vm.trueHeading()
@@ -175,7 +212,7 @@ class Motion(private val vm: WaybackModel) {
             turn = Guide.turn(exact)
             if (abs(Geo.delta(sector * 45f, exact)) > 29f) sector = Math.floorMod((exact / 45f).roundToInt(), 8)
             l.angle = if (calm) sector * 45f else Geo.norm360(exact)
-            val back = if (calm || lost) { tail.reset(); tail.step(l.angle, dt) } else tail.step(l.angle, dt)
+            val back = if (calm || quiet || lost) { tail.reset(); tail.step(l.angle, dt) } else tail.step(l.angle, dt)
             l.trail = Geo.delta(l.angle, back).let { it / (1f + abs(it) / 34f) } // bends easily at first, and never far
             if (abs(l.trail) > .05f) moving = true
             lost = false
@@ -188,7 +225,7 @@ class Motion(private val vm: WaybackModel) {
         } ?: distance.reset()
 
         // ---- depth: how the phone leans against how you usually hold it ----
-        if (!calm) {
+        if (!calm && !quiet) {
             val x = vm.compass.leanX; val y = vm.compass.leanY
             l.leanX = (x - restX.step(x, dt)).coerceIn(-.35f, .35f)
             l.leanY = (y - restY.step(y, dt)).coerceIn(-.35f, .35f)
@@ -230,7 +267,7 @@ class Motion(private val vm: WaybackModel) {
             lastAngle = if (pointing) l.angle else Float.NaN
         }
         if (abs(swing) < .5f) swing = 0f
-        l.bank = bank.go(if (calm) 0f else (swing * .0034f).coerceIn(-.55f, .55f), .003f)
+        l.bank = bank.go(if (calm || quiet) 0f else (swing * .0034f).coerceIn(-.55f, .55f), .003f)
         l.nod = nod.go(0f, .003f)
         l.haze = haze.go(when { !showArrow -> 0f; conf == Confidence.SOLID -> 0f; conf == Confidence.ROUGH -> .38f; else -> 1f })
         l.doubt = doubt.step(if (pointing) g.doubt.coerceIn(5f, 90f) else 8f, if (calm) 1f else dt)
@@ -254,10 +291,14 @@ class Motion(private val vm: WaybackModel) {
             if (c != null && phase == null || c?.phase == Capture.Phase.LOCKED) { waveAt = 0f; if (!calm) size.velocity += if (c.phase == Capture.Phase.LOCKED) 3f else -4f }
             phase = c?.phase
         }
+        // The light leaves the ring, meets the arrow in the middle, and the glass rings once.
+        val there = g?.arrived == true && c == null
+        if (there && !wasThere) { waveAt = -.35f; if (!calm) size.velocity += 2.6f }
+        wasThere = there
         if (aligned && !wasAligned) { waveAt = minOf(waveAt, 0f); if (!calm) nod.velocity -= 2.2f }
         wasAligned = aligned
         if (waveAt < 1.2f && !calm) { waveAt += dt * 1.25f; moving = true } else if (calm) waveAt = 10f
-        l.wave = waveAt
+        l.wave = if (waveAt < 0f) 2f else waveAt
 
         val waiting = !calm && vm.active == null && vm.gps == GpsState.SEARCHING || !calm && c?.running == true
         l.breath = if (waiting) { moving = true; .5f - .5f * kotlin.math.cos(clock * 2.6f) } else 0f
@@ -277,8 +318,8 @@ class Motion(private val vm: WaybackModel) {
 }
 
 @Composable
-fun rememberMotion(vm: WaybackModel): Motion {
-    val motion = remember { Motion(vm) }
+fun rememberMotion(vm: WaybackModel, show: Boolean = false): Motion {
+    val motion = remember { Motion(vm, show) }
     LaunchedEffect(motion) { motion.run() }
     return motion
 }
