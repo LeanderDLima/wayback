@@ -27,6 +27,9 @@ object Watch {
     private const val REMINDER = "reminder"
     private const val CAR = "car"
     const val ID_CAR = 3
+    const val ID_GUIDE = 4
+    private const val GUIDE = "guide"
+    const val DISMISS = "com.leanderdlima.wayback.DISMISS"
     const val ID_PARKED = 1
     const val ID_REMINDER = 2
     const val REMIND = "com.leanderdlima.wayback.REMIND"
@@ -45,7 +48,8 @@ object Watch {
         val at = spot?.remindAt
         if (at != null && at > System.currentTimeMillis()) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
         else alarms.cancel(intent)
-        if (spot == null) nm(c).cancel(ID_REMINDER)
+        if (spot == null) { nm(c).cancel(ID_REMINDER); nm(c).cancel(ID_GUIDE) }
+        ParkWidget.refresh(c)
     }
 
     private fun channels(c: Context) {
@@ -54,6 +58,7 @@ object Watch {
             setShowBadge(false)
         })
         nm(c).createNotificationChannel(NotificationChannel(REMINDER, "Parking running out", NotificationManager.IMPORTANCE_HIGH))
+        nm(c).createNotificationChannel(NotificationChannel(GUIDE, "On the way back", NotificationManager.IMPORTANCE_LOW).apply { description = "Distance to the car while the app is closed"; setShowBadge(false) })
         nm(c).createNotificationChannel(NotificationChannel(CAR, "Parked here?", NotificationManager.IMPORTANCE_HIGH).apply { description = "Asked when a linked car's Bluetooth disconnects" })
     }
 
@@ -85,9 +90,10 @@ object Watch {
         channels(c)
         if (!allowed(c)) return
         val here = act(c, MainActivity.PARKED_HERE, v.id)
-        val n = base(c, CAR).setAutoCancel(true).setTimeoutAfter(30 * 60_000).setShowWhen(true)
+        val n = base(c, CAR).setAutoCancel(true).setTimeoutAfter(30 * 60_000).setShowWhen(true).setOnlyAlertOnce(true)
         if (active == null) n.setContentTitle("Parked here?").setContentText("${v.name} switched off. Save the spot before you walk away.").setContentIntent(here)
             .addAction(Notification.Action.Builder(null, "Save this spot", here).build())
+            .addAction(Notification.Action.Builder(null, "Not now", PendingIntent.getBroadcast(c, 3, Intent(c, WatchReceiver::class.java).setAction(DISMISS), PendingIntent.FLAG_IMMUTABLE)).build())
         else n.setContentTitle("Parked somewhere new?").setContentText("${active.serial} is still open. Open WAYBACK to replace it.")
         nm(c).notify(ID_CAR, n.build())
     }
@@ -99,7 +105,33 @@ object Watch {
             .addAction(Notification.Action.Builder(null, "Yes, close it", act(c, MainActivity.FOUND, s.id)).build()).build())
     }
 
+    /**
+     * The way back, for the lock screen. [gone] of [whole] metres are behind you. On Android 16 it is drawn as a
+     * live progress bar with the car at the end of it.
+     */
+    fun guiding(c: Context, s: Spot, title: String, detail: String, gone: Int, whole: Int): Notification {
+        channels(c)
+        val sign = s.garage.entries().filter { it.first != "ENTRANCE" }.joinToString(" ") { it.second }
+        val n = base(c, GUIDE).setCategory(Notification.CATEGORY_NAVIGATION).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .setContentTitle(title).setContentText(listOf(sign, detail).filter { it.isNotBlank() }.joinToString("  ·  "))
+            .addAction(Notification.Action.Builder(null, "Stop", PendingIntent.getService(c, 5, Intent(c, GuideService::class.java).setAction(GuideService.STOP), PendingIntent.FLAG_IMMUTABLE)).build())
+        if (Build.VERSION.SDK_INT >= 36) {
+            n.setStyle(Notification.ProgressStyle().setStyledByProgress(true).setProgress(gone.coerceIn(0, whole)).setProgressSegments(listOf(Notification.ProgressStyle.Segment(whole.coerceAtLeast(1)).setColor(Prefs(c).load().accent.argb.toInt()))))
+            n.addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+        } else n.setProgress(whole.coerceAtLeast(1), gone.coerceIn(0, whole), false)
+        return n.build()
+    }
+
+    fun near(c: Context, s: Spot) {
+        if (!allowed(c)) return
+        nm(c).notify(ID_GUIDE, base(c, REMINDER).setAutoCancel(true).setTimeoutAfter(10 * 60_000).setContentTitle("You're probably at your car").setContentText(summary(s)).build())
+    }
+
+    fun show(c: Context, id: Int, n: Notification) { if (allowed(c)) nm(c).notify(id, n) }
+
     fun forgetCar(c: Context) = nm(c).cancel(ID_CAR)
+
+    fun launch(c: Context, action: String) = act(c, action, 0)
 
     private fun act(c: Context, action: String, id: Long) = PendingIntent.getActivity(
         c, 7, Intent(c, MainActivity::class.java).setAction(action).putExtra("id", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -117,6 +149,7 @@ class WatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val active = Store(context).use { s -> s.all().firstOrNull { it.active } }
         when (intent.action) {
+            Watch.DISMISS -> Watch.forgetCar(context)
             Watch.REMIND -> if (active?.remindAt != null) Watch.fireReminder(context, active)
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 // The phone may have been off when the reminder was due. Late is better than never.

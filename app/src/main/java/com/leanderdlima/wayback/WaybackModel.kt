@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -140,6 +140,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     val wander = Wander()
     val barometer = Barometer(app)
     val torch = com.leanderdlima.wayback.sensor.Torch(app)
+    val dusk = com.leanderdlima.wayback.sensor.Dusk(app)
     private var byCar = false
     private var noticeAt = 0L
     private var ground = prefs.ground
@@ -154,7 +155,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var lastUseHeading = Float.NaN
 
     init {
-        com.leanderdlima.wayback.ui.Ink.tint(settings.accent.argb)
+        apply(settings)
         viewModelScope.launch { positions.fix.collect { onFix(it) } }
         viewModelScope.launch { positions.sats.collect { sats = it } }
         viewModelScope.launch { positions.sky.collect { sky = it } }
@@ -172,6 +173,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         awaySince = 0
         barometer.start()
         torch.start()
+        dusk.start()
         tune()
         ticker?.cancel()
         ticker = viewModelScope.launch {
@@ -190,6 +192,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         compass.stop()
         barometer.stop()
         torch.stop()
+        dusk.stop()
         opened = null
         // The phone is in a pocket and walking off. Whatever is stored is the car.
         endCapture()
@@ -201,7 +204,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN, Place.INSTRUMENTS -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL -> { positions.stop(); compass.start() }
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE -> { positions.stop(); compass.start() }
         }
         refresh()
     }
@@ -483,7 +486,19 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         notice = Voice.ERASED
     }
 
-    fun configure(s: Settings) { settings = s; com.leanderdlima.wayback.ui.Ink.tint(s.accent.argb); prefs.save(s); watch(); wake.trySend(Unit) }
+    private fun apply(s: Settings) {
+        com.leanderdlima.wayback.ui.Ink.tint(s.accent.argb)
+        com.leanderdlima.wayback.ui.Touch.feel = s.feel
+        compass.respond(s.response.cutoff, s.response.beta)
+    }
+
+    /** Leaving the app while clearly on the way back, and not in the first minutes when you are walking away. */
+    fun guidesAway(): Boolean {
+        val s = active ?: return false; val g = guidance ?: return false
+        return settings.guideAway && s.hasPosition && capture == null && System.currentTimeMillis() - s.created > 5 * 60_000 && !g.arrived && (g.distance ?: 1e9) < 5_000 && (gps == GpsState.LIVE || gps == GpsState.WEAK)
+    }
+
+    fun configure(s: Settings) { settings = s; apply(s); prefs.save(s); watch(); wake.trySend(Unit) }
 
     private fun save(s: Spot) { store.update(s); reload() }
 

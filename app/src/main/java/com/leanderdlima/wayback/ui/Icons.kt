@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 enum class Icon(val path: String) {
     LOG("M12 7.5V12l3 2 M4.2 10.5A8 8 0 1 1 5.4 16.6 M4 6.2v4.4h4.4"),
     SETTINGS("M4 8h9 M18.5 8H20 M4 16h2 M11.5 16H20 M18.4 8a2.4 2.4 0 1 1-4.8 0a2.4 2.4 0 1 1 4.8 0 M11.4 16a2.4 2.4 0 1 1-4.8 0a2.4 2.4 0 1 1 4.8 0"),
+    MORE("M5 8.6h14 M5 15.4h14"),
     CLOSE("M7 7l10 10 M17 7L7 17"),
     BACK("M14.5 6l-6 6 6 6"),
     NEXT("M9.5 6l6 6-6 6"),

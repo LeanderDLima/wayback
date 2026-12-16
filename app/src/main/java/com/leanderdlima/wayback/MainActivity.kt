@@ -36,9 +36,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.dial.rememberMotion
+import com.leanderdlima.wayback.notify.GuideService
 import com.leanderdlima.wayback.notify.Shortcuts
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
+import com.leanderdlima.wayback.ui.BackPage
 import com.leanderdlima.wayback.ui.CodePage
 import com.leanderdlima.wayback.ui.DialPage
 import com.leanderdlima.wayback.ui.GaragePage
@@ -48,6 +50,8 @@ import com.leanderdlima.wayback.ui.LogPage
 import com.leanderdlima.wayback.ui.MainScreen
 import com.leanderdlima.wayback.ui.MovePage
 import com.leanderdlima.wayback.ui.NotesPage
+import com.leanderdlima.wayback.ui.ParkingPage
+import com.leanderdlima.wayback.ui.PhonePage
 import com.leanderdlima.wayback.ui.PhotoPage
 import com.leanderdlima.wayback.ui.RecordPage
 import com.leanderdlima.wayback.ui.SettingsPage
@@ -61,9 +65,9 @@ class MainActivity : ComponentActivity() {
         act(intent)
     }
 
-    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); else -> Unit }
+    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); LOG -> { vm.home(); vm.open(Place.LOG) }; PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); else -> Unit }
 
-    companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK"; const val PARKED_HERE = "com.leanderdlima.wayback.PARKED_HERE"; const val FOUND = "com.leanderdlima.wayback.FOUND" }
+    companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK"; const val LOG = "com.leanderdlima.wayback.LOG"; const val PARKED_HERE = "com.leanderdlima.wayback.PARKED_HERE"; const val FOUND = "com.leanderdlima.wayback.FOUND" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,6 +93,11 @@ class MainActivity : ComponentActivity() {
         getSystemService(DisplayManager::class.java).registerDisplayListener(flips, null)
         vm.resume()
     }
+
+    override fun onResume() { super.onResume(); GuideService.stop(this) }
+
+    // Android only lets an app go on using location if that starts while it is still in front of you.
+    override fun onPause() { if (!isChangingConfigurations && vm.guidesAway()) GuideService.start(this); super.onPause() }
 
     override fun onStop() {
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(flips)
@@ -174,9 +183,12 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.NOTES -> NotesPage(vm, stop.id, shoot, notify)
                     Place.LOG -> LogPage(vm)
                     Place.RECORD -> RecordPage(vm, stop.id)
-                    Place.SETTINGS -> SettingsPage(vm, motion, allow, notify)
+                    Place.SETTINGS -> SettingsPage(vm)
                     Place.CODE -> CodePage(vm, stop.id)
                     Place.PHOTO -> PhotoPage(vm, stop.id, shoot)
+                    Place.BACK -> BackPage(vm, notify)
+                    Place.PARKING -> ParkingPage(vm, notify)
+                    Place.PHONE -> PhonePage(vm, allow)
                     Place.DIAL -> DialPage(vm)
                     Place.INSTRUMENTS -> InstrumentsPage(vm, motion)
                     Place.MOVE -> MovePage(vm, stop.id)

@@ -156,6 +156,10 @@ class SimCompass(private val real: HeadingSource) : Compass {
     override val leanX get() = real.leanX
     override val leanY get() = real.leanY
     override val leanZ get() = real.leanZ
+    override val gyroHz get() = real.gyroHz
+    override val accelHz get() = real.accelHz
+    override val wobble get() = real.wobble
+    override fun respond(cutoff: Float, beta: Float) = real.respond(cutoff, beta)
     var declination: () -> Float = { 0f }
     private var started = false
 

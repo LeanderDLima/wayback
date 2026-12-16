@@ -39,6 +39,12 @@ interface Compass {
     val leanY: Float
     /** How far the screen faces up: 1 flat on a table, 0 upright, -1 face down. NaN until known. */
     val leanZ: Float
+    /** Readings per second, 0 when there are none. */
+    val gyroHz: Int
+    val accelHz: Int
+    /** How far the heading strays while the phone is held still, degrees. NaN while turning or too early. */
+    val wobble: Float
+    fun respond(cutoff: Float, beta: Float)
     var displayRotation: Int
     /** Called when the heading or the lean has moved enough to be worth drawing. */
     var onTurn: (() -> Unit)?

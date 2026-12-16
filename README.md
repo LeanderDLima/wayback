@@ -46,7 +46,9 @@ ignored while steel is pulling it around. Between GPS readings, your steps keep 
 - **Cars.** Give a car its height and it warns you when a garage is tight.
 - **Asks when you park.** Link your car's Bluetooth and it asks "Parked here?" when the car switches off. It never saves by itself, and location is still only used while the app is open.
 - **Your dial.** Colour, arrow finish, glow, motion and how much is written on it.
-- **Torch** for dark garages.
+- **Torch** for dark garages. The button shows up when it gets dark.
+- **Widget** with your level, bay and time parked.
+- **Lock screen guidance**, if you switch it on: distance and level in a notification until you arrive.
 - **Above or below.** With a barometer, it says how many metres up or down the car is, for about 40 minutes after parking.
 - **Instruments.** GPS error, compass error, tilt and heading sit around the dial. Tap it for every reading behind the arrow.
 - **Plus Codes.** Copy, share, or type one in and be pointed there. Worked out on the phone.

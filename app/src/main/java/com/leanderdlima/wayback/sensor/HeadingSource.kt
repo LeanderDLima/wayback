@@ -13,6 +13,7 @@ import com.leanderdlima.wayback.core.Fix
 import com.leanderdlima.wayback.core.Geo
 import com.leanderdlima.wayback.core.HeadingFusion
 import com.leanderdlima.wayback.core.Pedometer
+import com.leanderdlima.wayback.core.Pulse
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,14 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
     private var toldY = 0f
 
     private val filter = AngleFilter()
+    private val gyroPulse = Pulse()
+    private val accelPulse = Pulse()
+    override val gyroHz get() = gyroPulse.hz
+    override val accelHz get() = accelPulse.hz
+    private val held = ArrayDeque<Float>()
+    private var heldTick = 0
+    override val wobble: Float get() = if (held.size < 40) Float.NaN else { val a = held.first(); val d = held.map { Geo.delta(a, it) }; (d.max() - d.min()) / 2 }
+    override fun respond(cutoff: Float, beta: Float) { filter.minCutoff = cutoff; filter.beta = beta }
     private val fusion = HeadingFusion()
     private val matrix = FloatArray(9)
     private val quat = FloatArray(4)
@@ -119,6 +128,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
         magnetic = Float.NaN
         told = Float.NaN
         rate = 0f
+        gyroPulse.rest(); accelPulse.rest(); held.clear()
         strength = Float.NaN
         _status.value = HeadingStatus(CompassState.WAITING)
     }
@@ -131,6 +141,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
             Sensor.TYPE_GAME_ROTATION_VECTOR -> {
+                gyroPulse.beat(e.timestamp)
                 unpack(e)
                 val a = Attitude.azimuth(matrix, displayRotation)
                 tilted = a.isNaN()
@@ -145,6 +156,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
                 else { tilted = a.isNaN(); heading(a, e.timestamp); lean() }
             }
             Sensor.TYPE_ACCELEROMETER -> {
+                accelPulse.beat(e.timestamp)
                 for (i in 0..2) gravity[i] = if (hasGravity) gravity[i] + 0.15f * (e.values[i] - gravity[i]) else e.values[i]
                 hasGravity = true
                 pedometer.push(e.values[0], e.values[1], e.values[2], e.timestamp)
@@ -179,6 +191,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
         lastNs = ns
         magnetic = filter.push(raw, dt)
         rate = filter.rate
+        if (abs(rate) > 12f) held.clear() else if (heldTick++ % 4 == 0) { held.addLast(magnetic); if (held.size > 80) held.removeFirst() }
         // A phone lying still costs no redraws at all.
         if (told.isNaN() || abs(Geo.delta(told, magnetic)) > .04f) { told = magnetic; onTurn?.invoke() }
     }

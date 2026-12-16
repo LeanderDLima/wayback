@@ -77,6 +77,9 @@ import com.leanderdlima.wayback.data.Accent
 import com.leanderdlima.wayback.data.Detail
 import com.leanderdlima.wayback.data.Finish
 import com.leanderdlima.wayback.data.Shine
+import com.leanderdlima.wayback.data.Feel
+import com.leanderdlima.wayback.data.Response
+import com.leanderdlima.wayback.data.TorchButton
 import com.leanderdlima.wayback.notify.CarLink
 import com.leanderdlima.wayback.data.Clearance
 import com.leanderdlima.wayback.data.Garage
@@ -446,60 +449,23 @@ fun MovePage(vm: WaybackModel, id: Long) {
 // ---- settings ----
 
 @Composable
-fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify: (() -> Unit) -> Unit) {
-    val context = LocalContext.current
+private fun Pick(name: String, options: List<String>, at: Int, onPick: (Int) -> Unit) = Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+    Say(name, Modifier.padding(start = 4.dp, bottom = 8.dp), size = 15, weight = 500)
+    Segments(options, at.coerceAtLeast(0), onPick)
+}
+
+/** Four doors, then your data. Everything that needs choosing is behind the door it belongs to. */
+@Composable
+fun SettingsPage(vm: WaybackModel) {
     val s = vm.settings
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::import) }
     Page {
-        Group("Your dial", "Colour, arrow, glow, motion and how much is written on it, with the dial in view.") {
-            LinkRow("Change the dial", s.accent.name.named(), last = true) { vm.open(Place.DIAL) }
-        }
-        Group("Units") { Box(Modifier.padding(12.dp)) { Segments(listOf("Metres", "Feet"), s.units.ordinal, { vm.configure(s.copy(units = Units.entries[it])) }) } }
-        Group("Guide by touch", "Ticks quicken as you turn towards the car, so you can walk with your eyes up. Needs touch feedback switched on in Android.") {
-            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
-        }
-        Group("Dial clicks", "A tick as north, east, south and west go past the mark. Silent while Guide by touch is on.") {
-            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.clicks) 1 else 0, { vm.configure(s.copy(clicks = it == 1)) }) }
-        }
-        Group("While parked", "Shows your level and how long you've been parked. Nothing runs in the background for it.") {
-            Box(Modifier.padding(12.dp)) {
-                Segments(listOf("Quiet", "Notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
-            }
-        }
-        Group("Garages") {
-            vm.sites.forEach { g -> LinkRow(g.name, g.clearanceCm?.let { Clearance.metres(it).calm() }.orEmpty()) { vm.open(Place.GARAGE, g.id) } }
-            LinkRow("Add a garage", last = true) { vm.open(Place.GARAGE) }
-        }
-        Vehicles(vm, onNotify)
-        Group("Compass", "Keep away from cars, pillars and magnetic cases while you do it.") {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Eight(Modifier.size(56.dp, 92.dp))
-                Spacer(Modifier.width(18.dp))
-                Column(Modifier.weight(1f)) {
-                    Say(Voice.compass(vm.heading.state), size = 17, weight = 600, color = if (vm.heading.state == CompassState.UNCALIBRATED || vm.heading.state == CompassState.INTERFERENCE) Ink.fault else Ink.white)
-                    Say("To calibrate, draw a slow figure eight, tilting your wrist as you go. Four or five passes is enough.", Modifier.padding(top = 3.dp), size = 14, color = Ink.soft)
-                }
-            }
-        }
-        Group("Fine tuning", "GPS error is always allowed for, so you can be told you've arrived from a little further out than this.") {
-            Column(Modifier.padding(12.dp), Arrangement.spacedBy(9.dp)) {
-                val near = listOf(8, 12, 20); val awake = listOf(1, 5, 15)
-                Say("Count as arrived within", Modifier.padding(start = 4.dp), size = 13, color = Ink.faint)
-                Segments(if (s.units == Units.METRIC) near.map { "$it m" } else listOf("25 ft", "40 ft", "65 ft"), near.indexOf(s.arriveM).coerceAtLeast(0), { vm.configure(s.copy(arriveM = near[it])) })
-                Say("Keep the screen on after you last moved", Modifier.padding(start = 4.dp, top = 4.dp), size = 13, color = Ink.faint)
-                Segments(awake.map { "$it min" }, awake.indexOf(s.awakeMin).coerceAtLeast(0), { vm.configure(s.copy(awakeMin = awake[it])) })
-                Say("North", Modifier.padding(start = 4.dp, top = 4.dp), size = 13, color = Ink.faint)
-                Segments(listOf("True", "Magnetic"), s.north.ordinal, { vm.configure(s.copy(north = North.entries[it])) })
-            }
-        }
-        Group("Instruments", "Every reading behind the arrow, live. Also opens when you tap the dial.") { LinkRow("Show the readings", last = true) { vm.open(Place.INSTRUMENTS) } }
-        val gate = vm.gps.takeIf { it == GpsState.NO_PERMISSION || it == GpsState.APPROXIMATE || it == GpsState.OFF }
-        Group("Location", "Used to save your spot and point back to it, only while WAYBACK is on screen. Never in the background.") {
-            Fact("Access", when (gate) { null -> "Precise, while open"; GpsState.OFF -> "Phone location is off"; else -> Voice.gps(gate) }, alarm = gate != null, last = gate == null)
-            if (gate != null) LinkRow(if (gate == GpsState.OFF) "Open location settings" else "Allow precise location", last = true) {
-                if (gate == GpsState.OFF) runCatching { context.startActivity(Intent(System.ACTION_LOCATION_SOURCE_SETTINGS)) } else onAllow()
-            }
+        Group {
+            LinkRow("Your dial", s.accent.name.named()) { vm.open(Place.DIAL) }
+            LinkRow("Getting back", "Haptics, arrival, lock screen") { vm.open(Place.BACK) }
+            LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
+            LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
         Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file that also shows where you parked. Photos are not included.") {
             if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json") } }
@@ -519,6 +485,101 @@ fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify
     }
 }
 
+@Composable
+fun BackPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
+    val s = vm.settings
+    Page {
+        Group {
+            Pick("Units", listOf("Metres", "Feet"), s.units.ordinal) { vm.configure(s.copy(units = Units.entries[it])) }
+            Split()
+            Pick("How the dial answers", listOf("Quick", "Balanced", "Steady"), s.response.ordinal) { vm.configure(s.copy(response = Response.entries[it])) }
+            Split()
+            Pick("North", listOf("True", "Magnetic"), s.north.ordinal) { vm.configure(s.copy(north = North.entries[it])) }
+        }
+        Group("Arriving", "GPS error is always allowed for, so you can be told you've arrived from a little further out than this.") {
+            val near = listOf(8, 12, 20)
+            Pick("Count as arrived within", if (s.units == Units.METRIC) near.map { "$it m" } else listOf("25 ft", "40 ft", "65 ft"), near.indexOf(s.arriveM)) { vm.configure(s.copy(arriveM = near[it])) }
+        }
+        Group("Touch", "Android's own touch feedback has to be on as well.") {
+            Pick("Strength", listOf("Off", "Light", "Full"), s.feel.ordinal) { vm.configure(s.copy(feel = Feel.entries[it])) }
+        }
+        Group("Guide by touch", "Ticks quicken as you turn towards the car, so you can walk with your eyes up. Needs touch feedback switched on in Android.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
+        }
+        Group("Dial clicks", "A tick as north, east, south and west go past the mark. Silent while Guide by touch is on.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.clicks) 1 else 0, { vm.configure(s.copy(clicks = it == 1)) }) }
+        }
+        Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after 20 minutes.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Keep guiding"), if (s.guideAway) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(guideAway = true)) } else vm.configure(s.copy(guideAway = false)) }) }
+        }
+        Group("Screen and torch") {
+            val awake = listOf(0, 1, 5, 15)
+            Pick("Keep the screen on after you last moved", listOf("Off", "1 min", "5 min", "15 min"), awake.indexOf(s.awakeMin)) { vm.configure(s.copy(awakeMin = awake[it])) }
+            if (vm.torch.fitted) { Split(); Pick("Torch button", listOf("When dark", "Always", "Never"), s.torch.ordinal) { vm.configure(s.copy(torch = TorchButton.entries[it])) } }
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable
+fun ParkingPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
+    val s = vm.settings
+    Page {
+        Vehicles(vm, onNotify)
+        Group("Garages") {
+            vm.sites.forEach { g -> LinkRow(g.name, g.clearanceCm?.let { Clearance.metres(it).calm() }.orEmpty()) { vm.open(Place.GARAGE, g.id) } }
+            LinkRow("Add a garage", last = true) { vm.open(Place.GARAGE) }
+        }
+        Group("While parked", "Shows your level and how long you've been parked. Nothing runs in the background for it.") {
+            Box(Modifier.padding(12.dp)) {
+                Segments(listOf("Quiet", "Notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+@Composable
+fun PhonePage(vm: WaybackModel, onAllow: () -> Unit) {
+    val context = LocalContext.current
+    Page {
+        Group("Instruments", "Every reading behind the arrow, live. Also opens when you tap the dial.") { LinkRow("Show the readings", last = true) { vm.open(Place.INSTRUMENTS) } }
+        Group("Compass", "Keep away from cars, pillars and magnetic cases while you do it.") {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Eight(Modifier.size(56.dp, 92.dp))
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Say(Voice.compass(vm.heading.state), size = 17, weight = 600, color = if (vm.heading.state == CompassState.UNCALIBRATED || vm.heading.state == CompassState.INTERFERENCE) Ink.fault else Ink.white)
+                    Say("To calibrate, draw a slow figure eight, tilting your wrist as you go. Four or five passes is enough.", Modifier.padding(top = 3.dp), size = 14, color = Ink.soft)
+                }
+            }
+        }
+        val gate = vm.gps.takeIf { it == GpsState.NO_PERMISSION || it == GpsState.APPROXIMATE || it == GpsState.OFF }
+        Group("Location", "Saves your spot and points back to it. Only while WAYBACK is open, or while its guiding notification is showing.") {
+            Fact("Access", when (gate) { null -> "Precise, while open"; GpsState.OFF -> "Phone location is off"; else -> Voice.gps(gate) }, alarm = gate != null, last = gate == null)
+            if (gate != null) LinkRow(if (gate == GpsState.OFF) "Open location settings" else "Allow precise location", last = true) {
+                if (gate == GpsState.OFF) runCatching { context.startActivity(Intent(System.ACTION_LOCATION_SOURCE_SETTINGS)) } else onAllow()
+            }
+        }
+        Group("Permissions", "Everything but location is optional, and the app works without it.") {
+            Fact("Notifications", if (com.leanderdlima.wayback.notify.Watch.allowed(context)) "Allowed" else "Not allowed")
+            Fact("Nearby devices, to link a car", if (CarLink.allowed(context)) "Allowed" else "Not allowed")
+            Fact("Internet", "Not possible")
+            Fact("Wi-Fi", "Not possible")
+            LinkRow("Open Android's settings", last = true) { runCatching { context.startActivity(Intent(System.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))) } }
+        }
+        Group("What this phone can do") {
+            val p = vm.compass.parts
+            Fact("Compass", if (p.magnetometer) "Yes" else "No, direction comes from walking", alarm = !p.magnetometer, tone = Ink.fault)
+            Fact("Steady arrow", if (p.gyroscope) "Yes" else "No gyroscope, so it turns more slowly")
+            Fact("Floors by air pressure", if (vm.barometer.fitted) "Yes" else "No barometer")
+            Fact("Torch", if (vm.torch.fitted) "Yes" else "No")
+            Fact("Offers the torch in the dark", if (vm.dusk.fitted) "Yes" else "No light sensor", last = true)
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
 /** Settings you judge by looking. The dial stays in view, alive, while the choices scroll under it. */
 @Composable
 fun DialPage(vm: WaybackModel) {
@@ -532,7 +593,7 @@ fun DialPage(vm: WaybackModel) {
             at.centre = Offset(px.first / 2, px.second / 2); at.radius = com.leanderdlima.wayback.dial.ringRadius(side)
             com.leanderdlima.wayback.dial.Light(motion, at, Modifier.fillMaxSize())
             com.leanderdlima.wayback.dial.Dial(motion, s.detail, Modifier.size(minOf(maxWidth, maxHeight) * .92f))
-            if (s.detail != Detail.MINIMAL) Box(Modifier.fillMaxSize().padding(vertical = 14.dp)) { Corners({ listOf(if (s.units == Units.METRIC) Voice.Reading("GPS", "±5", "m") else Voice.Reading("GPS", "±17", "ft"), Voice.Reading("Compass", "±4°"), motion.tilt?.let(Voice::lean), motion.course?.let(Voice::heading)) }, 16.dp) }
+            if (s.detail != Detail.MINIMAL) Box(Modifier.fillMaxSize().padding(vertical = 14.dp)) { Corners({ listOf(if (s.units == Units.METRIC) Voice.Reading("GPS", "±5", "m") else Voice.Reading("GPS", "±17", "ft"), Voice.Reading("Compass", "±4°"), motion.tilt?.let(Voice::lean), motion.course?.let(Voice::heading)) }, 16.dp, motion) }
         }
     }
     val choices: @Composable ColumnScope.() -> Unit = {
@@ -614,7 +675,7 @@ fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
             fun say(c: Climb?, up: String, down: String) = if (vm.barometer.hpa.isNaN()) "Not known" else if (c == null) "Too long ago" else if (!c.telling) "About level" else "${Voice.span(c, units)} ${if (c.metres > 0) up else down}"
             if (vm.active != null) Fact("Your car", if (vm.heightKnown) say(vm.aboveCar, "below you", "above you") else "Not measured")
             Fact("Since you opened this", say(vm.sinceOpening, "up", "down"))
-            Fact("Air pressure", if (vm.barometer.hpa.isNaN()) "Not known" else String.format(Locale.US, "%.1f hPa", vm.barometer.hpa), last = true)
+            Fact("Air pressure", if (vm.barometer.hpa.isNaN()) "Not known" else String.format(Locale.US, "%.2f hPa", vm.barometer.hpa), last = true)
         }
         Group("Direction", "The gyroscope moves the arrow. Magnetic north keeps correcting it, unless steel is pulling the field out of shape.") {
             val c = vm.compass
@@ -625,6 +686,7 @@ fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
             Fact("Tilt", if (c.leanZ.isNaN()) "Not known" else Voice.tilt(Attitude.tilt(c.leanX, c.leanY, c.leanZ).toInt()).replaceFirstChar { it.uppercase() })
             Fact("Compass", Voice.compass(state), alarm = state == CompassState.INTERFERENCE || state == CompassState.UNCALIBRATED || state == CompassState.ABSENT, tone = Ink.fault)
             vm.heading.errorDeg?.let { Fact("Compass error", "±${it.toInt()}°") }
+            Fact("Steadiness", c.wobble.let { if (it.isNaN()) "Hold still a moment" else String.format(Locale.US, "±%.1f°", it) })
             Fact("Magnetic field", vm.heading.fieldUt?.let { m -> "${m.toInt()} µT" + (vm.heading.expectedUt?.let { ", should be ${it.toInt()}" } ?: "") } ?: "Not known", alarm = vm.heading.state == CompassState.INTERFERENCE, tone = Ink.fault)
             vm.declination?.let { Fact("Magnetic declination", String.format(Locale.US, "%.1f° %s", abs(it), if (it >= 0) "east" else "west")) }
             Fact("Worked out from", when (p.method) { "GYRO + NORTH" -> "Gyroscope and north"; "NONE" -> "Nothing"; else -> p.method.named() }, alarm = p.method == "NONE", last = true, tone = Ink.fault)
@@ -632,8 +694,9 @@ fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
         Group("This phone") {
             val p = vm.compass.parts
             Fact("Magnetometer", fitted(p.magnetometer), alarm = !p.magnetometer, tone = Ink.fault)
-            Fact("Gyroscope", fitted(p.gyroscope))
-            Fact("Accelerometer", fitted(p.accelerometer))
+            fun live(yes: Boolean, hz: Int) = if (!yes) "Not fitted" else if (hz > 0) "$hz readings a second" else "Fitted"
+            Fact("Gyroscope", live(p.gyroscope, vm.compass.gyroHz))
+            Fact("Accelerometer", live(p.accelerometer, vm.compass.accelHz))
             Fact("Barometer", fitted(vm.barometer.fitted))
             Fact("GPS receiver", fitted(vm.positions.hasGps), alarm = !vm.positions.hasGps, tone = Ink.fault)
             Fact("Drawing the dial", if (motion.drawNs == 0L) "Not measured" else String.format(Locale.US, "%.2f ms", motion.drawNs / 1e6), last = true)

@@ -72,6 +72,19 @@ object CapturePolicy {
         accuracy + (fixAgeMs / 1000f * CAR_DRIFT).coerceIn(0f, 300f)
 }
 
+/** Readings per second from one sensor, counted and not assumed. */
+class Pulse {
+    private var from = 0L
+    private var n = 0
+    var hz = 0; private set
+    fun beat(ns: Long) {
+        if (from == 0L || ns < from) { from = ns; n = 0 }
+        n++
+        if (ns - from >= 1_000_000_000L) { hz = ((n - 1) * 1e9 / (ns - from)).toInt(); from = ns; n = 1 }
+    }
+    fun rest() { from = 0; n = 0; hz = 0 }
+}
+
 /**
  * How far GPS wanders while you stand still. The accuracy a phone claims is its own opinion. This is measured:
  * if the position moves and your feet did not, the position is wrong.

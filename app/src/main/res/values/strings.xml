@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">WAYBACK</string>
+    <string name="widget_about">Your level, your bay and how long you\'ve been parked</string>
 </resources>

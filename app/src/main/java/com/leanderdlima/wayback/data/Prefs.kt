@@ -15,6 +15,12 @@ enum class Accent(val argb: Long) {
 /** STILL swaps the turning dial and arrow for eight fixed directions and words. */
 enum class Movement { SMOOTH, STILL, CALM }
 
+/** How hard the phone taps back. */
+enum class Feel { OFF, LIGHT, FULL }
+/** How the dial answers your hand: at once and a little lively, or slower and calmer. */
+enum class Response(val cutoff: Float, val beta: Float) { QUICK(4.2f, .5f), BALANCED(2.6f, .35f), STEADY(1.2f, .2f) }
+enum class TorchButton { DARK, ALWAYS, NEVER }
+
 /** What the arrow is made of. */
 enum class Finish { CERAMIC, METAL, COLOUR }
 enum class Shine(val amount: Float) { OFF(0f), SOFT(.55f), FULL(1f) }
@@ -39,6 +45,11 @@ data class Settings(
     val arriveM: Int = 12,
     /** How long the screen stays on after you last moved, minutes. */
     val awakeMin: Int = 1,
+    val feel: Feel = Feel.FULL,
+    val response: Response = Response.BALANCED,
+    val torch: TorchButton = TorchButton.DARK,
+    /** Keep showing the distance in a notification after leaving the app on the way back. */
+    val guideAway: Boolean = false,
 )
 
 class Prefs(context: Context) {
@@ -56,6 +67,7 @@ class Prefs(context: Context) {
         parkedNotice = p.getBoolean("parked_notice", false),
         finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), detail = read("detail", Detail.STANDARD),
         clicks = p.getBoolean("clicks", true), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
+        feel = read("feel", Feel.FULL), response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
     )
 
     /** Plenty of phones outside America are set to US English, so the time zone has to agree before we use feet. */
@@ -71,6 +83,7 @@ class Prefs(context: Context) {
         .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
         .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("detail", s.detail.name)
         .putBoolean("clicks", s.clicks).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
+        .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway)
         .apply()
 
     /** Whether the system permission dialog has been shown, so we know when it will not show again. */
@@ -82,6 +95,11 @@ class Prefs(context: Context) {
     var leftCarAt: Long
         get() = p.getLong("left_car_at", 0)
         set(v) = p.edit().putLong("left_car_at", v).apply()
+
+    /** When it came back, so a dropout of a few seconds asks nothing. */
+    var backInCarAt: Long
+        get() = p.getLong("back_in_car_at", 0)
+        set(v) = p.edit().putLong("back_in_car_at", v).apply()
 
     var lastVehicle: Long
         get() = p.getLong("last_vehicle", 0)

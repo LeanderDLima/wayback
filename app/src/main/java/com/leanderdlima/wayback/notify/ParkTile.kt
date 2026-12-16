@@ -41,6 +41,6 @@ object Shortcuts {
     fun publish(c: Context) {
         fun make(id: String, name: String, action: String) = ShortcutInfo.Builder(c, id).setShortLabel(name)
             .setIcon(Icon.createWithResource(c, R.drawable.ic_shortcut)).setIntent(Intent(c, MainActivity::class.java).setAction(action)).build()
-        runCatching { c.getSystemService(ShortcutManager::class.java).dynamicShortcuts = listOf(make("park", "Park here", MainActivity.PARK), make("back", "Way back", MainActivity.RETURN)) }
+        runCatching { c.getSystemService(ShortcutManager::class.java).dynamicShortcuts = listOf(make("park", "Park here", MainActivity.PARK), make("back", "Find my car", MainActivity.RETURN), make("log", "Parking log", MainActivity.LOG)) }
     }
 }

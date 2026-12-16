@@ -326,4 +326,6 @@ class CoreTest {
         assertFalse("one step is not a floor", Climb.between(1013f, 1012.9f, 60_000)!!.telling)
         assertNull("an hour later the weather could have done it", Climb.between(1013f, 1012.28f, 3_600_000))
     }
+
+    @Test fun `sensor rate is counted`() { val p = Pulse(); for (i in 0..250) p.beat(1_000_000L + i * 8_000_000L); assertTrue("${p.hz}", p.hz in 123..126) }
 }

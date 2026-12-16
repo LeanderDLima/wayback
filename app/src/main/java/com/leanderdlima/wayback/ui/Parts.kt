@@ -58,6 +58,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -86,11 +88,14 @@ import kotlinx.coroutines.launch
 
 /** Uses the phone's own touch feedback, so no vibration permission, and the system setting is respected. */
 object Touch {
-    fun down(v: View) { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY) }
-    fun detent(v: View) { v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
-    fun confirm(v: View) { v.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS) }
+    var feel = com.leanderdlima.wayback.data.Feel.FULL
+    private fun say(v: View, full: Int, light: Int) { when (feel) { com.leanderdlima.wayback.data.Feel.OFF -> Unit; com.leanderdlima.wayback.data.Feel.LIGHT -> v.performHapticFeedback(light); else -> v.performHapticFeedback(full) } }
+    private val faint = if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
+    fun down(v: View) = say(v, HapticFeedbackConstants.VIRTUAL_KEY, faint)
+    fun detent(v: View) = say(v, HapticFeedbackConstants.CLOCK_TICK, faint)
+    fun confirm(v: View) = say(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.CLOCK_TICK)
     /** Uneven on purpose: something is not as good as it should be. */
-    fun unsure(v: View) { v.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS) }
+    fun unsure(v: View) = say(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CLOCK_TICK)
 }
 
 // ---- text ----
@@ -167,24 +172,28 @@ fun Round(icon: Icon, name: String, onClick: () -> Unit, modifier: Modifier = Mo
 
 /** For things that should not happen by accident. Holding fills it, letting go cancels. */
 @Composable
-fun HoldPill(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, holding: String = "Keep holding", height: Dp = 52.dp, danger: Boolean = false) {
+fun HoldPill(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, holding: String = "Keep holding", height: Dp = 52.dp, danger: Boolean = false, tone: Tone = Tone.GLASS, ms: Int = 850) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val fill = remember { Animatable(0f) }
     val held by rememberUpdatedState(onHeld)
     var hint by remember { mutableStateOf(false) }
     LaunchedEffect(hint) { if (hint) { delay(1500); hint = false } }
-    val ink = if (danger) Ink.alarm else Ink.white
+    val ground = when (tone) { Tone.WHITE -> Ink.white; Tone.ACCENT -> Ink.accent; Tone.GLASS -> Ink.fill }
+    val pour = if (danger) Ink.danger else if (tone == Tone.ACCENT) Ink.white else Ink.accent
+    val ink = if (danger) Ink.alarm else when (tone) { Tone.WHITE -> Color.Black; Tone.ACCENT -> Ink.onAccent; Tone.GLASS -> Ink.white }
+    // What is written on the part that has filled up.
+    val over = if (danger) Ink.white else if (tone == Tone.ACCENT) Color.Black else Ink.onAccent
     Box(
-        modifier.heightIn(min = height).graphicsLayer { scaleX = 1f - .03f * fill.value; scaleY = scaleX }.clip(CircleShape).background(Ink.fill)
-            .drawBehind { drawRect(if (danger) Ink.danger else Ink.accent, size = Size(size.width * fill.value, size.height)) }
+        modifier.heightIn(min = height).graphicsLayer { scaleX = 1f - .03f * fill.value; scaleY = scaleX }.clip(CircleShape).background(ground)
+            .drawBehind { drawRect(pour, size = Size(size.width * fill.value, size.height)) }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown().consume()
                     Touch.down(view)
                     hint = true
                     val run = scope.launch {
-                        fill.animateTo(1f, tween(850, easing = LinearEasing))
+                        fill.animateTo(1f, tween(ms, easing = LinearEasing))
                         Touch.confirm(view)
                         held()
                         fill.snapTo(0f)
@@ -202,7 +211,14 @@ fun HoldPill(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, h
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(if (hint) holding else label, transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) }, label = "hold") {
-            BasicText(it, Modifier.clearAndSetSemantics {}.padding(horizontal = 8.dp), sans(16, 600, if (hint) (if (danger) Ink.white else Ink.onAccent.takeIf { fill.value > .5f } ?: Ink.white) else ink).merge(TextStyle(textAlign = TextAlign.Center)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Written twice, each half cut where the fill ends, so the words stay readable as it passes under them.
+            val style = sans(if (height >= 60.dp) 19 else 16, 600).merge(TextStyle(textAlign = TextAlign.Center))
+            Box(Modifier.clearAndSetSemantics {}.fillMaxWidth()) {
+                for (top in listOf(false, true)) BasicText(it, Modifier.fillMaxWidth().drawWithContent {
+                    val x = size.width * fill.value
+                    if (top) { if (x > 0f) clipRect(right = x) { this@drawWithContent.drawContent() } } else clipRect(left = x) { this@drawWithContent.drawContent() }
+                }.padding(horizontal = 8.dp), style.copy(color = if (top) over else ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -300,6 +316,19 @@ fun Photo(photos: com.leanderdlima.wayback.data.Photos, name: String, longest: I
     }
 }
 
+/** A round spirit level. The bubble runs to the side that is higher, and sits in the middle when the phone is flat. */
+@Composable
+fun Bubble(motion: com.leanderdlima.wayback.dial.Motion, modifier: Modifier = Modifier) = Canvas(modifier.size(18.dp)) {
+    motion.revision
+    val l = motion.look
+    if (l.level < .01f) return@Canvas
+    val r = size.minDimension / 2
+    drawCircle(Ink.faint, r - .75.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    val x = l.bubbleX; val y = l.bubbleY; val far = kotlin.math.hypot(x, y).coerceAtLeast(.001f)
+    val go = (1 - kotlin.math.exp(-far / .30f)) * (r - 5.5.dp.toPx()) / far
+    drawCircle(Ink.white, 3.dp.toPx(), center + androidx.compose.ui.geometry.Offset(x * go, -y * go))
+}
+
 /** Four blocks, filled from the outside edge in. Square, so it is never mistaken for a tick on the dial. */
 @Composable
 fun Meter(bars: Int, color: Color, modifier: Modifier = Modifier, mirrored: Boolean = false) = Canvas(modifier.size(34.dp, 4.dp)) {
@@ -347,7 +376,7 @@ fun Sign(parts: List<Pair<String, String>>, modifier: Modifier = Modifier, big: 
  * mirrored: the figure on the outside, its name towards the dial.
  */
 @Composable
-fun BoxScope.Corners(readings: () -> List<com.leanderdlima.wayback.Voice.Reading?>, inset: Dp = 6.dp) {
+fun BoxScope.Corners(readings: () -> List<com.leanderdlima.wayback.Voice.Reading?>, inset: Dp = 6.dp, motion: com.leanderdlima.wayback.dial.Motion? = null) {
     val k = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { it.coerceAtMost(1.15f) / it } // the corner is only so big
     readings().forEachIndexed { i, r ->
         if (r != null) {
@@ -359,6 +388,7 @@ fun BoxScope.Corners(readings: () -> List<com.leanderdlima.wayback.Voice.Reading
                 Row {
                     BasicText(r.value, Modifier.alignByBaseline(), sans(18, 600, if (!r.trouble) Ink.white else if (r.sensor) Ink.fault else Ink.unsure).fit(), softWrap = false)
                     if (r.unit.isNotEmpty()) BasicText(r.unit, Modifier.alignByBaseline().padding(start = 3.dp), sans(13, 500, Ink.faint).fit(), softWrap = false)
+                    if (i == 2 && motion != null) Bubble(motion, Modifier.align(Alignment.CenterVertically).padding(start = 7.dp))
                 }
                 if (top) name()
                 r.bars?.let { Meter(it, if (r.trouble) if (r.sensor) Ink.fault else Ink.unsure else Ink.white, Modifier.padding(top = 5.dp), mirrored = !left) }

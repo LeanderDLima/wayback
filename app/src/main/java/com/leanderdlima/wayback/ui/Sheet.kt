@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
 
 private fun title(p: Place) = when (p) {
     Place.MAIN -> ""; Place.NOTES -> "Garage details"; Place.LOG -> "Parking log"; Place.RECORD -> "Record"
-    Place.SETTINGS -> "Settings"; Place.CODE -> "Plus Code"; Place.MOVE -> "Move the point"; Place.GARAGE -> "Garage"; Place.PHOTO -> "Photo"; Place.INSTRUMENTS -> "Instruments"; Place.DIAL -> "Your dial"
+    Place.SETTINGS -> "Settings"; Place.CODE -> "Plus Code"; Place.MOVE -> "Move the point"; Place.GARAGE -> "Garage"; Place.PHOTO -> "Photo"; Place.INSTRUMENTS -> "Instruments"; Place.DIAL -> "Your dial"; Place.BACK -> "Getting back"; Place.PARKING -> "Parking"; Place.PHONE -> "This phone"
 }
 
 /**

@@ -104,6 +104,8 @@ class AppTest {
     }
 
     private fun press(m: SemanticsMatcher) { ui.onNode(m).performSemanticsAction(SemanticsActions.OnClick); pass(100) }
+    private fun menu(name: String) { ui.onNodeWithContentDescription("Menu").performClick(); pass(700); ui.onNodeWithContentDescription(name).performClick() }
+    private fun hold(name: String) { val n = ui.onNodeWithContentDescription("$name.", substring = true); n.performTouchInput { down(center) }; pass(1300); ui.onRoot().performTouchInput { up() }; pass(600) }
     private fun chip(name: String) = press(hasContentDescription(name))
     /** Scrolls the page itself. performScrollTo waits for a clock that this test drives by hand. */
     private fun reveal(text: String) {
@@ -161,7 +163,7 @@ class AppTest {
         repeat(12) { gps(carLat - metresNorth(maxOf(4.0, 124.0 - 11 * it)), carLon); face(0f, ms = 900) }
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
-        tap("That's my car")
+        hold("That's my car")
         assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back WB-001"); assertEquals("WB-001", vm.active!!.serial)
     }
 
@@ -222,7 +224,7 @@ class AppTest {
     @Test fun `pocketed without pressing Done`() {
         allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(3) { gps(carLat, carLon); pass(900) }
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ShadowSystemClock.advanceBy(Duration.ofMinutes(5)); assertNotNull(vm.capture)
-        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200); assertNull("straight to the arrow", vm.capture); sees("Found it")
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200); assertNull("straight to the arrow", vm.capture); ui.onNodeWithContentDescription("Found it.", substring = true).assertExists()
     }
 
     @Test fun `driven off without pressing Done`() {
@@ -231,7 +233,7 @@ class AppTest {
     }
 
     @Test fun `recreation and background`() {
-        allow(); seed(); launch(); gps(carLat, carLon); ui.onNodeWithContentDescription("Settings").performClick(); pass(700)
+        allow(); seed(); launch(); gps(carLat, carLon); menu("Settings"); pass(700)
         scenario.recreate(); scenario.onActivity { assertSame(vm, it.vm) }; pass(800); assertEquals(Place.SETTINGS, vm.here.place)
         ui.runOnUiThread { vm.home() }; pass(800)
         assertTrue(shadowOf(lm).getLocationRequests(LocationManager.GPS_PROVIDER).isNotEmpty())
@@ -271,10 +273,11 @@ class AppTest {
 
     @Test fun `other screens`() {
         allow(); seed(); launch(); gps(carLat, carLon); face(40f)
-        ui.onNodeWithContentDescription("Parking log").performClick(); pass(700); shot("31-log")
+        menu("Parking log"); pass(700); shot("31-log")
         ui.onAllNodesWithText("WB-041", substring = true, useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
-        ui.onNodeWithContentDescription("Settings").performClick(); pass(700); face(40f); shot("33-settings")
-        reveal("Show the readings"); pass(300); shot("34-sensors"); reveal("Internet permission"); pass(300); shot("35-about")
+        menu("Settings"); pass(700); face(40f); shot("33-settings")
+        reveal("Internet permission"); pass(300); shot("35-about")
+        for ((i, x) in listOf(Place.BACK, Place.PARKING, Place.PHONE).withIndex()) { ui.runOnUiThread { vm.home(); vm.open(x) }; pass(900); shot("36-settings-$i") }; reveal("Wi-Fi")
     }
 
     @Test fun `other colours`() {
@@ -357,10 +360,34 @@ class AppTest {
         ui.runOnUiThread { vm.configure(vm.settings.copy(accent = Accent.RED, detail = com.leanderdlima.wayback.data.Detail.MINIMAL, finish = com.leanderdlima.wayback.data.Finish.COLOUR, shine = com.leanderdlima.wayback.data.Shine.SOFT)) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(12f, tilt = 20f); shot("88-minimal")
     }
 
-    @Test fun `found it asks first when the car is far, and never closes by one tap`() {
+    @Test fun `found it needs a hold, not a tap`() {
         find(head = 12f, east = 80.0); val id = vm.active!!.id
-        tap("Found it"); assertEquals("still parked", id, vm.active?.id); shot("90-closing"); tap("Keep it"); pass(300); assertEquals(id, vm.active?.id); sees("Found it")
-        tap("Found it"); tap("Yes, I found it"); assertNull(vm.active); assertNotNull(vm.spot(id)!!.foundAt)
+        val n = ui.onNodeWithContentDescription("Found it.", substring = true)
+        n.performTouchInput { down(center) }; pass(450); shot("90-holding"); n.performTouchInput { up() }; pass(900); assertEquals("a tap keeps it", id, vm.active?.id)
+        hold("Found it"); assertNull(vm.active); assertNotNull(vm.spot(id)!!.foundAt)
+    }
+
+    @Test fun `menu holds what is not always needed`() {
+        find(head = 12f, east = 80.0); ui.onNodeWithContentDescription("Settings").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Menu").performClick(); pass(700); shot("91-menu"); ui.onNodeWithContentDescription("Settings").assertExists(); pass(7000); ui.onNodeWithContentDescription("Settings").assertDoesNotExist()
+    }
+
+    @Test fun `guides from the lock screen and stops at the car`() {
+        allow(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); seed()
+        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+        val c = org.robolectric.Robolectric.buildService(com.leanderdlima.wayback.notify.GuideService::class.java).create().startCommand(0, 1)
+        fun at(m: Double) = c.get().onFix(com.leanderdlima.wayback.core.Fix(carLat - metresNorth(m), carLon, 4f, System.currentTimeMillis(), SystemClock.elapsedRealtime().also { ShadowSystemClock.advanceBy(Duration.ofSeconds(20)) }))
+        at(200.0); val n = nm.activeNotifications.single { it.id == 4 }.notification.extras
+        assertTrue(n.getCharSequence("android.title").toString(), n.getCharSequence("android.title").toString().startsWith("200 m north")); assertTrue(n.getCharSequence("android.text").toString().startsWith("B2 C 14"))
+        at(3.0); at(3.0); assertEquals("You're probably at your car", nm.activeNotifications.single { it.id == 4 }.notification.extras.getCharSequence("android.title").toString())
+    }
+
+    @Test fun `widget shows the sign, and Park when there is no car`() {
+        val o = android.os.Bundle().apply { putInt("appWidgetMinWidth", 340) }
+        fun pic(name: String, s: com.leanderdlima.wayback.data.Spot?, w: Int) { o.putInt("appWidgetMinWidth", w); val v = com.leanderdlima.wayback.notify.ParkWidget.views(app, s, o).apply(app, android.widget.FrameLayout(app)); val d = app.resources.displayMetrics.density
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec((w * d).toInt(), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec((122 * d).toInt(), android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File("build/shots/$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        seed(); val s = store().all().first { it.active }; pic("95-widget", s, 340); pic("96-widget-small", s, 160); pic("97-widget-empty", null, 340)
     }
 
     @Test fun `still mode`() {

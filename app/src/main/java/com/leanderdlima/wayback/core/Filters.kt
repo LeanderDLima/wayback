@@ -9,8 +9,8 @@ import kotlin.math.exp
  * once. Works on an unwrapped angle, so 359 to 1 is a 2 degree step and not a 358 degree one.
  */
 class AngleFilter(
-    private val minCutoff: Float = 2.6f,
-    private val beta: Float = 0.35f,
+    var minCutoff: Float = 2.6f,
+    var beta: Float = 0.35f,
     private val rateCutoff: Float = 8f,
 ) {
     private var last = Float.NaN

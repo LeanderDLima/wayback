@@ -17,6 +17,9 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Torch switches on and off, and goes out when you leave the app.
 - [ ] Walk up to the car. The ring closes, the garage sign appears large, and the arrow is gone.
 - [ ] Found it while far away asks before closing the record.
+- [ ] Add the widget. Park, edit the level, press Found it: it follows each time.
+- [ ] Settings > Getting back > Keep guiding. Park, wait 5 minutes, walk away, open the app, lock the phone: the distance counts down, and it stops at the car.
+- [ ] In a dark room the torch button appears after a second or two.
 - [ ] Tilt the phone each way. The bubble runs to the high side and the degrees look right.
 - [ ] Park, then climb one or two floors. It says the car is about that far below you.
 - [ ] Turn fast and stop. It must not overshoot the car.

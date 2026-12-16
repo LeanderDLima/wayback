@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+- A calmer top: the name and one button. The torch shows by itself in the dark. Alerts take the name's place, and nothing sits over the dial any more.
+- Found it and That's my car fill up as you hold them. Nothing closes by a stray tap.
+- The tilt bubble sits with the tilt reading.
+- A home screen widget: your level, your bay and the time parked, or a Park button.
+- Keep guiding from the lock screen, if you switch it on. A notification shows the distance and your level, starts only from the open app, and stops when you arrive or after 20 minutes. A live progress bar on Android 16.
+- Car Bluetooth ignores dropouts of a few seconds, and Bluetooth being switched off.
+- Choose how strongly the phone taps back, how quickly the dial answers, and when the torch button shows.
+- Settings are sorted behind four doors, with a permission and hardware overview.
+- Instruments show how often the sensors really report and how steady the heading is.
+- Parking log as a long-press shortcut on the icon. Arrival is confirmed once per walk.
+
 ## 0.5.0
 
 - GPS, compass, tilt and heading are upright readouts in the corners, lined up with everything else, with quality meters for GPS and compass.

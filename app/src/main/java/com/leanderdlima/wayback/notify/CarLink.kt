@@ -36,12 +36,17 @@ object CarLink {
         }.sortedWith(compareByDescending<Device> { it.car }.thenBy { it.name.lowercase() })
     }.getOrDefault(emptyList())
 
-    fun left(c: Context, v: Vehicle) {
-        Prefs(c).leftCarAt = System.currentTimeMillis()
+    fun left(c: Context, v: Vehicle, at: Long = System.currentTimeMillis()) {
+        Prefs(c).leftCarAt = at
         Watch.askParked(c, v, Store(c).use { s -> s.all().firstOrNull { it.active } })
     }
 
+    /** Only a car going quiet counts. Switching Bluetooth off, or a dropout that heals itself, does not. */
+    fun meant(c: Context, at: Long): Boolean = Prefs(c).backInCarAt < at &&
+        runCatching { c.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled }.getOrNull() != false
+
     fun back(c: Context, v: Vehicle) {
+        Prefs(c).backInCarAt = System.currentTimeMillis()
         Watch.forgetCar(c)
         val s = Store(c).use { s -> s.all().firstOrNull { it.active } } ?: return
         // Started the engine again a minute after parking, or this is another car: no question.
@@ -56,6 +61,10 @@ class CarReceiver : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         val device = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) else intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)) ?: return
         val car = Store(context).use { it.vehicles() }.firstOrNull { it.bluetooth == device.address } ?: return
-        if (intent.action == BluetoothDevice.ACTION_ACL_DISCONNECTED) CarLink.left(context, car) else CarLink.back(context, car)
+        if (intent.action == BluetoothDevice.ACTION_ACL_CONNECTED) return CarLink.back(context, car)
+        val at = System.currentTimeMillis()
+        val app = context.applicationContext
+        val hold = goAsync()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { if (CarLink.meant(app, at)) CarLink.left(app, car, at) } finally { hold?.finish() } }, 7_000)
     }
 }

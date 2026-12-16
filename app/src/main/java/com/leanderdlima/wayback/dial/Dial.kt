@@ -121,7 +121,6 @@ private fun Ring(motion: Motion, detail: Detail) {
                 drawText(t, alpha = ((if (i == 0) 1f else if (i % 3 == 0) .88f else .24f) + top * .3f).coerceAtMost(1f) * known * on * (1 - .72f * l.home),
                     topLeft = Offset(c.x + sin(rad).toFloat() * q - t.size.width / 2f, c.y - cos(rad).toFloat() * q - t.size.height / 2f))
             }
-            if (detail != Detail.MINIMAL) level(l, c, r)
             arc(l, c, r)
             closed(l, c, r)
             mark(l, c, r)
@@ -133,21 +132,6 @@ private fun Ring(motion: Motion, detail: Detail) {
 /** Light arriving on a surface beside a lamp, for a distance squared in lamp heights. */
 private fun lambert(q: Float): Float = 1f / ((1 + q) * kotlin.math.sqrt(1 + q))
 private val FALL = FloatArray(9) { it / 8f }
-
-/**
- * A spirit level bent around the glass. Tilt the phone and a bead runs to the high side, shorter and brighter the
- * steeper you hold it. Level, there is nothing to see.
- */
-private fun DrawScope.level(l: Look, c: Offset, r: Float) {
-    if (l.level < .01f) return
-    val steep = kotlin.math.hypot(l.bubbleX, l.bubbleY).coerceAtMost(1f)
-    val seen = ((steep - .03f) / .14f).coerceIn(0f, 1f)
-    if (seen <= 0f) return
-    val q = r * .60f + 9.dp.toPx() * (r / 150.dp.toPx()).coerceIn(.55f, 1.1f)
-    val half = 7f + 11f * exp(-steep / .35f)
-    val at = Math.toDegrees(kotlin.math.atan2(l.bubbleX, l.bubbleY).toDouble()).toFloat() - 90f
-    drawArc(Color.White.copy(alpha = .85f * seen), at - half, half * 2, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
-}
 
 /** The turn still to make, drawn as a thread from straight ahead to the car. It shortens as you turn. */
 private fun DrawScope.arc(l: Look, c: Offset, r: Float) {

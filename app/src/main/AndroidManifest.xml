@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Location. Used only while the app is open. -->
+    <!-- Location. Used only while the app is open, or while a guiding notification you switched on is showing. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
@@ -13,6 +13,11 @@
     <!-- Optional: asking "Parked here?" when a car you linked disconnects. Nothing is scanned for. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Optional: the way back on the lock screen. Starts only from the open app, and always shows itself. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- WAYBACK is offline by construction. If a library ever tries to add these, strip them. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
@@ -66,6 +71,11 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
+        <service android:name=".notify.GuideService" android:exported="false" android:foregroundServiceType="location" />
+        <receiver android:name=".notify.ParkWidget" android:exported="true" android:label="Parking record">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
         <!-- Exported because Android's Bluetooth service runs as its own user. Only the system may send these two. -->
         <receiver android:name=".notify.CarReceiver" android:exported="true">
             <intent-filter>
