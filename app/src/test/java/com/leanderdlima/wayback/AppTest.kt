@@ -103,6 +103,8 @@ class AppTest {
         fail("never saw $text")
     }
 
+    private fun compassListening() = shadowOf(sm).listeners.any { it is com.leanderdlima.wayback.sensor.HeadingSource }
+
     private fun shot(name: String) = ui.onRoot().captureRoboImage("build/shots/$name.png")
     private fun tap(text: String) { ui.onNodeWithText(text).performClick(); pass(600) }
     private fun says(text: String) = ui.onAllNodesWithContentDescription(text, substring = true).onFirst().assertExists()
@@ -209,9 +211,9 @@ class AppTest {
         assertTrue(shadowOf(lm).getLocationRequests(LocationManager.GPS_PROVIDER).isNotEmpty())
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); pass(300)
         assertTrue("GPS off in background", shadowOf(lm).getLocationRequests(LocationManager.GPS_PROVIDER).isEmpty())
-        assertFalse("sensors off in background", shadowOf(sm).hasListener(vm.compass as android.hardware.SensorEventListener))
+        assertFalse("sensors off in background", compassListening())
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200)
-        assertTrue(shadowOf(sm).hasListener(vm.compass as android.hardware.SensorEventListener))
+        assertTrue(compassListening())
     }
 
     @Test fun `nothing moves, nothing is drawn`() {
