@@ -218,15 +218,4 @@
     [[38, 15, 1], [21, 11, .75], [12, 7, .5], [7, 3, .25]].forEach(([m, b, h], i) => setTimeout(() => { say.textContent = `gps ±${m} m`; root.style.setProperty('--b', b + 'px'); hazeGoal = h; }, 250 + i * 380));
     setTimeout(done, 1850);
   } else done();
-
-  // ---- the nine colours from the app ----
-  const COLOURS = { red: 'ff2d2a', orange: 'ff7a1a', yellow: 'ffd21f', green: '2fe072', cyan: '35d0ff', blue: '3f7dff', violet: 'a35cff', pink: 'ff3e8a', white: 'ffffff' };
-  $('dots').innerHTML = Object.entries(COLOURS).map(([n, c]) => `<button style="--c:#${c}" aria-label="${n}" aria-pressed="${n === 'red'}" data-c="${c}"><i></i></button>`).join('');
-  $('dots').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    const v = [0, 2, 4].map(i => parseInt(b.dataset.c.slice(i, i + 2), 16)); RED = v.map(x => x / 255); TINT = v.join(); paint();
-    root.style.setProperty('--red', '#' + b.dataset.c); root.style.setProperty('--on', v[0] * .3 + v[1] * .59 + v[2] * .11 > 130 ? '#000' : '#fff');
-    for (const o of $('dots').children) o.setAttribute('aria-pressed', o === b);
-    if (calm) requestAnimationFrame(step);
-  });
 }
