@@ -9,8 +9,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24'/%3E%3Cpath d='M50 16 80 80 50 66 20 80z' fill='%23ff2d2a' stroke='%23ff2d2a' stroke-width='6' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#000000">
 <style>
-@font-face{font-family:"Inter Tight";src:url(inter-tight.woff2?v=5) format("woff2");font-weight:100 900;font-display:swap}
-@font-face{font-family:Back;src:url(back.woff2?v=5) format("woff2");font-display:swap}
+@font-face{font-family:"Inter Tight";src:url(inter-tight.woff2?v=6) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Back;src:url(back.woff2?v=6) format("woff2");font-display:swap}
 :root{color-scheme:dark;--red:#ff2d2a;--gut:max(5vw,20px)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-behavior:smooth;background:#000;overflow-x:clip}
@@ -30,12 +30,6 @@ img{display:block;max-width:100%;height:auto}
 [data-l]::before{content:attr(data-l);position:absolute;right:.07em;top:-.07em;font:400 clamp(170px,36vw,540px)/.9 Back,monospace;letter-spacing:-.09em;color:#0000;background:radial-gradient(circle max(58vmin,360px) at var(--lx,50%) var(--ly,-400%),#ff3a36 0,#c21f1c 22%,#4a1413 48%,#1d1d20 78%) #1d1d20;-webkit-background-clip:text;background-clip:text;pointer-events:none}
 /* Every headline arrives out of focus, like the arrow does. */
 @supports(animation-timeline:view()){@media(prefers-reduced-motion:no-preference){h2{animation:focus linear both;animation-timeline:view();animation-range:entry 0% cover 30%}@keyframes focus{from{filter:blur(16px);opacity:.15;transform:translateY(26px)}to{filter:blur(0);opacity:1;transform:none}}}}
-/* Arrows painted on the ramp down to the next level. */
-.ramp{display:grid;justify-items:center;gap:10px;margin-top:clamp(54px,7vw,100px)}
-.ramp i{width:clamp(92px,11vw,150px);aspect-ratio:2.5;background:#1d1d20;clip-path:polygon(0 0,50% 52%,100% 0,100% 48%,50% 100%,0 48%)}
-.ramp i::after{content:"";display:block;height:100%;background:linear-gradient(#ff4a46,#d81f1c);opacity:0;animation:down 2.2s infinite}
-.ramp i:nth-child(2)::after{animation-delay:.22s}.ramp i:nth-child(3)::after{animation-delay:.44s}
-@keyframes down{0%,55%,100%{opacity:0}18%{opacity:1}}
 @media(min-width:861px) and (max-width:1560px){section[data-l]{padding-right:180px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
@@ -108,14 +102,13 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 <section id="screen" data-l="B1"><div class="in">
  <h2>One screen. <b>One arrow.</b></h2>
  <div class="tri">
-  <div class="phone"><img class="shot" src="return.webp?v=5" width="640" height="1387" alt="The WAYBACK screen: a white arrow lit red from the upper right, 124 metres, 28 degrees right, and the parking record B2, zone C, row 14, pillar C-08, slot 142"></div>
+  <div class="phone"><img class="shot" src="return.webp?v=6" width="640" height="1387" alt="The WAYBACK screen: a white arrow lit red from the upper right, 124 metres, 28 degrees right, and the parking record B2, zone C, row 14, pillar C-08, slot 142"></div>
   <ul>
    <li><i class="lamp" aria-hidden="true"></i>The <em>red light</em> is your car.<span>It really lights the arrow.</span></li>
    <li><i class="num" aria-hidden="true">124</i>The big number is what helps most.<span>Metres outside. Your level inside.</span></li>
    <li><i class="sway" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 6 88 88 50 70z" fill="#a9a9ad"/><path d="M50 6 12 88 50 70z" fill="#f2f2f5"/></svg></i>Turn a little, it turns a little.<span>Gyroscope first, compass second.</span></li>
   </ul>
  </div>
- <div class="ramp" aria-hidden="true"><i></i><i></i><i></i></div>
 </div></section>
 
 <style>
@@ -128,11 +121,10 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 <section id="sure" data-l="B2"><div class="in">
  <h2>Not sure? <b>It goes blurry.</b></h2>
  <div class="three">
-  <figure><img src="sharp.webp?v=5" width="520" height="520" alt="Sharp white arrow on the compass"><figcaption><b>±5 m</b><span>Sharp. Walk.</span></figcaption></figure>
-  <figure><img src="weak.webp?v=5" width="520" height="520" alt="Slightly blurred arrow on the compass"><figcaption><b>±35 m</b><span>Soft. Roughly that way.</span></figcaption></figure>
-  <figure><img src="lost.webp?v=5" width="520" height="520" alt="Heavily blurred arrow on the compass"><figcaption><b>lost</b><span>Stops guessing. Shows your level.</span></figcaption></figure>
+  <figure><img src="sharp.webp?v=6" width="520" height="520" alt="Sharp white arrow on the compass"><figcaption><b>±5 m</b><span>Sharp. Walk.</span></figcaption></figure>
+  <figure><img src="weak.webp?v=6" width="520" height="520" alt="Slightly blurred arrow on the compass"><figcaption><b>±35 m</b><span>Soft. Roughly that way.</span></figcaption></figure>
+  <figure><img src="lost.webp?v=6" width="520" height="520" alt="Heavily blurred arrow on the compass"><figcaption><b>lost</b><span>Stops guessing. Shows your level.</span></figcaption></figure>
  </div>
- <div class="ramp" aria-hidden="true"><i></i><i></i><i></i></div>
 </div></section>
 
 <style>
@@ -155,7 +147,6 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
   <p><b>~6 m down</b>is where the car is, felt from air pressure. For about 40 minutes.</p>
   <p><b>94 steps</b>since the signal died. Your feet keep the count going.</p>
  </div>
- <div class="ramp" aria-hidden="true"><i></i><i></i><i></i></div>
 </div></section>
 
 <style>
@@ -176,7 +167,6 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
   <li>Tall car?<span>It warns you before the beam does.</span></li>
   <li>Hate red?<span>The app comes in eight other colours.</span></li>
  </ul>
- <div class="ramp" aria-hidden="true"><i></i><i></i><i></i></div>
 </div></section>
 
 <style>
@@ -192,7 +182,6 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
  <ul class="no"><li>internet</li><li>wi-fi</li><li>accounts</li><li>ads</li><li>tracking</li></ul>
  <p>No internet permission means Android won't let it connect, even if it wanted to. Your records stay on your phone.</p>
  <p>It asks for location while you use it. Notifications and linking your car are optional. The code is open, and <a href="https://github.com/LeanderDLima/wayback/blob/modern/.github/workflows/build.yml">the build fails</a> if a network permission ever shows up.</p>
- <div class="ramp" aria-hidden="true"><i></i><i></i><i></i></div>
 </div></section>
 
 <style>
@@ -229,6 +218,6 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;pa
 <div id="corner"><div id="tag" aria-hidden="true"></div></div>
 <button id="dial" aria-label="Go to the download"><canvas id="glow"></canvas><canvas id="ring"></canvas><canvas id="gl"></canvas>
 <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 48l8.500-21.500Q31 20 38 20H62Q69 20 71.500 26.500L80 48" fill="none" stroke="#fff" stroke-width="7.500" stroke-linecap="round"/><rect x="13" y="45" width="74" height="27" rx="10" fill="#fff"/><rect x="17" y="64" width="12" height="17" rx="4" fill="#fff"/><rect x="71" y="64" width="12" height="17" rx="4" fill="#fff"/><circle cx="26.500" cy="58.500" r="4.500" fill="var(--red)"/><circle cx="73.500" cy="58.500" r="4.500" fill="var(--red)"/></svg></button>
-<script src="arrow.js?v=5"></script>
+<script src="arrow.js?v=6"></script>
 </body>
 </html>
