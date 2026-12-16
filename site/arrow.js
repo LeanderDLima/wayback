@@ -180,6 +180,13 @@
     if (next !== place) go(next);
     const at = dial.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2;
 
+    // The car's light also falls on the level numbers painted on the wall.
+    const F = clamp(W * .36, 170, 540);
+    for (const f of floors) {
+      const r = f.getBoundingClientRect(); if (r.top > H || r.top + F < 0) continue;
+      f.style.setProperty('--lx', (cx - (r.right - F * 1.09)).toFixed(0) + 'px'); f.style.setProperty('--ly', (cy - r.top + F * .07).toFixed(0) + 'px');
+    }
+
     const c = car.getBoundingClientRect(), tx = c.left + c.width / 2, ty = c.top + c.height / 2;
     const want = Math.atan2(tx - cx, -(ty - cy)) / Math.PI * 180, home = place === 'end' && fixed;
     // Looking for the signal, the arrow wanders. Once it has it, it points, exactly.
