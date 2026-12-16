@@ -40,6 +40,22 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)"
 
+      # The tests run on a real copy of Android (150 MB). Maven often refuses it when busy, so keep it once we have it.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts') }}
+
+      - name: Fetch the Android test runtime
+        run: |
+          v=14-robolectric-10818077-i7
+          p=org/robolectric/android-all-instrumented/$v
+          mkdir -p ~/.m2/repository/$p && cd ~/.m2/repository/$p
+          for end in jar jar.sha512 pom pom.sha512; do
+            f=android-all-instrumented-$v.$end
+            [ -s "$f" ] || curl -fsSL --retry 15 --retry-delay 20 --retry-all-errors -o "$f" "https://repo.maven.apache.org/maven2/$p/$f"
+          done
+
       - name: Test
         run: ./gradlew :app:testStableDebugUnitTest :app:testDevDebugUnitTest :app:lintStableRelease
 
