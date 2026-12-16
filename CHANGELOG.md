@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- The car's light behaves like light. It fades with distance, throws the arrow's real shadow, bounces off the glass and gleams on the edges facing it.
+- The room's reflections follow the tilt of the phone as well as the turn.
+- A spirit level around the glass: the bubble gathers on the high side.
+- GPS error, compass error, tilt and heading are engraved around the dial. Tap the dial for every reading behind the arrow.
+- It says plainly what it knows: where the car is, roughly where, or that it can't guide you right now.
+- On phones with a barometer it says how far the car is above or below you, for about 40 minutes after parking.
+- GPS wander is measured while you stand still. Satellite signal strength and L5 reception are shown.
+
 ## 0.2.0
 
 A complete redesign.

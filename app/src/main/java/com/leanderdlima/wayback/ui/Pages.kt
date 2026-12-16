@@ -55,12 +55,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.BuildConfig
 import com.leanderdlima.wayback.Place
 import com.leanderdlima.wayback.Voice
 import com.leanderdlima.wayback.WaybackModel
+import com.leanderdlima.wayback.core.Attitude
+import com.leanderdlima.wayback.core.Climb
 import com.leanderdlima.wayback.core.CompassState
 import com.leanderdlima.wayback.core.Estimator
 import com.leanderdlima.wayback.core.Geo
@@ -486,18 +489,7 @@ fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify
                 }
             }
         }
-        Group("Sensors") {
-            val p = vm.compass.parts
-            Fact("Direction from", when (p.method) { "GYRO + NORTH" -> "Gyroscope and north"; "NONE" -> "Nothing"; else -> p.method.named() }, alarm = p.method == "NONE")
-            Fact("Magnetometer", fitted(p.magnetometer), alarm = !p.magnetometer)
-            Fact("Magnetic field", vm.heading.fieldUt?.let { "${it.toInt()} µT" } ?: "Not known", alarm = vm.heading.state == CompassState.INTERFERENCE)
-            Fact("Gyroscope", fitted(p.gyroscope))
-            Fact("Accelerometer", fitted(p.accelerometer))
-            Fact("GPS receiver", fitted(vm.positions.hasGps), alarm = !vm.positions.hasGps)
-            vm.sats?.let { (used, heard) -> Fact("Satellites", "$used used, $heard heard") }
-            vm.declination?.let { Fact("Magnetic declination", String.format(Locale.US, "%.1f° %s", abs(it), if (it >= 0) "east" else "west")) }
-            Fact("Drawing the dial", if (motion.drawNs == 0L) "Not measured" else String.format(Locale.US, "%.2f ms", motion.drawNs / 1e6), last = true)
-        }
+        Group("Instruments", "Every reading behind the arrow, live. Also opens when you tap the dial.") { LinkRow("Show the readings", last = true) { vm.open(Place.INSTRUMENTS) } }
         val gate = vm.gps.takeIf { it == GpsState.NO_PERMISSION || it == GpsState.APPROXIMATE || it == GpsState.OFF }
         Group("Location", "Used to save your spot and point back to it, only while WAYBACK is on screen. Never in the background.") {
             Fact("Access", when (gate) { null -> "Precise, while open"; GpsState.OFF -> "Phone location is off"; else -> Voice.gps(gate) }, alarm = gate != null, last = gate == null)
@@ -518,6 +510,76 @@ fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify
             Fact("Accounts, ads, tracking", "None")
             Fact("Licence", "GPL-3.0")
             Fact("Fonts", "Inter Tight, Departure Mono", last = true)
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+/** Everything the arrow is made from. The same numbers as around the dial, and the ones behind those. */
+@Composable
+fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
+    var beat by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(250); beat++ } }
+    beat
+    val units = vm.settings.units
+    val g = vm.guidance
+    val f = vm.fix
+    val (title, detail) = Voice.certainty(g, units)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding()) {
+        Say(title, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, size = 24, weight = 600)
+        Say(detail, Modifier.padding(start = 4.dp, top = 6.dp), color = Ink.soft)
+
+        val spot = vm.active
+        if (spot?.hasPosition == true) Group("Your car") {
+            val old = g?.gps == GpsState.STALE
+            if (g?.distance != null) Fact(if (old) "Distance, last known" else "Straight line", Readout.distance(g.distance, g.margin ?: 0f, units).toString().calm())
+            g?.bearing?.let { Fact("Direction", Voice.facing(it.toInt())) }
+            Fact("Saved to within", Readout.error(spot.error, units).calm())
+            g?.margin?.let { Fact("With your own error", Readout.error(it, units).calm()) }
+            Fact("Arrow good to", if (g?.bearing == null) "No arrow" else if (g.doubt >= 90) "Nothing useful" else "±${g.doubt.toInt().coerceAtLeast(1)}°", alarm = g != null && g.doubt > 60, last = true)
+        }
+        Group("Position", "Wander is how far GPS strays while your feet are still. It is measured, not claimed.") {
+            Fact("GPS", Voice.gps(vm.gps), alarm = vm.gps != GpsState.LIVE && vm.gps != GpsState.SEARCHING)
+            if (f != null) {
+                Fact("Accuracy", Readout.error(f.accuracy, units).calm(), alarm = f.accuracy > 25f)
+                Fact("Last fix", "${Readout.age(f.ageMs(android.os.SystemClock.elapsedRealtime())).calm()} ago")
+                if (f.mock) Fact("Source", "A fake-GPS app", alarm = true)
+            }
+            vm.sats?.let { (used, heard) -> Fact("Satellites", "$used used, $heard heard") }
+            vm.sky?.let {
+                Fact("Signal strength", "${it.strength} dB-Hz, " + if (it.strength >= 35) "strong" else if (it.strength >= 25) "fair" else "weak", alarm = it.strength < 25)
+                Fact("Bands", if (it.dual) "L1 and L5" else "L1")
+            }
+            if (vm.gps == GpsState.ESTIMATED) Fact("Steps since the last fix", "${vm.strides}")
+            Fact("Wander", vm.wander.metres?.let { Readout.error(it.toFloat(), units).calm() } ?: "Stand still a moment", last = true)
+        }
+        if (vm.barometer.fitted) Group("Height", "From air pressure, which feels a single floor. Weather moves it too, so it stops comparing after about 40 minutes.") {
+            fun say(c: Climb?, up: String, down: String) = if (vm.barometer.hpa.isNaN()) "Not known" else if (c == null) "Too long ago" else if (!c.telling) "About level" else "${Voice.span(c, units)} ${if (c.metres > 0) up else down}"
+            if (vm.active != null) Fact("Your car", if (vm.heightKnown) say(vm.aboveCar, "below you", "above you") else "Not measured")
+            Fact("Since you opened this", say(vm.sinceOpening, "up", "down"))
+            Fact("Air pressure", if (vm.barometer.hpa.isNaN()) "Not known" else String.format(Locale.US, "%.1f hPa", vm.barometer.hpa), last = true)
+        }
+        Group("Direction", "The gyroscope moves the arrow. Magnetic north keeps correcting it, unless steel is pulling the field out of shape.") {
+            val c = vm.compass
+            val p = c.parts
+            val state = g?.compass ?: vm.heading.state
+            val h = vm.trueHeading()
+            Fact("Facing", if (h.isNaN()) "Not known" else Voice.facing(h.toInt()))
+            Fact("Tilt", if (c.leanZ.isNaN()) "Not known" else Voice.tilt(Attitude.tilt(c.leanX, c.leanY, c.leanZ).toInt()).replaceFirstChar { it.uppercase() })
+            Fact("Compass", Voice.compass(state), alarm = state == CompassState.INTERFERENCE || state == CompassState.UNCALIBRATED || state == CompassState.ABSENT)
+            vm.heading.errorDeg?.let { Fact("Compass error", "±${it.toInt()}°") }
+            Fact("Magnetic field", vm.heading.fieldUt?.let { m -> "${m.toInt()} µT" + (vm.heading.expectedUt?.let { ", should be ${it.toInt()}" } ?: "") } ?: "Not known", alarm = vm.heading.state == CompassState.INTERFERENCE)
+            vm.declination?.let { Fact("Magnetic declination", String.format(Locale.US, "%.1f° %s", abs(it), if (it >= 0) "east" else "west")) }
+            Fact("Worked out from", when (p.method) { "GYRO + NORTH" -> "Gyroscope and north"; "NONE" -> "Nothing"; else -> p.method.named() }, alarm = p.method == "NONE", last = true)
+        }
+        Group("This phone") {
+            val p = vm.compass.parts
+            Fact("Magnetometer", fitted(p.magnetometer), alarm = !p.magnetometer)
+            Fact("Gyroscope", fitted(p.gyroscope))
+            Fact("Accelerometer", fitted(p.accelerometer))
+            Fact("Barometer", fitted(vm.barometer.fitted))
+            Fact("GPS receiver", fitted(vm.positions.hasGps), alarm = !vm.positions.hasGps)
+            Fact("Drawing the dial", if (motion.drawNs == 0L) "Not measured" else String.format(Locale.US, "%.2f ms", motion.drawNs / 1e6), last = true)
         }
         Spacer(Modifier.height(30.dp))
     }

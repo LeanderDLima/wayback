@@ -36,6 +36,9 @@ class FixSource(private val context: Context) : Positions {
     private val _sats = MutableStateFlow<Pair<Int, Int>?>(null)
     override val sats: StateFlow<Pair<Int, Int>?> = _sats
 
+    private val _sky = MutableStateFlow<Sky?>(null)
+    override val sky: StateFlow<Sky?> = _sky
+
     /** Called for every raw fix, before the better-of-two choice. */
     override var onRaw: ((Fix) -> Unit)? = null
 
@@ -58,8 +61,13 @@ class FixSource(private val context: Context) : Positions {
     private val gnss = object : GnssStatus.Callback() {
         override fun onSatelliteStatusChanged(s: GnssStatus) {
             _sats.value = (0 until s.satelliteCount).count { s.usedInFix(it) } to s.satelliteCount
+            val used = (0 until s.satelliteCount).filter { s.usedInFix(it) }
+            _sky.value = if (used.isEmpty()) null else Sky(
+                used.map { s.getCn0DbHz(it) }.sortedDescending().take(4).average().toInt(),
+                used.any { s.hasCarrierFrequencyHz(it) && s.getCarrierFrequencyHz(it) < 1.3e9f },
+            )
         }
-        override fun onStopped() { _sats.value = null }
+        override fun onStopped() { _sats.value = null; _sky.value = null }
     }
 
     private fun granted(p: String) = context.checkSelfPermission(p) == PERMISSION_GRANTED
@@ -107,6 +115,7 @@ class FixSource(private val context: Context) : Positions {
         lm.removeUpdates(listener)
         lm.unregisterGnssStatusCallback(gnss)
         _sats.value = null
+        _sky.value = null
     }
 
     /** Forget the current fix, for when permission is taken away or data is erased. */

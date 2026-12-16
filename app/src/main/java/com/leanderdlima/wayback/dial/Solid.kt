@@ -5,6 +5,7 @@ import android.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -13,10 +14,13 @@ import kotlin.math.sqrt
  * The arrow as a real object. The outline from [Shape] is raised into a solid with a ridge, faces and a rounded
  * rim, turned in three dimensions, and lit point by point:
  *
- * - the car is a coloured lamp standing on the ring, so the side facing the car gleams in its colour;
- * - the room has white lamps that stay put in the world, so their reflections slide over the faces as you turn.
+ * - the car is a coloured lamp standing on the ring. Its light falls off with the square of the distance, so the
+ *   near side gleams and the far side does not, and it comes back up off the glass underneath;
+ * - the [Room] has white lamps that stay put in the world, so their reflections slide as you turn or tilt.
  *
- * All of it is plain arithmetic on about two thousand points, the same on every phone and in the tests.
+ * Light is added up as light (linear), reflects more at a grazing angle (Fresnel), spreads on a slightly rough
+ * surface (GGX), and is only turned into screen values at the end. Plain arithmetic on about fifteen hundred
+ * points, the same on every phone and in the tests.
  */
 class Solid {
     private val n = Shape.N / 2
@@ -26,6 +30,8 @@ class Solid {
     private val x = FloatArray(count); private val y = FloatArray(count); private val z = FloatArray(count)
     private val ox = FloatArray(n); private val oy = FloatArray(n)
     private val flat = FloatArray(count * 2)
+    private val wide = FloatArray(count); private val high = FloatArray(count); private val tall = FloatArray(count) // after turning
+    private val night = IntArray(count) { 0xFF shl 24 }
     private val colour = IntArray(count)
     private val rot = FloatArray(9)
     private val rim = Path()
@@ -45,8 +51,8 @@ class Solid {
         var arrow = 0f; var drop = 0f; var dot = 0f; var tile = 0f
         /** Radians. Roll about the arrow's own axis, nose up or down, and the lean of the phone. */
         var bank = 0f; var nod = 0f; var leanX = 0f; var leanY = 0f
-        /** Compass heading, for the lamps that stay in the world. */
-        var heading = 0f
+        /** Where the white lamps are. */
+        val room = Room()
         /** Direction of the car lamp and its strength. */
         var lampAngle = 0f; var lamp = 0f; var lampReach = 1f
         var r = 1f; var g = 1f; var b = 1f       // the lamp's colour
@@ -55,7 +61,7 @@ class Solid {
 
     private fun edge(s: Float) = if (s < .80f) 1f else sqrt(max(0f, 1f - ((s - .80f) / .20f).let { it * it }))
 
-    /** Draws at [cx],[cy] with [unit] pixels to one unit of shape, and returns the silhouette. */
+    /** Draws at [cx],[cy] with [unit] pixels to one unit of shape, and returns the silhouette. Without a canvas it only works out where everything is. */
     fun draw(canvas: Canvas?, p: Pose, cx: Float, cy: Float, unit: Float): Path {
         val sum = (p.arrow + p.drop + p.dot + p.tile).takeIf { it > .001f } ?: 1f
         val wa = p.arrow / sum; val wd = p.drop / sum; val wo = p.dot / sum; val wt = p.tile / sum
@@ -75,7 +81,8 @@ class Solid {
             for (i in 0 until n) { val v = q * n + i; x[v] = ox[i] * s; y[v] = oy[i] * s; z[v] = h }
         }
         turn(p)
-        shade(p, cx, cy, unit)
+        place(cx, cy, unit)
+        if (canvas != null) shade(p)
         rim.rewind()
         for (i in 0 until n) {
             val v = (k - 1) * n + i
@@ -106,61 +113,117 @@ class Solid {
 
     private fun FloatArray.times(m: FloatArray) = FloatArray(9) { i -> this[i / 3 * 3] * m[i % 3] + this[i / 3 * 3 + 1] * m[i % 3 + 3] + this[i / 3 * 3 + 2] * m[i % 3 + 6] }
 
-    private fun shade(p: Pose, cx: Float, cy: Float, unit: Float) {
+    private fun place(cx: Float, cy: Float, unit: Float) {
+        val m = rot
+        for (v in 0 until n * k) {
+            val px = m[0] * x[v] + m[1] * y[v] + m[2] * z[v]; val py = m[3] * x[v] + m[4] * y[v] + m[5] * z[v]; val pz = m[6] * x[v] + m[7] * y[v] + m[8] * z[v]
+            wide[v] = px; high[v] = py; tall[v] = pz
+            val depth = 5.2f / (5.2f - pz)
+            flat[2 * v] = cx + px * depth * unit; flat[2 * v + 1] = cy + py * depth * unit
+        }
+    }
+
+    /**
+     * The shadow the car's light throws on the glass: every point of the solid followed along its ray until it
+     * lands. So it starts under the arrow, points away from the car, and stretches as the arrow lifts and banks.
+     * Uses the pose of the last [draw].
+     */
+    fun shadow(canvas: Canvas, p: Pose, cx: Float, cy: Float, unit: Float, alpha: Float) {
+        val a = Math.toRadians(p.lampAngle.toDouble())
+        val lx = sin(a).toFloat() * LAMP * p.lampReach; val ly = -cos(a).toFloat() * LAMP * p.lampReach
+        for (v in 0 until n * k) {
+            val h = (tall[v] + FLOAT).coerceIn(0f, 1f)
+            val t = TALL / (TALL - h)
+            flat[2 * v] = cx + (lx + (wide[v] - lx) * t) * unit; flat[2 * v + 1] = cy + (ly + (high[v] - ly) * t) * unit
+        }
+        for (i in 0 until n) { val v = (k - 1) * n + i; val w = k * n + i; flat[2 * w] = flat[2 * v]; flat[2 * w + 1] = flat[2 * v + 1] }
+        night.fill((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24)
+        canvas.drawVertices(Canvas.VertexMode.TRIANGLES, count * 2, flat, 0, null, 0, night, 0, index, 0, index.size, paint)
+    }
+
+    private fun shade(p: Pose) {
         val m = rot
         val la = Math.toRadians(p.lampAngle.toDouble())
-        val lx = sin(la).toFloat() * 1.95f * p.lampReach; val ly = -cos(la).toFloat() * 1.95f * p.lampReach; val lz = .62f + .9f * (1 - p.lampReach)
-        val h = Math.toRadians(p.heading.toDouble()); val hc = cos(h).toFloat(); val hs = sin(h).toFloat()
-        // Two lamps hung in the world: a broad one to the north-west and a narrow strip to the south-east.
-        fun wx(x: Float, y: Float) = x * hc + y * hs
-        fun wy(x: Float, y: Float) = -x * hs + y * hc
-        val kx = wx(-.52f, -.50f); val ky = wy(-.52f, -.50f); val kz = .69f
-        val sx = wx(.62f, .45f); val sy = wy(.62f, .45f); val sz = .64f
+        val lx = sin(la).toFloat() * LAMP * p.lampReach; val ly = -cos(la).toFloat() * LAMP * p.lampReach; val lz = .60f + .9f * (1 - p.lampReach)
+        val u = p.room.up; val w = p.room.key; val s = p.room.strip
+        val lr = linear(p.r); val lg = linear(p.g); val lb = linear(p.b)
+        val ar = linear(p.mr) * .92f; val ag = linear(p.mg) * .92f; val ab = linear(p.mb) * .92f
+        val power = p.lamp * 3.4f
         for (q in 0 until k) for (i in 0 until n) {
             val v = q * n + i
             // The slope of the surface here, from its neighbours along the ring and across it.
             val l = q * n + (i + n - 1) % n; val r = q * n + (i + 1) % n
             val inn = if (q == 0) v else v - n; val out = if (q == k - 1) v else v + n
-            var nx: Float; var ny: Float; var nz: Float
-            if (q == 0) { nx = 0f; ny = 0f; nz = 1f } else {
+            var nx = 0f; var ny = 0f; var nz = 1f
+            if (q > 0) {
                 val ax = x[r] - x[l]; val ay = y[r] - y[l]; val az = z[r] - z[l]
                 val bx = x[out] - x[inn]; val by = y[out] - y[inn]; val bz = z[out] - z[inn]
                 nx = -(ay * bz - az * by); ny = -(az * bx - ax * bz); nz = -(ax * by - ay * bx)
                 if (nz < 0) { nx = -nx; ny = -ny; nz = -nz }
                 val d = sqrt(nx * nx + ny * ny + nz * nz); if (d > 1e-9f) { nx /= d; ny /= d; nz /= d } else { nx = 0f; ny = 0f; nz = 1f }
             }
-            // Turn the point and its slope into the room.
-            val X = m[0] * x[v] + m[1] * y[v] + m[2] * z[v]; val Y = m[3] * x[v] + m[4] * y[v] + m[5] * z[v]; val Z = m[6] * x[v] + m[7] * y[v] + m[8] * z[v]
             val a = m[0] * nx + m[1] * ny + m[2] * nz; val b = m[3] * nx + m[4] * ny + m[5] * nz; val c = max(.02f, m[6] * nx + m[7] * ny + m[8] * nz)
-            val depth = 5.2f / (5.2f - Z)
-            flat[2 * v] = cx + X * depth * unit; flat[2 * v + 1] = cy + Y * depth * unit
-
-            val key = max(0f, a * kx + b * ky + c * kz)
-            // What this point mirrors, looking straight down at it.
+            val px = wide[v]; val py = high[v]; val pz = tall[v]
+            // What this point mirrors, looking straight down at it, and how strongly: 4% face on, all of it edge on.
             val rx = 2 * c * a; val ry = 2 * c * b; val rz = 2 * c * c - 1
-            val broad = step(.72f, .97f, rx * kx + ry * ky + rz * kz)
-            val strip = step(.90f, .99f, rx * sx + ry * sy + rz * sz)
-            val graze = (1 - c).let { it * it * it }
-            val dx = lx - X; val dy = ly - Y; val dz = lz - Z
-            val d = sqrt(dx * dx + dy * dy + dz * dz)
-            val hit = max(0f, (a * dx + b * dy + c * dz) / d)
-            val fall = p.lamp * 2.1f / (.55f + d * d)
-            val gleam = max(0f, (rx * dx + ry * dy + rz * dz) / d).pow(14) * p.lamp
-            val body = .20f + .12f * c + .60f * key
-            val shine = broad * .30f + strip * .55f + graze * .22f
-            val red = hit * fall * 1.5f
+            val f = (1 - c).let { val o = it * it; .04f + .96f * o * o * it }
+
+            // The room. A lamp has a size, so its reflection is a soft patch and not a dot.
+            val key = max(0f, a * w[0] + b * w[1] + c * w[2])
+            val side = max(0f, a * s[0] + b * s[1] + c * s[2])
+            val over = .5f + .5f * (a * u[0] + b * u[1] + c * u[2])
+            val white = .022f + .085f * over + .72f * key + .05f * side
+            val mirror = step(.70f, .98f, rx * w[0] + ry * w[1] + rz * w[2]) * 3.2f + step(.88f, .985f, rx * s[0] + ry * s[1] + rz * s[2]) * 7f + .25f
+            val shine = f * mirror
+
+            // The car.
+            val dx = lx - px; val dy = ly - py; val dz = lz - pz
+            val dd = dx * dx + dy * dy + dz * dz; val d = sqrt(dd)
+            val ex = dx / d; val ey = dy / d; val ez = dz / d
+            val hit = max(0f, a * ex + b * ey + c * ez)
+            val fall = power / (.25f + dd)
+            val hl = sqrt(2f + 2f * ez)
+            val nh = ((a * ex + b * ey + c * ez + c) / hl).coerceIn(0f, 1f)
+            val lh = hl / 2
+            val t = nh * nh * (ROUGH - 1) + 1
+            val gleam = if (hit <= 0f) 0f else ROUGH / (3.1416f * t * t) * (.04f + .96f * (1 - lh).pow(5)) / (4f * max(.08f, lh * lh)) * hit * fall
+
+            // And its light again, off the glass below: a little on everything, more on faces that mirror the floor.
+            val bounce = floor(px - lx, py - ly) * p.lamp * (.10f + .30f * (1 - c)) * (1f - .5f * min(1f, pz * 2f))
+            val below = if (rz < -.05f) { val go = min(3f, (pz + FLOAT) / -rz); floor(px + rx * go - lx, py + ry * go - ly) * f * 2.2f * p.lamp } else 0f
+
+            val lit = hit * fall * .62f + bounce
+            val spark = gleam * 1.5f + below
+            val hot = gleam * .22f // a bright lamp burns towards white, in the eye and in a camera
             colour[v] = pack(
-                p.mr * body + shine + p.r * (red + gleam * 1.15f) + gleam * .25f,
-                p.mg * body + shine + p.g * (red + gleam * 1.15f) + gleam * .25f,
-                p.mb * body + shine + p.b * (red + gleam * 1.15f) + gleam * .25f,
+                ar * (white + lr * lit) + shine + lr * spark + hot,
+                ag * (white + lg * lit) + shine + lg * spark + hot,
+                ab * (white + lb * lit) + shine + lb * spark + hot,
             )
         }
     }
 
+    /** Light arriving on flat glass at this distance from a lamp standing over it. */
+    private fun floor(x: Float, y: Float): Float { val q = 1 + (x * x + y * y) / .85f; return 1 / (q * sqrt(q)) }
+
     private fun step(a: Float, b: Float, v: Float): Float { val t = ((v - a) / (b - a)).coerceIn(0f, 1f); return t * t * (3 - 2 * t) }
 
-    /** Bright light rolls off instead of clipping, the way it does in a camera. */
-    private fun soft(v: Float) = if (v < .8f) v else .8f + .2f * (1 - 1 / (1 + (v - .8f) * 5f))
-    private fun pack(r: Float, g: Float, b: Float): Int =
-        (0xFF shl 24) or ((soft(r) * 255).toInt().coerceIn(0, 255) shl 16) or ((soft(g) * 255).toInt().coerceIn(0, 255) shl 8) or (soft(b) * 255).toInt().coerceIn(0, 255)
+    private fun pack(r: Float, g: Float, b: Float): Int = (0xFF shl 24) or (screen(r) shl 16) or (screen(g) shl 8) or screen(b)
+
+    companion object {
+        /** The car lamp: how far out it stands, and how high for the shadow. And how far the arrow floats above the glass. */
+        private const val LAMP = 1.95f
+        private const val TALL = 1.75f
+        private const val FLOAT = .20f
+        private const val ROUGH = .055f
+
+        /** Bright light rolls off instead of clipping, the way it does in a camera. Then linear light to screen value. */
+        private val table = IntArray(1024) {
+            val v = it / 1023f * 4f
+            val t = if (v < .6f) v else .6f + .4f * (1 - 1 / (1 + (v - .6f) / .4f))
+            ((if (t <= .0031308f) t * 12.92f else 1.055f * t.pow(1 / 2.4f) - .055f) * 255 + .5f).toInt().coerceIn(0, 255)
+        }
+        private fun screen(v: Float) = table[(v * 255.75f).toInt().coerceIn(0, 1023)]
+        fun linear(v: Float) = if (v <= .04045f) v / 12.92f else ((v + .055f) / 1.055f).pow(2.4f)
+    }
 }

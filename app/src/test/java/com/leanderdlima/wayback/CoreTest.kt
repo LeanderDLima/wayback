@@ -309,4 +309,21 @@ class CoreTest {
         val o = GarageMemory.offers(listOf(s(3, "L4", 25.2), s(2, "B2", 25.0001), s(1, "B2", 25.0002)), 25.0, 55.0, excludeId = 9)
         assertEquals(listOf("B2", "L4"), o.map { it.garage.level }); assertTrue(o[0].near); assertEquals("", o[0].garage.slot)
     }
+
+    @Test fun `tilt runs from flat to face down`() {
+        assertEquals(0f, Attitude.tilt(0f, 0f, 1f), .01f); assertEquals(90f, Attitude.tilt(0f, 1f, 0f), .01f); assertEquals(30f, Attitude.tilt(.5f, 0f, .8660254f), .01f); assertEquals(180f, Attitude.tilt(0f, 0f, -1f), .01f)
+    }
+
+    @Test fun `wander is measured standing still and forgotten when you walk`() {
+        val w = Wander()
+        for (i in 0..7) w.push(Fix(25.0 + (if (i % 2 == 0) 1 else -1) * 3 / 111_195.0, 55.0, 5f, 0, i * 1000L))
+        assertEquals(3.0, w.metres!!, .1); w.moved(); assertNull(w.metres)
+    }
+
+    @Test fun `height from pressure fades with the weather`() {
+        val up = Climb.between(1013f, 1012.28f, 60_000)!!
+        assertEquals(6.0, up.metres, .2); assertTrue(up.telling)
+        assertFalse("one step is not a floor", Climb.between(1013f, 1012.9f, 60_000)!!.telling)
+        assertNull("an hour later the weather could have done it", Climb.between(1013f, 1012.28f, 3_600_000))
+    }
 }

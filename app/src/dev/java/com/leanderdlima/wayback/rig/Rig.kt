@@ -68,6 +68,7 @@ class SimPositions(private val real: Positions, private val compass: SimCompass)
         scope.launch { real.sats.collect { if (!SimWorld.on) _sats.value = it } }
     }
 
+    override val sky get() = real.sky
     override fun precise() = SimWorld.on || real.precise()
     override fun blocker(): GpsState? = if (SimWorld.on) null else real.blocker()
     override fun lastKnown(): Fix? = if (SimWorld.on) null else real.lastKnown()
@@ -154,6 +155,7 @@ class SimCompass(private val real: HeadingSource) : Compass {
     override val rate: Float get() = when (SimWorld.turn) { SimWorld.Turn.REAL -> real.rate; SimWorld.Turn.SPIN -> 45f; else -> 0f }
     override val leanX get() = real.leanX
     override val leanY get() = real.leanY
+    override val leanZ get() = real.leanZ
     var declination: () -> Float = { 0f }
     private var started = false
 

@@ -9,6 +9,8 @@ interface Positions {
     val fix: StateFlow<Fix?>
     /** Satellites used to total heard, or null when GPS has not reported yet. */
     val sats: StateFlow<Pair<Int, Int>?>
+    /** How well the sky is heard, or null. */
+    val sky: StateFlow<Sky?>
     /** Every raw fix, before the better-of-two choice. */
     var onRaw: ((Fix) -> Unit)?
     val hasGps: Boolean
@@ -19,6 +21,9 @@ interface Positions {
     fun clear()
     fun lastKnown(): Fix?
 }
+
+/** [strength] is the average of the four best satellites, in dB-Hz. [dual] is true when the newer, sharper L5 band is in use too. */
+data class Sky(val strength: Int, val dual: Boolean)
 
 data class Parts(val magnetometer: Boolean, val accelerometer: Boolean, val gyroscope: Boolean, val method: String)
 
@@ -32,6 +37,8 @@ interface Compass {
     /** How far the screen leans to the right and to the top, -1..1. */
     val leanX: Float
     val leanY: Float
+    /** How far the screen faces up: 1 flat on a table, 0 upright, -1 face down. NaN until known. */
+    val leanZ: Float
     var displayRotation: Int
     /** Called when the heading or the lean has moved enough to be worth drawing. */
     var onTurn: (() -> Unit)?

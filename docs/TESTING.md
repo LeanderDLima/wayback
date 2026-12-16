@@ -12,6 +12,8 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Bench > DATA > REMINDER IN 20 S, close the app, wait.
 - [ ] Bench > Speed with the phone flat on a table. Redraws fall close to zero.
 - [ ] Tilt and turn the phone slowly. The arrow answers at once, and the reflections slide over it.
+- [ ] Tilt the phone each way. The bubble runs to the high side and the degrees look right.
+- [ ] Park, then climb one or two floors. It says the car is about that far below you.
 - [ ] Turn fast and stop. It must not overshoot the car.
 - [ ] Settings > Guide by touch, then find the car without looking at the screen.
 

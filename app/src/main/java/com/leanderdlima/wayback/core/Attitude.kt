@@ -47,6 +47,9 @@ object Attitude {
         return when (displayRotation) { ROT_90 -> -y to x; ROT_180 -> -x to -y; ROT_270 -> y to -x; else -> x to y }
     }
 
+    /** Angle between the screen and level ground, 0 flat to 180 face down, from the three parts of "up". */
+    fun tilt(x: Float, y: Float, z: Float): Float = Math.toDegrees(atan2(hypot(x, y), z).toDouble()).toFloat()
+
     private fun smooth(x: Float): Float {
         val t = x.coerceIn(0f, 1f)
         return t * t * (3 - 2 * t)

@@ -24,6 +24,8 @@ data class HeadingStatus(
     val errorDeg: Float? = null,
     /** Measured magnetic field, microtesla. */
     val fieldUt: Float? = null,
+    /** What the Earth's field should be here, when the position is known. */
+    val expectedUt: Float? = null,
 )
 
 /**
@@ -74,6 +76,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
     @Volatile override var rate = 0f; private set
     @Volatile override var leanX = 0f; private set
     @Volatile override var leanY = 0f; private set
+    @Volatile override var leanZ = Float.NaN; private set
     private var toldX = 0f
     private var toldY = 0f
 
@@ -182,6 +185,8 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
 
     private fun lean() {
         val (x, y) = Attitude.lean(matrix, displayRotation)
+        if (leanZ.isNaN()) { leanX = x; leanY = y; leanZ = matrix[8] } // start where the phone is, not from flat
+        leanZ += .25f * (matrix[8] - leanZ)
         leanX += .25f * (x - leanX)
         leanY += .25f * (y - leanY)
         if (abs(leanX - toldX) + abs(leanY - toldY) > .004f) { toldX = leanX; toldY = leanY; onTurn?.invoke() }
@@ -210,6 +215,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
             },
             errorDeg = errorDeg?.let { Math.round(it).toFloat() },
             fieldUt = if (strength.isNaN()) null else Math.round(strength).toFloat(),
+            expectedUt = if (expected.isNaN()) null else Math.round(expected).toFloat(),
         )
         if (next != _status.value) _status.value = next
     }

@@ -63,5 +63,12 @@ class Prefs(context: Context) {
         get() = p.getLong("last_vehicle", 0)
         set(v) = p.edit().putLong("last_vehicle", v).apply()
 
+    /** Air pressure at the car, and which record it belongs to. */
+    var ground: Ground?
+        get() = p.getLong("ground_spot", 0).takeIf { it > 0 }?.let { Ground(it, p.getFloat("ground_hpa", 0f), p.getLong("ground_at", 0)) }
+        set(v) = p.edit().putLong("ground_spot", v?.spot ?: 0).putFloat("ground_hpa", v?.hpa ?: 0f).putLong("ground_at", v?.at ?: 0).apply()
+
+    data class Ground(val spot: Long, val hpa: Float, val at: Long)
+
     fun erase() = p.edit().clear().apply()
 }

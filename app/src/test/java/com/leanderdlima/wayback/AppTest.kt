@@ -47,6 +47,7 @@ class AppTest {
     private lateinit var rotation: Sensor
     private lateinit var magnet: Sensor
     private lateinit var game: Sensor
+    private lateinit var air: Sensor
     private lateinit var scenario: ActivityScenario<MainActivity>
     private lateinit var vm: WaybackModel
 
@@ -58,7 +59,7 @@ class AppTest {
         rotation = ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR)
         game = ShadowSensor.newInstance(Sensor.TYPE_GAME_ROTATION_VECTOR)
         magnet = ShadowSensor.newInstance(Sensor.TYPE_MAGNETIC_FIELD)
-        for (s in listOf(rotation, magnet, game, ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER), ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE))) shadowOf(sm).addSensor(s)
+        for (s in listOf(rotation, magnet, game, ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER), ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE), ShadowSensor.newInstance(Sensor.TYPE_PRESSURE).also { air = it })) shadowOf(sm).addSensor(s)
         shadowOf(lm).setLocationEnabled(true)
         shadowOf(lm).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
         ui.mainClock.autoAdvance = false
@@ -80,8 +81,14 @@ class AppTest {
         pass(100)
     }
 
+    /** Turned by half-angle [z] about the vertical, then its top edge raised by [tilt] degrees. */
+    private fun held(z: Double, tilt: Float): FloatArray {
+        val x = Math.toRadians(tilt / 2.0)
+        return floatArrayOf((cos(z) * sin(x)).toFloat(), (sin(z) * sin(x)).toFloat(), (sin(z) * cos(x)).toFloat(), (cos(z) * cos(x)).toFloat())
+    }
+
     /** Phone held flat, top edge at [trueHeading]. */
-    private fun face(trueHeading: Float, field: Float = 44f, status: Int = SensorManager.SENSOR_STATUS_ACCURACY_HIGH, ms: Long = 1600) {
+    private fun face(trueHeading: Float, field: Float = 44f, status: Int = SensorManager.SENSOR_STATUS_ACCURACY_HIGH, ms: Long = 1600, tilt: Float = 0f) {
         val mag = trueHeading - (vm.declination ?: 0f)
         val half = Math.toRadians(-mag / 2.0)
         var t = 0L
@@ -89,8 +96,8 @@ class AppTest {
             val now = SystemClock.elapsedRealtimeNanos()
             // The gyroscope's zero is arbitrary: here it is 70 degrees off.
             val g = half - Math.toRadians(35.0)
-            shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(game).setTimestamp(now).setValues(floatArrayOf(0f, 0f, sin(g).toFloat(), cos(g).toFloat())).build())
-            shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(rotation).setTimestamp(now).setValues(floatArrayOf(0f, 0f, sin(half).toFloat(), cos(half).toFloat(), .07f)).build())
+            shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(game).setTimestamp(now).setValues(held(g, tilt)).build())
+            shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(rotation).setTimestamp(now).setValues(held(half, tilt) + .07f).build())
             shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(magnet).setTimestamp(now).setAccuracy(status).setValues(floatArrayOf(0f, field, 0f)).build())
             pass(50); t += 50
         }
@@ -267,7 +274,7 @@ class AppTest {
         ui.onNodeWithContentDescription("Parking log").performClick(); pass(700); shot("31-log")
         ui.onAllNodesWithText("P-041", substring = true, useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
         ui.onNodeWithContentDescription("Settings").performClick(); pass(700); face(40f); shot("33-settings")
-        reveal("Magnetometer"); pass(300); shot("34-sensors"); reveal("Internet permission"); pass(300); shot("35-about")
+        reveal("Show the readings"); pass(300); shot("34-sensors"); reveal("Internet permission"); pass(300); shot("35-about")
     }
 
     @Test fun `other colours`() {
@@ -300,6 +307,25 @@ class AppTest {
         ui.runOnUiThread { vm.photoTaken() }; repeat(20) { if (vm.active!!.photo == null) { Thread.sleep(100); pass(50) } }
         val name = vm.active!!.photo!!; assertTrue(java.io.File(dir, name).exists()); assertFalse(java.io.File(dir, "draft.jpg").exists()); repeat(5) { Thread.sleep(60); pass(100) }; shot("45-photo")
         ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
+    }
+
+    @Test fun `tilt is measured and the instruments open from the dial`() {
+        find(head = 12f, east = 80.0); shot("80-flat")
+        for (t in listOf(8f, 25f, 45f, 75f)) { face(12f, tilt = t); pass(600); ui.runOnUiThread { }; shot("81-tilt-${t.toInt()}"); assertEquals(t, com.leanderdlima.wayback.core.Attitude.tilt(vm.compass.leanX, vm.compass.leanY, vm.compass.leanZ), 1.5f) }
+        val f = vm.fix!!; gps(f.lat, f.lon); face(12f, tilt = 30f)
+        ui.onNode(SemanticsMatcher("dial") { SemanticsActions.OnClick in it.config && it.config[SemanticsActions.OnClick].label == "Open the instruments" }).performSemanticsAction(SemanticsActions.OnClick); pass(900)
+        assertEquals(Place.INSTRUMENTS, vm.here.place); shot("82-instruments"); ui.onNodeWithText("I know where your car is").assertExists(); ui.onNodeWithText("30°").assertExists()
+        reveal("Barometer"); shot("83-instruments-2")
+    }
+
+    private fun pressure(hpa: Float, n: Int = 12) = repeat(n) { shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(air).setTimestamp(SystemClock.elapsedRealtimeNanos()).setValues(floatArrayOf(hpa)).build()); pass(500) }
+
+    @Test fun `two floors up it says the car is below`() {
+        allow(); launch(); gps(carLat, carLon); pressure(1012f, 3)
+        ui.onNodeWithText("Park").performSemanticsAction(SemanticsActions.OnClick); pressure(1012f, 4); ui.runOnUiThread { vm.settle() }; pass(500)
+        assertNull(com.leanderdlima.wayback.Voice.height(vm.aboveCar, vm.settings.units))
+        pressure(1011.28f); gps(carLat - metresNorth(60.0), carLon); face(30f); gps(carLat - metresNorth(60.0), carLon); pass(1200)
+        assertEquals(6.0, vm.aboveCar!!.metres, .6); ui.onNodeWithText("Your car is about 6 m below you.").assertExists(); shot("84-floor")
     }
 
     @Test fun `still mode`() {

@@ -44,6 +44,8 @@ ignored while steel is pulling it around. Between GPS readings, your steps keep 
 - **Garage details.** Level, zone, row, pillar, slot, entrance, notes, and a photo of the pillar. All optional.
 - **Garages you use a lot.** Save their levels, entrances and height limit, and WAYBACK recognises them.
 - **Cars.** Give a car its height and it warns you when a garage is tight.
+- **Above or below.** With a barometer, it says how many metres up or down the car is, for about 40 minutes after parking.
+- **Instruments.** GPS error, compass error, tilt and heading sit around the dial. Tap it for every reading behind the arrow.
 - **Plus Codes.** Copy, share, or type one in and be pointed there. Worked out on the phone.
 - **Guide by touch.** Ticks that quicken as you turn towards the car, so you can keep your eyes up.
 - **Moves the point by hand** on a metre grid, and keeps what GPS first said.

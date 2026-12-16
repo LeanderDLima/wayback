@@ -12,6 +12,7 @@ import androidx.compose.runtime.withFrameNanos
 import com.leanderdlima.wayback.Capture
 import com.leanderdlima.wayback.Place
 import com.leanderdlima.wayback.WaybackModel
+import com.leanderdlima.wayback.core.Attitude
 import com.leanderdlima.wayback.core.CompassState
 import com.leanderdlima.wayback.core.Confidence
 import com.leanderdlima.wayback.core.Follower
@@ -51,6 +52,10 @@ class Look {
     var doubt = 8f
     /** Phone tilt against how you have been holding it, for depth. */
     var leanX = 0f; var leanY = 0f
+    /** Which way is up: right, top, out of the screen. The reflections live by it. */
+    var upX = 0f; var upY = 0f; var upZ = 1f
+    /** The bubble of the level, sloshing after the real tilt. Right, top, as the sine of the tilt. And whether to show it. */
+    var bubbleX = 0f; var bubbleY = 0f; var level = 0f
     /** GPS error circle, as a fraction of the dial. 0 hides it. */
     var halo = 0f
     /** A ring of light running outwards, 0 to 1. Above 1 it is gone. */
@@ -75,6 +80,10 @@ class Motion(private val vm: WaybackModel) {
     /** Eight-way version, for TalkBack and the still mode. */
     var sector by mutableIntStateOf(0); private set
     var metres by mutableIntStateOf(0); private set
+    /** Whole degrees off level, 0 flat to 180 face down. Null without the sensors. */
+    var tilt by mutableStateOf<Int?>(null); private set
+    /** Whole degrees on the dial. Null without a compass. */
+    var course by mutableStateOf<Int?>(null); private set
 
     /** Frames drawn and how long the drawing code took, for the diagnostics. */
     var frames = 0L; private set
@@ -96,6 +105,8 @@ class Motion(private val vm: WaybackModel) {
     // Loose and a little underdamped: it banks into a turn, swings back, and nods when you step.
     private val bank = Spring(10f, .34f)
     private val nod = Spring(13f, .30f)
+    private val bubbleX = Spring(11f, .42f)
+    private val bubbleY = Spring(11f, .42f)
     private var swing = 0f
     private var lastAngle = Float.NaN
     private val haze = Spring(8f, 1f)
@@ -183,6 +194,13 @@ class Motion(private val vm: WaybackModel) {
             l.leanY = (y - restY.step(y, dt)).coerceIn(-.35f, .35f)
             if (abs(l.leanX) + abs(l.leanY) > .004f) moving = true
         } else { l.leanX = 0f; l.leanY = 0f }
+        val z = vm.compass.leanZ
+        val felt = !z.isNaN()
+        if (felt && !calm) { l.upX = vm.compass.leanX; l.upY = vm.compass.leanY; l.upZ = z } else { l.upX = 0f; l.upY = 0f; l.upZ = 1f }
+        val exactTilt = if (felt) Attitude.tilt(vm.compass.leanX, vm.compass.leanY, z) else null
+        // A hand is never quite still, so a number holds until it is clearly the next one.
+        tilt = exactTilt?.let { hold(tilt, it, if (calm) 5 else 1) }
+        course = if (l.hasHeading) hold(course, l.heading, if (calm) 5 else 1, around = true) else null
 
         // ---- shape, light and focus: alive ----
         fun Spring.go(goal: Float, close: Float = .002f): Float {
@@ -192,6 +210,9 @@ class Motion(private val vm: WaybackModel) {
             moving = true
             return v
         }
+        l.level = if (felt && !calm) 1f else 0f
+        l.bubbleX = bubbleX.go(if (felt) l.upX else 0f, .004f)
+        l.bubbleY = bubbleY.go(if (felt) l.upY else 0f, .004f)
         val conf = g?.confidence
         val showArrow = pointing && !g.arrived && conf != Confidence.NONE
         val near = if (showArrow && g.distance != null) (1f - ((g.distance.toFloat() - 14f) / 36f)).coerceIn(0f, 1f) else 0f
@@ -243,6 +264,13 @@ class Motion(private val vm: WaybackModel) {
 
         revision++
         return moving
+    }
+
+    private fun hold(now: Int?, exact: Float, step: Int, around: Boolean = false): Int {
+        val off = now?.let { if (around) abs(Geo.delta(it.toFloat(), exact)) else abs(exact - it) }
+        if (off != null && off < step * .75f) return now
+        val v = (exact / step).roundToInt() * step
+        return if (around) v % 360 else v
     }
 
     fun drew(ns: Long) { frames++; drawNs = if (drawNs == 0L) ns else (drawNs * 15 + ns) / 16 }

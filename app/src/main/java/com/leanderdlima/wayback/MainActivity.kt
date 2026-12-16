@@ -42,6 +42,7 @@ import com.leanderdlima.wayback.rig.Rig
 import com.leanderdlima.wayback.ui.CodePage
 import com.leanderdlima.wayback.ui.GaragePage
 import com.leanderdlima.wayback.ui.LocalStill
+import com.leanderdlima.wayback.ui.InstrumentsPage
 import com.leanderdlima.wayback.ui.LogPage
 import com.leanderdlima.wayback.ui.MainScreen
 import com.leanderdlima.wayback.ui.MovePage
@@ -175,6 +176,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.SETTINGS -> SettingsPage(vm, motion, allow, notify)
                     Place.CODE -> CodePage(vm, stop.id)
                     Place.PHOTO -> PhotoPage(vm, stop.id, shoot)
+                    Place.INSTRUMENTS -> InstrumentsPage(vm, motion)
                     Place.MOVE -> MovePage(vm, stop.id)
                     Place.GARAGE -> GaragePage(vm, stop.id)
                 }

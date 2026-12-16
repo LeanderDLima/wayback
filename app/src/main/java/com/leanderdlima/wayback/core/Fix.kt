@@ -71,3 +71,26 @@ object CapturePolicy {
     fun storedError(accuracy: Float, fixAgeMs: Long): Float =
         accuracy + (fixAgeMs / 1000f * CAR_DRIFT).coerceIn(0f, 300f)
 }
+
+/**
+ * How far GPS wanders while you stand still. The accuracy a phone claims is its own opinion. This is measured:
+ * if the position moves and your feet did not, the position is wrong.
+ */
+class Wander {
+    private val seen = ArrayDeque<Fix>()
+
+    /** Metres from the middle of the last readings to the furthest. Null while walking, or too early to say. */
+    var metres: Double? = null; private set
+
+    fun moved() { seen.clear(); metres = null }
+
+    fun push(f: Fix) {
+        if ((f.speed ?: 0f) > .9f) return moved()
+        seen.addLast(f)
+        while (f.elapsed - seen.first().elapsed > 30_000) seen.removeFirst()
+        metres = if (seen.size < 4 || f.elapsed - seen.first().elapsed < 5_000) null else {
+            val la = seen.sumOf { it.lat } / seen.size; val lo = seen.sumOf { it.lon } / seen.size
+            seen.maxOf { Geo.distance(la, lo, it.lat, it.lon) }
+        }
+    }
+}

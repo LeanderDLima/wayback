@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.leanderdlima.wayback.core.CapturePolicy
+import com.leanderdlima.wayback.core.Climb
 import com.leanderdlima.wayback.core.CompassState
 import com.leanderdlima.wayback.core.DeadReckoner
 import com.leanderdlima.wayback.core.Estimator
@@ -22,6 +23,7 @@ import com.leanderdlima.wayback.core.Guidance
 import com.leanderdlima.wayback.core.Guide
 import com.leanderdlima.wayback.core.PlusCode
 import com.leanderdlima.wayback.core.Smoother
+import com.leanderdlima.wayback.core.Wander
 import com.leanderdlima.wayback.data.Archive
 import com.leanderdlima.wayback.data.Garage
 import com.leanderdlima.wayback.data.Photos
@@ -34,6 +36,7 @@ import com.leanderdlima.wayback.data.Store
 import com.leanderdlima.wayback.data.Vehicle
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
+import com.leanderdlima.wayback.sensor.Barometer
 import com.leanderdlima.wayback.sensor.HeadingSource
 import com.leanderdlima.wayback.sensor.HeadingStatus
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -78,6 +81,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Best position of the phone: real, or carried by steps when [gps] says ESTIMATED. */
     var fix by mutableStateOf<Fix?>(null); private set
     var sats by mutableStateOf<Pair<Int, Int>?>(null); private set
+    var sky by mutableStateOf<com.leanderdlima.wayback.sensor.Sky?>(null); private set
     var gps by mutableStateOf(GpsState.SEARCHING); private set
     var heading by mutableStateOf(HeadingStatus()); private set
     /** Magnetic to true north, degrees east. Null until any position is known. */
@@ -132,6 +136,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var realFix: Fix? = null
     private val smoother = Smoother()
     private val reckoner = DeadReckoner()
+    val wander = Wander()
+    val barometer = Barometer(app)
+    private var ground = prefs.ground
+    private var opened: Pair<Float, Long>? = null
+    /** You against the car, and you against where you opened the app. Null when it cannot be said. */
+    var aboveCar by mutableStateOf<Climb?>(null); private set
+    val heightKnown get() = ground != null && ground?.spot == active?.id
+    var sinceOpening by mutableStateOf<Climb?>(null); private set
     private var estimator = Estimator()
     private var lastUse = 0L
     private var awaySince = 0L
@@ -141,6 +153,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         com.leanderdlima.wayback.ui.Ink.tint(settings.accent.argb)
         viewModelScope.launch { positions.fix.collect { onFix(it) } }
         viewModelScope.launch { positions.sats.collect { sats = it } }
+        viewModelScope.launch { positions.sky.collect { sky = it } }
         viewModelScope.launch { compass.status.collect { heading = it; refresh() } }
         positions.onRaw = ::onRawFix
         compass.onTurn = { wake.trySend(Unit) }
@@ -153,6 +166,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         // Pocketed the phone without pressing Done, and back a while later: what is wanted now is the arrow.
         if (awaySince > 0 && lastUse - awaySince > 30_000 && capture != null) settle()
         awaySince = 0
+        barometer.start()
         tune()
         ticker?.cancel()
         ticker = viewModelScope.launch {
@@ -169,6 +183,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         ticker?.cancel()
         positions.stop()
         compass.stop()
+        barometer.stop()
+        opened = null
         // The phone is in a pocket and walking off. Whatever is stored is the car.
         endCapture()
     }
@@ -177,7 +193,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun tune() {
         val capturing = capture?.running == true
         when (here.place) {
-            Place.MAIN -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
+            Place.MAIN, Place.INSTRUMENTS -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
             Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO -> { positions.stop(); compass.start() }
         }
@@ -193,6 +209,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun tick() {
         wallNow = System.currentTimeMillis()
         elapsedNow = SystemClock.elapsedRealtime()
+        climb()
         // Catches location being switched on, or permission taken away, while we are open.
         if (positions.blocker() != null) positions.stop() else tune()
         capture?.let { c ->
@@ -209,6 +226,17 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         refresh()
     }
 
+    private fun climb() {
+        val p = barometer.hpa
+        if (p.isNaN()) { aboveCar = null; sinceOpening = null; return }
+        val c = capture
+        // The height of the car is the height of the phone while it is being parked.
+        if (c != null && c.steps < CapturePolicy.WALKED_OFF && ground?.spot != c.spotId && elapsedNow - c.startedAt < 20_000) { ground = Prefs.Ground(c.spotId, p, wallNow); prefs.ground = ground }
+        if (opened == null) opened = p to elapsedNow
+        aboveCar = ground?.takeIf { it.spot == active?.id }?.let { Climb.between(it.hpa, p, wallNow - it.at) }
+        sinceOpening = opened?.let { Climb.between(it.first, p, elapsedNow - it.second) }
+    }
+
     private fun onFix(f: Fix?) {
         realFix = f?.let(smoother::push)
         if (f == null) { smoother.reset(); reckoner.reset() } else { compass.calibrateFor(f); reckoner.anchor(realFix!!) }
@@ -216,6 +244,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private fun onStep() {
+        wander.moved()
         lastUse = SystemClock.elapsedRealtime()
         capture?.takeIf { it.running }?.let {
             val n = it.steps + 1
@@ -296,6 +325,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private fun onRawFix(f: Fix) {
+        wander.push(f)
         val c = capture?.takeIf { it.running } ?: return
         if (f.elapsed < c.startedAt - 4_000) return
         val s = spots.firstOrNull { it.id == c.spotId } ?: return
@@ -328,6 +358,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun retake(id: Long) {
         val now = SystemClock.elapsedRealtime()
         estimator = Estimator()
+        ground = null
         capture = Capture(id, now, capture?.previousActive)
         realFix?.takeIf { it.ageMs(now) < 4_000 }?.let(::onRawFix)
     }
@@ -417,7 +448,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun deleteVehicle(id: Long) { store.deleteVehicle(id); vehicles = store.vehicles() }
 
     fun eraseEverything() {
-        store.eraseEverything(); prefs.erase()
+        store.eraseEverything(); prefs.erase(); ground = null
         capture = null
         positions.clear()
         configure(prefs.load())

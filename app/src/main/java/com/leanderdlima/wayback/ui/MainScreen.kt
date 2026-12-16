@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,10 +54,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -141,7 +144,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                     at.radius = ringRadius(side)
                     LaunchedEffect(slot) { motion.poke() }
                     Light(motion, at, Modifier.fillMaxSize())
-                    Dial(motion, Modifier.layout { m, _ ->
+                    Dial(motion, { Voice.bezel(vm, motion, mode == Mode.RETURN) }, Modifier.layout { m, _ ->
                         val s = side.toInt()
                         val p = m.measure(Constraints.fixed(s, s))
                         layout(s, s) { p.place((centre.x - s / 2f).toInt(), (centre.y - s / 2f).toInt()) }
@@ -237,7 +240,13 @@ private fun Sight(vm: WaybackModel, motion: Motion, mode: Mode, modifier: Modifi
         g.confidence == Confidence.GHOST -> "Direction unreliable"
         else -> "Car: ${SECTORS[motion.sector]}"
     }
-    Box(modifier.then(hole).clearAndSetSemantics { contentDescription = spoken; liveRegion = LiveRegionMode.Polite })
+    val show = { vm.open(Place.INSTRUMENTS) }
+    Box(
+        modifier.then(hole).pointerInput(Unit) { detectTapGestures { show() } }.clearAndSetSemantics {
+            contentDescription = spoken; liveRegion = LiveRegionMode.Polite
+            onClick("Open the instruments") { show(); true }
+        },
+    )
 }
 
 private val SECTORS = listOf("Straight ahead", "Half right", "Right", "Behind, right", "Behind you", "Behind, left", "Left", "Half left")
@@ -260,7 +269,11 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
     val line = when (mode) {
         Mode.EMPTY -> vm.notice ?: Voice.idle(vm.spots.size, vm.gps)
         Mode.RECORDING -> Voice.capture(c!!.phase, vm.gps, c.steps >= CapturePolicy.WALKED_OFF, vm.active?.hasPosition == true)
-        Mode.RETURN -> alert?.detail ?: g?.let { Voice.guide(it, motion.aligned) }.orEmpty()
+        Mode.RETURN -> {
+            // A different floor is worth more than any remark, and most of all when GPS has gone.
+            val floor = Voice.height(vm.aboveCar, vm.settings.units)
+            if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
+        }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Say(head.label.named(), size = 14, weight = 500, color = Ink.faint)

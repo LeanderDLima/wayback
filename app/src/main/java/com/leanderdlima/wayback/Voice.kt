@@ -78,6 +78,49 @@ object Voice {
         }
     }
 
+    /** The four readings engraved around the dial: top left, top right, bottom left, bottom right. Name and value. */
+    fun bezel(vm: WaybackModel, motion: com.leanderdlima.wayback.dial.Motion, returning: Boolean): List<Pair<String, String>?> {
+        val age = vm.fix?.ageMs(vm.elapsedNow) ?: 0
+        val gps = when {
+            vm.gps == GpsState.STALE -> "Last fix" to "${Readout.age(age).lowercase()} ago"
+            vm.gps == GpsState.ESTIMATED -> "Steps" to "${vm.strides}"
+            !returning && vm.sats != null -> "Satellites" to "${vm.sats!!.first}/${vm.sats!!.second}"
+            vm.fix != null -> "GPS" to Readout.error(vm.fix!!.accuracy, vm.settings.units).lowercase()
+            else -> "GPS" to gps(vm.gps).lowercase()
+        }
+        val state = vm.guidance?.compass ?: vm.heading.state
+        val compass = "Compass" to when (state) {
+            CompassState.OK, CompassState.ROUGH -> vm.heading.errorDeg?.let { "±${it.toInt()}°" } ?: compass(state).lowercase()
+            CompassState.HOLDING -> "on gyro"
+            CompassState.UNCALIBRATED -> "unsure"
+            CompassState.TILT -> "too steep"
+            else -> compass(state).lowercase()
+        }
+        return listOf(gps, compass, motion.tilt?.let { "Tilt" to tilt(it) }, motion.course?.let { "Facing" to facing(it) })
+    }
+
+    /** "Your car is about 6 m below you." [c] is how far you are above it. */
+    fun height(c: com.leanderdlima.wayback.core.Climb?, units: Units): String? = c?.takeIf { it.telling }?.let { "Your car is about ${span(it, units)} ${if (it.metres > 0) "below" else "above"} you." }
+    fun span(c: com.leanderdlima.wayback.core.Climb, units: Units): String { val m = kotlin.math.abs(c.metres); return if (units == Units.METRIC) "${Math.round(m)} m" else "${Math.round(m * 3.28084 / 5) * 5} ft" }
+
+    fun tilt(t: Int) = if (t > 90) "face down" else if (t < 2) "flat" else "$t°"
+    fun facing(c: Int) = "$c° ${com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat())}"
+
+    /** What it knows about your car, said plainly. [g] is null when nothing is parked. */
+    fun certainty(g: Guidance?, units: Units): Pair<String, String> {
+        val m = g?.margin?.let { Readout.error(it, units).lowercase() }
+        return when {
+            g == null -> "No car parked" to "These are the readings a new record would start from."
+            g.reason == Reason.NO_COORDS -> "I only have your notes" to "There was no signal where you parked. Go by the level."
+            g.arrived -> "You're probably at your car" to "GPS can't tell any finer than $m. Look around."
+            g.distance == null -> "I know where you parked, not where you are" to "Waiting for a position. Until then, go by your notes."
+            g.reason == Reason.INSIDE_MARGIN -> "You're very close" to "The car is somewhere within $m, so an arrow would be a guess."
+            g.confidence == Confidence.SOLID -> "I know where your car is" to "To within $m, and the arrow to within ${g.doubt.toInt().coerceAtLeast(1)}°."
+            g.confidence == Confidence.ROUGH -> "I know roughly where your car is" to "To within $m, and the arrow to within ${g.doubt.toInt().coerceAtLeast(1)}°."
+            else -> "I know where you parked, but can't guide you right now" to "The arrow shows the last direction I trusted. Go by your notes."
+        }
+    }
+
     fun guide(g: Guidance, aligned: Boolean): String = when {
         g.arrived -> "This is the place, give or take."
         g.confidence == Confidence.ROUGH -> "Roughly that way."

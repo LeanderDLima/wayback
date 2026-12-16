@@ -56,35 +56,59 @@ private class Glow {
         shader.setFloatUniform("ring", at.radius)
         shader.setFloatUniform("power", power)
         shader.setFloatUniform("spread", l.spread)
-        shader.setFloatUniform("flow", l.angle * .03f + l.leanX * 3f, l.leanY * 3f)
+        shader.setFloatUniform("body", ((l.arrow + l.drop) * l.reach * (1 - l.haze * .7f)).coerceIn(0f, 1f))
         shader.setFloatUniform("wave", l.wave)
         Ink.accent.let { shader.setFloatUniform("tint", it.red, it.green, it.blue) }
         drawRect(brush)
     }
 
     private companion object {
-        // Two soft lobes and a hot core, bent a little by slow waves so it reads as light in air and not as a
-        // gradient. The last line is dither: without it, dark reds on an OLED show bands.
+        // A lamp standing on the ring. Three things reach the eye: the floor it lights (falling off the way light
+        // does on a surface), the haze of the air around it, and the lamp itself. The arrow stands in the way, so
+        // there is a wedge behind it that the lamp does not reach, softer the further back it falls.
+        // Summed as light, turned into screen values last, then dithered: without that, dark reds on an OLED band.
         const val CODE = """
             uniform float2 size; uniform float2 src; uniform float2 mid; uniform float ring;
-            uniform float power; uniform float spread; uniform float2 flow; uniform float wave; uniform float3 tint;
+            uniform float power; uniform float spread; uniform float body; uniform float wave; uniform float3 tint;
             float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
             half4 main(float2 p) {
-                float2 d = (p - src) / min(size.x, size.y);
-                d += .045 * float2(sin(d.y * 7. + flow.x * 6.2831), cos(d.x * 6. + flow.y * 4. + flow.x * 3.));
-                float r = length(d);
-                float wide = exp(-r * r / (spread * spread));
-                float tight = exp(-r * r / (spread * spread * .10));
-                float3 c = tint * wide * .40 + mix(tint, float3(1.), .16) * tight * .46;
-                c *= power;
+                float2 v = (p - src) / ring;
+                float d = length(v);
+                float h = spread * 1.30;
+                float q = 1. + d * d / (h * h);
+                float ground = 1. / (q * sqrt(q));
+                float reach = max(0., 1. - d / (h * 4.2));
+                float air = .034 * h / (d + .16 * h) * reach * reach;
+                float lamp = exp(-d * d / (h * h * .022));
+
+                float2 m = (mid - src) / ring;
+                float far = length(m) + .0001;
+                float2 dir = v / (d + .0001);
+                float along = dot(m, dir);
+                float off = length(m - dir * along);
+                float behind = smoothstep(far * .55, far * 1.35, d) * step(0., along);
+                float edge = .16 + .20 * max(0., d - far);
+                float shade = body * behind * (1. - smoothstep(.26 - edge, .26 + edge, off));
+                ground *= 1. - .70 * shade;
+                air *= 1. - .40 * shade;
+
+                float3 c = pow(tint, float3(2.2));
+                float3 sum = c * (ground * .30 + air) + (c + float3(.10)) * lamp * .9;
+                sum *= power;
+
                 float out_ = length(p - mid) / ring;
-                float w = wave * 2.4;
-                float band = exp(-pow((out_ - w) / .10, 2.)) * max(0., 1. - wave);
-                c += mix(tint, float3(1.), .2) * band * .5;
+                float band = exp(-pow((out_ - wave * 2.4) / .10, 2.)) * max(0., 1. - wave);
+                sum += (c + float3(.04)) * band * .30;
+
                 // Below this the pixel is switched off. The room is black, not dark grey.
-                c = max(c - .018, 0.);
-                c += (hash(p) - .5) / 200. * step(.004, c.r);
-                return half4(half3(max(c, 0.)), 1.);
+                // Taken off evenly, so the edge of the glow keeps its colour.
+                float most = max(sum.r, max(sum.g, sum.b));
+                float keep = max(most - .0065, 0.) / max(most, .0001);
+                sum *= keep * keep * keep;
+                sum = 1. - exp(-sum * 1.5);
+                float3 o = pow(sum, float3(1. / 2.2));
+                o += (hash(p) - .5) / 170. * step(.004, o);
+                return half4(half3(clamp(o, 0., 1.)), 1.);
             }
         """
     }
