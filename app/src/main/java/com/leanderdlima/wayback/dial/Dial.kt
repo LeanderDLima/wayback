@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -141,31 +143,48 @@ private fun DrawScope.mark(l: Look, c: Offset, r: Float) {
 
 @Composable
 private fun Centre(motion: Motion) {
-    val path = remember { Path() }
-    val bloom = remember { Path() }
-    // Disc of glass under the arrow, with a glint that slides as the phone leans.
+    val solid = remember { Solid() }
+    val ghost = remember { Solid() }
+    val pose = remember { Solid.Pose() }
+    // The glass the arrow floats over. It catches the car's light on that side.
     Canvas(Modifier.fillMaxSize()) {
         motion.revision
         val l = motion.look
         val r = ringRadius(size.minDimension) * .60f
         val g = center + Offset(-l.leanX, -l.leanY) * r * 1.6f
         drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .085f), Color.White.copy(alpha = .02f)), Offset(g.x, g.y - r * .7f), r * 1.7f), r)
-        drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = .34f), Color.White.copy(alpha = .03f), Color.White.copy(alpha = .12f)), Offset(g.x - r * .5f, g.y - r), Offset(g.x + r * .5f, g.y + r)), r, style = Stroke(1.dp.toPx()))
-        val full = ringRadius(size.minDimension)
+        val a = Math.toRadians(l.angle.toDouble())
+        val toward = Offset(sin(a).toFloat(), -cos(a).toFloat())
+        val lit = l.light * l.reach * (1 - l.haze * .6f)
+        if (lit > .02f) {
+            drawCircle(Brush.radialGradient(listOf(Ink.accent.copy(alpha = .30f * lit), Color.Transparent), center + toward * r * 1.05f, r * 1.5f), r)
+            drawCircle(Brush.linearGradient(listOf(Ink.accent.copy(alpha = .85f * lit), Color.Transparent), center + toward * r, center), r, style = Stroke(1.5.dp.toPx()))
+        }
+        drawCircle(Brush.linearGradient(listOf(Color.White.copy(alpha = .30f), Color.White.copy(alpha = .03f), Color.White.copy(alpha = .10f)), Offset(g.x - r * .5f, g.y - r), Offset(g.x + r * .5f, g.y + r)), r, style = Stroke(1.dp.toPx()))
         if (l.halo > .02f) {
-            val q = full * l.halo * (1 + l.breath * .05f)
+            val q = ringRadius(size.minDimension) * l.halo * (1 + l.breath * .05f)
             val tone = lerp(Color.White, Ink.accent, l.tile.coerceIn(0f, 1f))
             drawCircle(tone, q, alpha = .07f + l.breath * .05f)
             drawCircle(tone, q, alpha = .45f, style = Stroke(1.5.dp.toPx()))
         }
     }
-    // The same shape again, far out of focus, as the light it gives off.
+    // Its shadow falls on the glass, away from the car. Then the light it gives off itself.
+    if (canBlur) Canvas(Modifier.fillMaxSize().graphicsLayer { renderEffect = BlurEffect(13.dp.toPx(), 13.dp.toPx(), TileMode.Decal) }) {
+        motion.revision
+        val l = motion.look
+        fill(pose, l)
+        val unit = ringRadius(size.minDimension) * .5f * l.size
+        val a = Math.toRadians(l.angle.toDouble())
+        val away = Offset(-sin(a).toFloat(), cos(a).toFloat()) * (unit * .24f * l.reach) + Offset(0f, unit * .10f * (1 - l.reach))
+        drawPath(ghost.draw(null, pose, center.x + away.x, center.y + away.y, unit * 1.02f), Color.Black, alpha = .80f * (1 - l.dot.coerceIn(0f, 1f) * .5f))
+    }
     if (canBlur) Canvas(Modifier.fillMaxSize().graphicsLayer { renderEffect = BlurEffect(34.dp.toPx(), 34.dp.toPx(), TileMode.Decal) }) {
         motion.revision
         val l = motion.look
-        val glow = (.25f + .65f * l.lock) * (1 - l.dot.coerceIn(0f, 1f)) + .22f * l.dot.coerceIn(0f, 1f)
-        shape(l, bloom)
-        drawPath(bloom, lerp(Color.White.copy(alpha = .8f), Ink.accent, l.lock), alpha = glow.coerceIn(0f, 1f))
+        val own = maxOf(l.lock, l.tile).coerceIn(0f, 1f)
+        if (own < .02f) return@Canvas
+        fill(pose, l)
+        drawPath(ghost.draw(null, pose, center.x, center.y, ringRadius(size.minDimension) * .5f * l.size), Ink.accent, alpha = .62f * own)
     }
     Canvas(
         Modifier.fillMaxSize().graphicsLayer {
@@ -182,39 +201,37 @@ private fun Centre(motion: Motion) {
     ) {
         motion.revision
         val l = motion.look
-        shape(l, path)
-        val unit = ringRadius(size.minDimension) * .5f
-        val base = lerp(Color.White, Ink.accent, maxOf(l.lock, l.tile).coerceIn(0f, 1f))
-        // One fold down the middle. Light on one side and shade on the other is all it takes to be solid.
-        val fold = (l.arrow + l.drop * .6f).coerceIn(0f, 1f) * .24f
-        val tilt = (l.leanX * 1.4f).coerceIn(-.5f, .5f)
-        drawPath(path, folded(base, fold, tilt, upright(l), unit))
-        if (l.tile > .35f) car(center, unit * l.size * ((l.tile - .35f) / .65f).coerceIn(0f, 1.1f))
+        fill(pose, l)
+        val unit = ringRadius(size.minDimension) * .5f * l.size
+        val a = Math.toRadians(upright(l).toDouble())
+        val go = l.push * unit * .5f
+        val c = center + Offset(sin(a).toFloat(), -cos(a).toFloat()) * go
+        if (Build.VERSION.SDK_INT >= 29) {
+            val rim = drawIntoCanvas { solid.draw(it.nativeCanvas, pose, c.x, c.y, unit) }
+            // Triangles have rough edges. Cutting along the outline gives a clean one.
+            drawPath(rim, Color.White, blendMode = BlendMode.DstIn)
+        } else drawPath(solid.draw(null, pose, c.x, c.y, unit), Color(pose.mr, pose.mg, pose.mb))
+        if (l.tile > .35f) car(c + Offset(sin(pose.leanX), -sin(pose.leanY)) * (unit * .2f), unit * ((l.tile - .35f) / .65f).coerceIn(0f, 1.1f))
     }
+}
+
+private inline fun <T> DrawScope.drawIntoCanvas(block: (androidx.compose.ui.graphics.Canvas) -> T): T = block(drawContext.canvas)
+
+private fun fill(p: Solid.Pose, l: Look) {
+    val lamp = Ink.accent
+    val made = lerp(Color(0xFFF2F2F5), lamp, maxOf(l.lock * l.reach, l.tile, if (l.reach < .5f) l.lock else 0f).coerceIn(0f, 1f))
+    p.angle = upright(l); p.trail = l.trail
+    p.arrow = l.arrow.coerceAtLeast(0f); p.drop = l.drop.coerceAtLeast(0f); p.dot = l.dot.coerceAtLeast(0f); p.tile = l.tile.coerceAtLeast(0f)
+    p.bank = l.bank; p.nod = l.nod
+    p.leanX = (l.leanX * 1.5f).coerceIn(-.42f, .42f); p.leanY = (l.leanY * 1.5f).coerceIn(-.42f, .42f)
+    p.heading = l.heading
+    p.lampAngle = l.angle; p.lamp = l.light * (1 - l.haze * .5f); p.lampReach = l.reach.coerceIn(0f, 1f)
+    p.r = lamp.red; p.g = lamp.green; p.b = lamp.blue
+    p.mr = made.red; p.mg = made.green; p.mb = made.blue
 }
 
 /** The car tile always stands upright and only an arrow has a direction, so it straightens up as it changes. */
 private fun upright(l: Look): Float = Geo.delta(0f, l.angle) * (1f - (l.tile + l.dot).coerceIn(0f, 1f))
-
-private fun DrawScope.shape(l: Look, into: Path) {
-    val unit = ringRadius(size.minDimension) * .5f
-    val a = Math.toRadians(l.angle.toDouble())
-    val go = l.push * unit * .5f
-    Shape.draw(
-        into, center.x + sin(a).toFloat() * go, center.y - cos(a).toFloat() * go, unit * l.size,
-        upright(l), l.trail, l.arrow.coerceAtLeast(0f), l.drop.coerceAtLeast(0f), l.dot.coerceAtLeast(0f), l.tile.coerceAtLeast(0f),
-    )
-}
-
-/** A hard line of light and shade along the arrow's own axis, whichever way it points. */
-private fun DrawScope.folded(base: Color, fold: Float, tilt: Float, angle: Float, unit: Float): Brush {
-    val a = Math.toRadians(angle.toDouble())
-    val across = Offset(cos(a).toFloat(), sin(a).toFloat()) * unit
-    return Brush.linearGradient(
-        0f to base, .4985f to lerp(base, Color.White, fold * .4f), .5015f to lerp(base, Color.Black, fold * (1f - tilt)), 1f to lerp(base, Color.Black, fold * .75f),
-        start = center - across, end = center + across,
-    )
-}
 
 /** A car from the front, cut out of the tile. */
 private fun DrawScope.car(c: Offset, u: Float) {

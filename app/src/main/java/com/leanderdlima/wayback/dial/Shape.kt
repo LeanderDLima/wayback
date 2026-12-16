@@ -13,8 +13,8 @@ import kotlin.math.sin
  */
 object Shape {
     const val N = 240
-    private val sines = FloatArray(N) { sin(2 * Math.PI * it / N).toFloat() }
-    private val cosines = FloatArray(N) { cos(2 * Math.PI * it / N).toFloat() }
+    val sines = FloatArray(N) { sin(2 * Math.PI * it / N).toFloat() }
+    val cosines = FloatArray(N) { cos(2 * Math.PI * it / N).toFloat() }
 
     private class Corner(val x: Float, val y: Float, val cut: Float)
 

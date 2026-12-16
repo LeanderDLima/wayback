@@ -38,6 +38,8 @@ class Look {
     var size = 1f
     /** Nudge along the arrow when you take a step. */
     var push = 0f
+    /** Roll and pitch of the arrow as a body in the air, radians. */
+    var bank = 0f; var nod = 0f
     /** 0 is sharp, 1 is as far out of focus as it gets. */
     var haze = 0f
     /** Pointing at the car. */
@@ -91,6 +93,11 @@ class Motion(private val vm: WaybackModel) {
     private val tile = Spring(14f, .62f)
     private val size = Spring(16f, .6f, 1f)
     private val push = Spring(20f, .55f)
+    // Loose and a little underdamped: it banks into a turn, swings back, and nods when you step.
+    private val bank = Spring(10f, .34f)
+    private val nod = Spring(13f, .30f)
+    private var swing = 0f
+    private var lastAngle = Float.NaN
     private val haze = Spring(8f, 1f)
     private val lock = Spring(16f, .9f)
     private val light = Spring(7f, 1f)
@@ -107,7 +114,7 @@ class Motion(private val vm: WaybackModel) {
     var systemStill = false
     val still get() = systemStill || vm.settings.movement == Movement.STILL
 
-    init { vm.onStride = { if (!still && look.arrow + look.drop > .5f) { push.velocity += 2.4f; poke() } } }
+    init { vm.onStride = { if (!still && look.arrow + look.drop > .5f) { push.velocity += 2.0f; nod.velocity += 2.6f; poke() } } }
 
     fun poke() { vm.wake.trySend(Unit) }
 
@@ -196,6 +203,14 @@ class Motion(private val vm: WaybackModel) {
         l.lock = lock.go(if (aligned || showTile && c == null && g?.arrived == true) 1f else if (c != null) 1f else 0f)
         l.size = size.go(when { showArrow -> if (aligned) 1.07f else 1f; g?.arrived == true -> 1.1f; else -> .86f })
         l.push = push.go(0f)
+        if (dt > 0f) {
+            val v = if (pointing && !lastAngle.isNaN()) (Geo.delta(lastAngle, l.angle) / dt).coerceIn(-500f, 500f) else 0f
+            swing += (v - swing) * (dt / (.05f + dt))
+            lastAngle = if (pointing) l.angle else Float.NaN
+        }
+        if (abs(swing) < .5f) swing = 0f
+        l.bank = bank.go(if (calm) 0f else (swing * .0034f).coerceIn(-.55f, .55f), .003f)
+        l.nod = nod.go(0f, .003f)
         l.haze = haze.go(when { !showArrow -> 0f; conf == Confidence.SOLID -> 0f; conf == Confidence.ROUGH -> .38f; else -> 1f })
         l.doubt = doubt.step(if (pointing) g.doubt.coerceIn(5f, 90f) else 8f, if (calm) 1f else dt)
         if (pointing && abs(l.doubt - g.doubt.coerceIn(5f, 90f)) > .3f) moving = true
@@ -218,7 +233,7 @@ class Motion(private val vm: WaybackModel) {
             if (c != null && phase == null || c?.phase == Capture.Phase.LOCKED) { waveAt = 0f; if (!calm) size.velocity += if (c.phase == Capture.Phase.LOCKED) 3f else -4f }
             phase = c?.phase
         }
-        if (aligned && !wasAligned) waveAt = minOf(waveAt, 0f)
+        if (aligned && !wasAligned) { waveAt = minOf(waveAt, 0f); if (!calm) nod.velocity -= 2.2f }
         wasAligned = aligned
         if (waveAt < 1.2f && !calm) { waveAt += dt * 1.25f; moving = true } else if (calm) waveAt = 10f
         l.wave = waveAt
