@@ -531,7 +531,8 @@ fun DialPage(vm: WaybackModel) {
             val side = minOf(px.first, px.second) * .92f
             at.centre = Offset(px.first / 2, px.second / 2); at.radius = com.leanderdlima.wayback.dial.ringRadius(side)
             com.leanderdlima.wayback.dial.Light(motion, at, Modifier.fillMaxSize())
-            com.leanderdlima.wayback.dial.Dial(motion, { listOf("GPS" to if (s.units == Units.METRIC) "±5 m" else "±17 ft", "Compass" to "±4°", motion.tilt?.let { "Tilt" to Voice.tilt(it) }, motion.course?.let { "Facing" to Voice.facing(it) }) }, s.detail, Modifier.size(minOf(maxWidth, maxHeight) * .92f))
+            com.leanderdlima.wayback.dial.Dial(motion, s.detail, Modifier.size(minOf(maxWidth, maxHeight) * .92f))
+            if (s.detail != Detail.MINIMAL) Box(Modifier.fillMaxSize().padding(vertical = 14.dp)) { Corners({ listOf(if (s.units == Units.METRIC) Voice.Reading("GPS", "±5", "m") else Voice.Reading("GPS", "±17", "ft"), Voice.Reading("Compass", "±4°"), motion.tilt?.let(Voice::lean), motion.course?.let(Voice::heading)) }, 16.dp) }
         }
     }
     val choices: @Composable ColumnScope.() -> Unit = {

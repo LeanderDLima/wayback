@@ -171,7 +171,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                     at.radius = ringRadius(side)
                     LaunchedEffect(slot) { motion.poke() }
                     Light(motion, at, Modifier.fillMaxSize())
-                    Dial(motion, { Voice.bezel(vm, motion, mode == Mode.RETURN) }, vm.settings.detail, Modifier.layout { m, _ ->
+                    Dial(motion, vm.settings.detail, Modifier.layout { m, _ ->
                         val s = side.toInt()
                         val p = m.measure(Constraints.fixed(s, s))
                         layout(s, s) { p.place((centre.x - s / 2f).toInt(), (centre.y - s / 2f).toInt()) }
@@ -240,7 +240,7 @@ private fun Island(vm: WaybackModel, mode: Mode, spot: Spot?) {
         mode == Mode.EMPTY -> if (vm.gps == GpsState.SEARCHING) "Finding you" else "GPS ${Voice.gps(vm.gps).lowercase()}"
         mode == Mode.RECORDING -> if (vm.capture?.running == true) "Recording" else if (spot!!.hasPosition) "Saved" else "Notes only"
         alert != null -> alert.title
-        here -> "You're here"
+        here -> "Arrived"
         left != null && left < 15 * 60_000 -> if (left > 0) "Parking ends in ${Readout.age(left + 59_000).calm()}" else "Parking ran out"
         else -> "Parked ${Readout.clock(vm.wallNow - spot!!.created).removePrefix("T+").removePrefix("00:")}"
     }
@@ -274,12 +274,12 @@ private fun Sight(vm: WaybackModel, motion: Motion, mode: Mode, modifier: Modifi
         else -> "Car: ${SECTORS[motion.sector]}"
     }
     val show = { vm.open(Place.INSTRUMENTS) }
-    Box(
+    BoxWithConstraints(
         modifier.then(hole).pointerInput(Unit) { detectTapGestures { show() } }.clearAndSetSemantics {
             contentDescription = spoken; liveRegion = LiveRegionMode.Polite
             onClick("Open the instruments") { show(); true }
         },
-    )
+    ) { if (g?.arrived != true && vm.settings.detail != com.leanderdlima.wayback.data.Detail.MINIMAL && minOf(maxWidth, maxHeight) > 250.dp) Corners({ Voice.corners(vm, motion, mode == Mode.RETURN) }) }
 }
 
 private val SECTORS = listOf("Straight ahead", "Half right", "Right", "Behind, right", "Behind you", "Behind, left", "Left", "Half left")
@@ -291,7 +291,7 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
     val shown = (size / LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt() // already huge, so large type leaves it alone
     val sure = mode == Mode.RETURN && g != null && !g.arrived && (g.confidence == Confidence.SOLID || g.confidence == Confidence.ROUGH)
     val order = when {
-        mode == Mode.RETURN && g?.arrived == true -> "Look around"
+        mode == Mode.RETURN && g?.arrived == true -> "You're probably at your car"
         sure -> if (motion.still) SECTORS[motion.sector] else motion.turn
         // The line is always there, so the dial never jumps when a signal comes and goes.
         mode == Mode.RETURN -> if (head.label in listOf("LEVEL", "ZONE", "PILLAR", "SLOT", "ROW")) "Go by the ${head.label.lowercase()}" else "Not sure of the way"
@@ -305,14 +305,21 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
         Mode.RETURN -> {
             // A different floor is worth more than any remark, and most of all when GPS has gone.
             val floor = Voice.height(vm.aboveCar, vm.settings.units) ?: if (vm.aboveCar == null) Voice.moved(vm.sinceOpening, vm.settings.units) else null
-            vm.notice ?: if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
+            vm.notice ?: if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned, vm.settings.units) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
         }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Say(head.label.named(), size = 14, weight = 500, color = Ink.faint)
-        Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "${head.label.named()} ${head.value} ${head.unit.calm()}" }) {
-            Rolling(head.value, sans(shown, 600))
-            if (head.unit.isNotEmpty()) BasicText(head.unit.calm(), Modifier.align(Alignment.Bottom).padding(start = (shown * .07f).dp, bottom = (shown * .115f).dp).clearAndSetSemantics {}, sans((shown * .36f).toInt(), 600, Ink.faint, tight = true), softWrap = false)
+        val signs = vm.active?.garage?.signs().orEmpty()
+        val there = mode == Mode.RETURN && g?.arrived == true
+        if (there && signs.isNotEmpty()) {
+            Say("Look for", size = 14, weight = 500, color = Ink.faint)
+            Sign(signs, Modifier.padding(top = 8.dp, bottom = 12.dp), big = true)
+        } else {
+            Say(head.label.named(), size = 14, weight = 500, color = Ink.faint)
+            Row(Modifier.semantics(mergeDescendants = true) { contentDescription = "${head.label.named()} ${head.value} ${head.unit.calm()}" }) {
+                Rolling(head.value, sans(shown, 600))
+                if (head.unit.isNotEmpty()) BasicText(head.unit.calm(), Modifier.align(Alignment.Bottom).padding(start = (shown * .07f).dp, bottom = (shown * .115f).dp).clearAndSetSemantics {}, sans((shown * .36f).toInt(), 600, Ink.faint, tight = true), softWrap = false)
+            }
         }
         if (order != null) Say(order, Modifier.padding(top = 2.dp), size = 21, weight = 600, color = if (g?.arrived == true) Ink.good else if (motion.aligned) Ink.accentText else Ink.white, lines = 1)
         Box(Modifier.heightIn(min = if (order == null) 40.dp else 22.dp), contentAlignment = Alignment.Center) {
@@ -384,39 +391,63 @@ private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (
     }
 }
 
+/** The parking record: its number and time, where it is, what you noted, and how it ends. */
 @Composable
 private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () -> Unit, small: Boolean) {
     val g = vm.guidance
+    val here = g?.arrived == true
     val site = vm.sites.firstOrNull { it.id == s.site }
-    Row(side.fillMaxWidth().press(label = "Edit garage details", depth = .98f) { vm.open(Place.NOTES, s.id) }, verticalAlignment = Alignment.CenterVertically) {
-        val tile = s.garage.headline()
-        if (tile != null) { LevelTile(tile.second, if (small) 54.dp else 64.dp, Modifier.semantics(mergeDescendants = true) { contentDescription = "${tile.first} ${tile.second}" }); Spacer(Modifier.width(13.dp)) }
-        Column(Modifier.weight(1f).padding(start = if (tile == null) 6.dp else 0.dp)) {
-            val rest = s.garage.rest()
-            when {
-                s.garage.isEmpty -> { Say("Add the level", size = 17, weight = 600); Say(site?.name ?: "In case GPS can't help you later", size = 14, color = Ink.faint) }
-                else -> {
-                    if (rest.isNotEmpty()) Say(rest, size = 16, weight = 600, lines = 3) else Say(site?.name ?: tile?.first.orEmpty(), size = 17, weight = 600)
-                    val more = listOfNotNull(s.garage.entrance.takeIf { it.isNotBlank() }?.let { "${it.named()} entrance" }, s.garage.notes.takeIf { it.isNotBlank() }, site?.name?.takeIf { rest.isNotEmpty() }).joinToString(". ")
-                    if (more.isNotEmpty()) Say(more, size = 14, color = Ink.soft, lines = 2)
-                }
-            }
+    val signs = s.garage.signs()
+    val roomy = LocalDensity.current.fontScale < 1.25f
+    var ending by remember(s.id) { mutableStateOf(false) }
+    LaunchedEffect(ending) { if (ending) { kotlinx.coroutines.delay(8_000); ending = false } }
+    val edit = Modifier.press(label = "Edit garage details", depth = .985f) { vm.open(Place.NOTES, s.id) }
+
+    Column(side.fillMaxWidth().then(edit)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Say(listOfNotNull(s.serial, site?.name, parkedAt(s.created, vm.wallNow)).joinToString("  ·  "), Modifier.weight(1f, fill = false), size = 13, weight = 500, color = Ink.soft, lines = 1)
+            if (s.hasPosition && roomy) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
         }
-        if (s.photo != null) Photo(vm.photos, s.photo, 300, Modifier.padding(start = 10.dp).size(if (small) 54.dp else 64.dp).press(depth = .9f, label = "See the photo") { vm.open(Place.PHOTO, s.id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(18.dp)))
-        else Glyph(Icon.NEXT, Ink.faint, 20.dp)
+        // At the car the sign is the main thing on screen, up where the distance was.
+        if (signs.isNotEmpty() && !here) Sign(signs, Modifier.padding(top = 10.dp))
+        else if (signs.isEmpty()) Row(Modifier.padding(start = 6.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Say("Add the level", size = 17, weight = 600); Say("In case GPS can't help you later", size = 14, color = Ink.faint) }
+            Glyph(Icon.NEXT, Ink.faint, 20.dp)
+        }
+        val notes = listOfNotNull(s.garage.entrance.takeIf { it.isNotBlank() }?.let { "${it.named()} entrance" }, s.garage.notes.takeIf { it.isNotBlank() }).joinToString(". ")
+        if (s.photo != null && here) Photo(vm.photos, s.photo, 900, Modifier.padding(top = 10.dp).fillMaxWidth().height(if (small) 90.dp else 130.dp).press(depth = .98f, label = "See the photo") { vm.open(Place.PHOTO, s.id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(19.dp)))
+        // The question takes this line's place, so the card keeps its size and the dial does not jump.
+        if (!ending && !(small && s.photo == null) && (notes.isNotEmpty() || s.photo != null && !here)) Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Say(notes, Modifier.weight(1f), size = 14, color = Ink.soft, lines = 2)
+            if (s.photo != null && !here) Photo(vm.photos, s.photo, 300, Modifier.padding(start = 10.dp).size(52.dp).press(depth = .9f, label = "See the photo") { vm.open(Place.PHOTO, s.id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(15.dp)))
+        }
     }
     if (g?.reason == Reason.NO_PERMISSION || g?.reason == Reason.APPROXIMATE) Pill("Allow precise location", onAllow, side.fillMaxWidth(), height = 46.dp)
-    if (!small && s.hasPosition) Row(side.fillMaxWidth().press(label = "Open Plus Code", depth = .98f) { vm.open(Place.CODE, s.id) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(Icon.PIN, Ink.faint, 18.dp)
-        Spacer(Modifier.width(8.dp))
-        CodeText(s.code!!, s.error, Modifier.weight(1f), 16)
-        Glyph(Icon.NEXT, Ink.faint, 20.dp)
+    AnimatedContent(if (here) 2 else if (ending) 1 else 0, side.fillMaxWidth(), transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, label = "ending") { step ->
+        when (step) {
+            2 -> Pill("That's my car", vm::found, Modifier.fillMaxWidth(), Tone.ACCENT, 60.dp)
+            // Far from the car, or not sure where you are, one stray tap should not lose it.
+            1 -> Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                val far = g?.distance?.takeIf { g.gps == GpsState.LIVE || g.gps == GpsState.WEAK }?.let { Readout.distance(it, g.margin ?: 0f, vm.settings.units).toString().calm() }
+                Say(if (far != null) "The car is still about ${far.removePrefix("~")} away. Close ${s.serial}?" else "Close ${s.serial}?", Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, size = 15, weight = 500, align = TextAlign.Center)
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Pill("Keep it", { ending = false }, Modifier.weight(1f), height = 56.dp)
+                    Pill("Yes, I found it", vm::found, Modifier.weight(1.5f), Tone.WHITE, 56.dp)
+                }
+            }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Pill("Found it", { ending = true }, Modifier.weight(if (roomy) 1.7f else 1.05f), Tone.WHITE, 56.dp)
+                HoldPill("Park again", onPark, Modifier.weight(1f), holding = "Hold", height = 56.dp)
+            }
+        }
     }
-    if (g?.arrived == true) Pill("That's my car", vm::found, side.fillMaxWidth(), Tone.ACCENT, 60.dp)
-    else Row(side, Arrangement.spacedBy(9.dp)) {
-        Pill("Found it", vm::found, Modifier.weight(1f), Tone.WHITE, 54.dp)
-        HoldPill("Park again", onPark, Modifier.weight(1f), holding = "Hold to replace", height = 54.dp)
-    }
+}
+
+private fun parkedAt(at: Long, now: Long): String {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = at }
+    val n = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    val same = c[java.util.Calendar.YEAR] == n[java.util.Calendar.YEAR] && c[java.util.Calendar.DAY_OF_YEAR] == n[java.util.Calendar.DAY_OF_YEAR]
+    return java.text.SimpleDateFormat(if (same) "HH:mm" else "d MMM, HH:mm", java.util.Locale.US).format(java.util.Date(at))
 }
 
 /** Height check, shown only when both heights are known and it is close. */

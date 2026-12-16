@@ -68,6 +68,8 @@ class Look {
     var finish = Finish.CERAMIC; var shine = 1f
     /** Switching on, 0 to 1. The arrow does not wait for it. */
     var boot = 0f
+    /** You are there, 0 to 1. The compass steps back and the ring closes. */
+    var home = 0f
 }
 
 /**
@@ -115,6 +117,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
     private var swing = 0f
     private var lastAngle = Float.NaN
     private val haze = Spring(8f, 1f)
+    private val home = Spring(5.5f, 1f)
     private val lock = Spring(16f, .9f)
     private val light = Spring(7f, 1f)
     private val spread = Spring(6f, 1f, .3f)
@@ -281,6 +284,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
             else -> 0f
         })
         l.spread = spread.go(when { inCentre -> .40f; pointing -> when (conf) { Confidence.SOLID -> .27f; Confidence.ROUGH -> .34f; else -> .36f }; else -> .34f })
+        l.home = home.go(if (g?.arrived == true && c == null) 1f else 0f)
         l.reach = reach.go(if (pointing && !g.arrived) 1f else 0f)
         l.beacon = beacon.go(if (pointing && !g.arrived) 1f else 0f)
         val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (vm.active == null) vm.fix?.accuracy else null

@@ -70,7 +70,7 @@ jobs:
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
           for apk in WAYBACK.apk WAYBACK-DEV.apk; do
             "$AAPT" dump permissions "$apk" | tee permissions.txt
-            if grep -q "android.permission.INTERNET" permissions.txt; then echo "::error::INTERNET permission found in $apk"; exit 1; fi
+            if grep -qE "android.permission.(INTERNET|ACCESS_NETWORK_STATE|[A-Z_]*WIFI[A-Z_]*|ACCESS_BACKGROUND_LOCATION)" permissions.txt; then echo "::error::A network, Wi-Fi or background location permission was found in $apk"; exit 1; fi
           done
 
       - uses: actions/upload-artifact@v4

@@ -15,6 +15,8 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Settings > Cars: link something you own (earbuds work for a test). Switch it off: "Parked here?" appears. Tap it: one record.
 - [ ] Same again with a car on record: nothing is replaced.
 - [ ] Torch switches on and off, and goes out when you leave the app.
+- [ ] Walk up to the car. The ring closes, the garage sign appears large, and the arrow is gone.
+- [ ] Found it while far away asks before closing the record.
 - [ ] Tilt the phone each way. The bubble runs to the high side and the degrees look right.
 - [ ] Park, then climb one or two floors. It says the car is about that far below you.
 - [ ] Turn fast and stop. It must not overshoot the car.

@@ -160,7 +160,7 @@ class AppTest {
 
         repeat(12) { gps(carLat - metresNorth(maxOf(4.0, 124.0 - 11 * it)), carLon); face(0f, ms = 900) }
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
-        assertTrue(vm.guidance!!.arrived); sees("Look around"); pass(800); shot("07-arrived")
+        assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
         tap("That's my car")
         assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back WB-001"); assertEquals("WB-001", vm.active!!.serial)
     }
@@ -182,7 +182,7 @@ class AppTest {
 
     @Test fun `lost signal falls back to the wall`() {
         find(); pass(48_000); face(322f)
-        sees("Signal lost", true); assertEquals(Confidence.GHOST, vm.guidance!!.confidence); reads("Level B2"); sees("C-08", true); shot("12-lost")
+        sees("Signal lost", true); assertEquals(Confidence.GHOST, vm.guidance!!.confidence); ui.onNode(hasContentDescription("Pillar C-08", substring = true), useUnmergedTree = true).assertExists(); reads("Level B2"); shot("12-lost")
         gps(carLat - metresNorth(95.0), carLon); face(322f); assertEquals("recovers", Confidence.SOLID, vm.guidance!!.confidence)
     }
 
@@ -213,7 +213,7 @@ class AppTest {
     @Test fun `a tap cannot replace the parked car, holding can, and undo works`() {
         allow(); seed(); launch(); gps(25.3, 55.4)
         ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(200); ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { up() }; pass(1500); assertEquals(42, vm.spots.size)
-        ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(1200); ui.onNodeWithContentDescription("Level B2", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(1200); ui.onNode(SemanticsMatcher("sign") { n -> n.config.contains(SemanticsProperties.ContentDescription) && n.config[SemanticsProperties.ContentDescription].any { it.contains("Level B2") } }, useUnmergedTree = true).assertExists()
         ui.onRoot().performTouchInput { up() }; pass(200)
         assertEquals(43, vm.spots.size); assertEquals("old one kept", "WB-042", vm.spots[1].serial)
         ui.onNodeWithContentDescription("Undo").performClick(); pass(700); assertEquals(42, vm.spots.size); assertEquals("WB-042", vm.active!!.serial)
@@ -355,6 +355,12 @@ class AppTest {
         ui.onNodeWithText("Metal").performClick(); pass(900); shot("86-metal"); assertEquals(com.leanderdlima.wayback.data.Finish.METAL, Prefs(app).load().finish)
         ui.runOnUiThread { vm.configure(vm.settings.copy(accent = Accent.CYAN, detail = com.leanderdlima.wayback.data.Detail.FULL, finish = com.leanderdlima.wayback.data.Finish.METAL)); vm.home() }; pass(1500); gps(vm.fix!!.lat, vm.fix!!.lon); face(12f, tilt = 20f); shot("87-full")
         ui.runOnUiThread { vm.configure(vm.settings.copy(accent = Accent.RED, detail = com.leanderdlima.wayback.data.Detail.MINIMAL, finish = com.leanderdlima.wayback.data.Finish.COLOUR, shine = com.leanderdlima.wayback.data.Shine.SOFT)) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(12f, tilt = 20f); shot("88-minimal")
+    }
+
+    @Test fun `found it asks first when the car is far, and never closes by one tap`() {
+        find(head = 12f, east = 80.0); val id = vm.active!!.id
+        tap("Found it"); assertEquals("still parked", id, vm.active?.id); shot("90-closing"); tap("Keep it"); pass(300); assertEquals(id, vm.active?.id); sees("Found it")
+        tap("Found it"); tap("Yes, I found it"); assertNull(vm.active); assertNotNull(vm.spot(id)!!.foundAt)
     }
 
     @Test fun `still mode`() {

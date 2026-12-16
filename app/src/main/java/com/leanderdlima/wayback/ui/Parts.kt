@@ -27,6 +27,9 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -112,7 +115,7 @@ fun Rolling(text: String, style: TextStyle, modifier: Modifier = Modifier) {
                         if (still) (fadeIn(snap()) togetherWith fadeOut(snap()))
                         else {
                             val up = if (targetState > initialState) 1 else -1
-                            (slideInVertically(spring(.82f, 420f)) { it * up / 2 } + fadeIn(tween(140))) togetherWith (slideOutVertically(spring(.82f, 420f)) { -it * up / 2 } + fadeOut(tween(110))) using SizeTransform(clip = false)
+                            (slideInVertically(spring(.82f, 420f)) { it * up / 5 } + fadeIn(tween(130))) togetherWith (slideOutVertically(spring(.82f, 420f)) { -it * up / 5 } + fadeOut(tween(70))) using SizeTransform(clip = false)
                         }
                     }, label = "digit",
                 ) { BasicText(it.toString(), style = style, softWrap = false) }
@@ -276,10 +279,10 @@ fun Garage.rest(): String {
 
 /** Sharp where GPS can vouch for it, out of focus where it cannot. */
 @Composable
-fun CodeText(code: String, accuracy: Float?, modifier: Modifier = Modifier, size: Int = 17) {
+fun CodeText(code: String, accuracy: Float?, modifier: Modifier = Modifier, size: Int = 17, color: Color = Ink.white) {
     val firm = PlusCode.trusted(accuracy)
     val cut = if (firm >= PlusCode.FULL_PRECISION) code.length else if (firm >= 8) firm + 1 else firm
-    val style = sans(size, 600, Ink.white, tight = false)
+    val style = sans(size, if (color == Ink.white) 600 else 500, color, tight = false)
     Row(modifier.clearAndSetSemantics { contentDescription = "Plus Code $code" + if (cut < code.length) ". Reliable to the first $firm characters." else "" }) {
         BasicText(code.take(cut), style = style, maxLines = 1, softWrap = false)
         if (cut < code.length) BasicText(code.drop(cut), Modifier.blur((size * .13f).dp, BlurredEdgeTreatment.Unbounded).graphicsLayer { alpha = .62f }, style, maxLines = 1, softWrap = false)
@@ -294,5 +297,72 @@ fun Photo(photos: com.leanderdlima.wayback.data.Photos, name: String, longest: I
     }
     Box(modifier.background(Ink.fill)) {
         map?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = if (crop) androidx.compose.ui.layout.ContentScale.Crop else androidx.compose.ui.layout.ContentScale.Fit) }
+    }
+}
+
+/** Four blocks, filled from the outside edge in. Square, so it is never mistaken for a tick on the dial. */
+@Composable
+fun Meter(bars: Int, color: Color, modifier: Modifier = Modifier, mirrored: Boolean = false) = Canvas(modifier.size(34.dp, 4.dp)) {
+    val gap = 2.dp.toPx(); val w = (size.width - gap * 3) / 4
+    for (i in 0 until 4) {
+        val k = if (mirrored) 3 - i else i
+        drawRoundRect(if (i < bars) color else Ink.line, androidx.compose.ui.geometry.Offset(k * (w + gap), 0f), androidx.compose.ui.geometry.Size(w, size.height), androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
+    }
+}
+
+/** What to look for, in the order you narrow it down. */
+fun Garage.signs(): List<Pair<String, String>> = listOf("Level" to level, "Zone" to zone, "Row" to row, "Pillar" to pillar, "Slot" to slot).filter { it.second.isNotBlank() }
+
+/**
+ * Where the car is, as one sign: the first part solid white, the rest joined on, like the painted board in a
+ * garage. [big] is for standing next to the car.
+ */
+@Composable
+fun Sign(parts: List<Pair<String, String>>, modifier: Modifier = Modifier, big: Boolean = false) {
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val k = scale.coerceAtMost(1.2f) / scale
+    val tall = if (big) 84.dp else 66.dp
+    val spoken = parts.joinToString(", ") { "${it.first} ${it.second}" }
+    Row(modifier.clearAndSetSemantics { contentDescription = spoken }.fillMaxWidth().height(tall).clip(RoundedCornerShape(if (big) 24.dp else 19.dp)).background(Ink.fill)) {
+        parts.forEachIndexed { i, (name, value) ->
+            val first = i == 0
+            // Room by what there is to write, so "B2" and "C-08" both breathe.
+            Column(
+                Modifier.weight(value.length.coerceIn(2, 7) + 1.2f).fillMaxHeight().then(if (first) Modifier.background(Ink.white) else Modifier).padding(horizontal = 6.dp),
+                Arrangement.Center, Alignment.CenterHorizontally,
+            ) {
+                val n = parts.sumOf { it.second.length.coerceIn(2, 7) }
+                val size = ((if (big) 30 else 22) - (n - 10).coerceIn(0, 8)) + if (first) 3 else 0
+                fun TextStyle.fit() = copy(fontSize = fontSize * k)
+                BasicText(name, style = sans(if (big) 12 else 11, 500, if (first) Color(0x99000000) else Ink.faint).fit(), softWrap = false, maxLines = 1)
+                BasicText(value, style = sans(size, if (first) 700 else 600, if (first) Color.Black else Ink.white, tight = true).fit(), softWrap = false, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!first && i < parts.lastIndex) Box(Modifier.padding(vertical = 16.dp).width(1.dp).fillMaxHeight().background(Ink.line))
+        }
+    }
+}
+
+/**
+ * Four readouts in the corners a round dial leaves free. Upright, on the same margins as everything else, and
+ * mirrored: the figure on the outside, its name towards the dial.
+ */
+@Composable
+fun BoxScope.Corners(readings: () -> List<com.leanderdlima.wayback.Voice.Reading?>, inset: Dp = 6.dp) {
+    val k = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { it.coerceAtMost(1.15f) / it } // the corner is only so big
+    readings().forEachIndexed { i, r ->
+        if (r != null) {
+            val top = i < 2; val left = i % 2 == 0
+            Column(Modifier.align(if (top) { if (left) Alignment.TopStart else Alignment.TopEnd } else { if (left) Alignment.BottomStart else Alignment.BottomEnd }).padding(horizontal = inset), horizontalAlignment = if (left) Alignment.Start else Alignment.End) {
+                fun TextStyle.fit() = copy(fontSize = fontSize * k)
+                val name: @Composable () -> Unit = { BasicText(r.name, style = sans(12, 500, Ink.faint).fit(), softWrap = false) }
+                if (!top) name()
+                Row {
+                    BasicText(r.value, Modifier.alignByBaseline(), sans(18, 600, if (!r.trouble) Ink.white else if (r.sensor) Ink.fault else Ink.unsure).fit(), softWrap = false)
+                    if (r.unit.isNotEmpty()) BasicText(r.unit, Modifier.alignByBaseline().padding(start = 3.dp), sans(13, 500, Ink.faint).fit(), softWrap = false)
+                }
+                if (top) name()
+                r.bars?.let { Meter(it, if (r.trouble) if (r.sensor) Ink.fault else Ink.unsure else Ink.white, Modifier.padding(top = 5.dp), mirrored = !left) }
+            }
+        }
     }
 }

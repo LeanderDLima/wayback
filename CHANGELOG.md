@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- GPS, compass, tilt and heading are upright readouts in the corners, lined up with everything else, with quality meters for GPS and compass.
+- A clearer scale: three lengths of tick, bigger N E S W, quieter degrees.
+- The card is a parking record: number and time, then level, zone, row, pillar and slot as one sign.
+- Found it asks first when you're not at the car yet.
+- A proper arrival: the ring closes, the compass steps back, and your garage sign takes the place of the distance.
+- The glow sits exactly under the car's light, and the tilt bead is short and clear.
+- Wi-Fi, network and background location permissions are blocked by the build, along with internet.
+
 ## 0.4.0
 
 - Link a car's Bluetooth and WAYBACK asks "Parked here?" when you switch it off, and "Back in the car?" when you return. It only asks. It never saves by itself, never replaces an open record, and won't save while you're moving or long after you left the car.

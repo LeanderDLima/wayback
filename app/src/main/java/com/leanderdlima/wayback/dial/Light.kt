@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.ui.Ink
 import kotlin.math.cos
 import kotlin.math.sin
@@ -34,8 +35,8 @@ fun Light(motion: Motion, at: Place2D, modifier: Modifier) {
         val l = motion.look
         if (at.radius <= 0f || l.shine <= 0f) return@Canvas
         val a = Math.toRadians(l.angle.toDouble())
-        val r = at.radius * l.reach * 1.02f
-        val src = at.centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r) + Offset(-l.leanX, l.leanY) * (at.radius * .5f)
+        val r = (at.radius + 15.dp.toPx()) * l.reach
+        val src = at.centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r)
         val power = l.light * (1f + l.breath * .25f) * l.shine
         if (Build.VERSION.SDK_INT >= 33 && shader != null) shader.draw(this, src, at, l, power)
         else if (power > .01f) drawRect(

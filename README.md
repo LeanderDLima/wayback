@@ -10,8 +10,8 @@ No account. No internet permission. Nothing uploaded. Open source.
 ## What it looks like
 
 <p align="center">
-  <img src="docs/empty.png" width="24%" alt="Before parking: GPS error, your Plus Code and the Park button">
-  <img src="docs/return.png" width="24%" alt="Way back: 124 metres, 28 degrees right, a white arrow lit red by the car, and level B2">
+  <img src="docs/arrived.png" width="24%" alt="Arrived: the ring closes around the car and the garage sign takes over">
+  <img src="docs/return.png" width="24%" alt="Way back: 124 metres, 28 degrees right, a white arrow lit red by the car, and the parking record">
   <img src="docs/weak.png" width="24%" alt="Weak signal: the arrow is soft and the distance is rounded">
   <img src="docs/lost.png" width="24%" alt="No signal: the arrow is blurred and level B2 takes the big number's place">
 </p>

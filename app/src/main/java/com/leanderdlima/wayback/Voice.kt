@@ -71,26 +71,47 @@ object Voice {
         }
     }
 
-    /** The four readings engraved around the dial: top left, top right, bottom left, bottom right. Name and value. */
-    fun bezel(vm: WaybackModel, motion: com.leanderdlima.wayback.dial.Motion, returning: Boolean): List<Pair<String, String>?> {
+    /** A small readout: the figure that matters, and quietly after it its unit. */
+    data class Reading(val name: String, val value: String, val unit: String = "", val trouble: Boolean = false, val sensor: Boolean = false, /** 0 to 4 bars, or null when there is nothing to grade. */ val bars: Int? = null)
+
+    /** The four corners around the dial: top left, top right, bottom left, bottom right. */
+    fun corners(vm: WaybackModel, motion: com.leanderdlima.wayback.dial.Motion, returning: Boolean): List<Reading?> {
         val age = vm.fix?.ageMs(vm.elapsedNow) ?: 0
         val gps = when {
-            vm.gps == GpsState.STALE -> "Last fix" to "${Readout.age(age).lowercase()} ago"
-            vm.gps == GpsState.ESTIMATED -> "Steps" to "${vm.strides}"
-            !returning && vm.sats != null -> "Satellites" to "${vm.sats!!.first}/${vm.sats!!.second}"
-            vm.fix != null -> "GPS" to Readout.error(vm.fix!!.accuracy, vm.settings.units).lowercase()
-            else -> "GPS" to gps(vm.gps).lowercase()
+            vm.gps == GpsState.STALE -> Readout.age(age).lowercase().let { Reading("Last fix", it.substringBefore(' '), it.substringAfter(' ') + " ago", trouble = true) }
+            vm.gps == GpsState.ESTIMATED -> Reading("GPS lost", "${vm.strides}", "steps", trouble = true)
+            !returning && vm.sats != null -> Reading("Satellites", "${vm.sats!!.first}", "of ${vm.sats!!.second}")
+            vm.fix != null -> Readout.error(vm.fix!!.accuracy, vm.settings.units).lowercase().let { Reading("GPS", it.substringBefore(' '), it.substringAfter(' '), trouble = vm.gps == GpsState.WEAK) }
+            else -> Reading("GPS", gps(vm.gps), trouble = vm.gps != GpsState.SEARCHING)
         }
         val state = vm.guidance?.compass ?: vm.heading.state
-        val compass = "Compass" to when (state) {
-            CompassState.OK, CompassState.ROUGH -> vm.heading.errorDeg?.let { "±${it.toInt()}°" } ?: compass(state).lowercase()
-            CompassState.HOLDING -> "on gyro"
-            CompassState.UNCALIBRATED -> "unsure"
-            CompassState.TILT -> "too steep"
-            else -> compass(state).lowercase()
+        val compass = when (state) {
+            CompassState.OK, CompassState.ROUGH -> vm.heading.errorDeg?.let { Reading("Compass", "±${it.toInt()}°") } ?: Reading("Compass", compass(state), trouble = state == CompassState.ROUGH, sensor = true)
+            CompassState.HOLDING -> Reading("Compass", "Gyro", "only")
+            CompassState.UNCALIBRATED -> Reading("Compass", "Unsure", trouble = true, sensor = true)
+            CompassState.TILT -> Reading("Compass", "Too steep", trouble = true, sensor = true)
+            else -> Reading("Compass", compass(state), trouble = state == CompassState.INTERFERENCE || state == CompassState.ABSENT, sensor = true)
         }
-        return listOf(gps, compass, motion.tilt?.let { "Tilt" to tilt(it) }, motion.course?.let { "Facing" to facing(it) })
+        return listOf(gps.copy(bars = bars(vm.gps, vm.fix?.accuracy)), compass.copy(bars = bars(state, vm.heading.errorDeg)), motion.tilt?.let { lean(it) }, motion.course?.let { heading(it) })
     }
+
+    private fun bars(gps: GpsState, accuracy: Float?) = when {
+        gps != GpsState.LIVE && gps != GpsState.WEAK -> 0
+        accuracy == null -> 0
+        accuracy <= 6f -> 4
+        accuracy <= 12f -> 3
+        accuracy <= 25f -> 2
+        else -> 1
+    }
+    private fun bars(s: CompassState, error: Float?) = when (s) {
+        CompassState.OK -> if ((error ?: 0f) <= 10f) 4 else 3
+        CompassState.HOLDING, CompassState.ROUGH, CompassState.GPS_COURSE -> 2
+        CompassState.UNCALIBRATED, CompassState.INTERFERENCE, CompassState.TILT -> 1
+        else -> 0
+    }
+
+    fun lean(t: Int) = Reading("Tilt", tilt(t).replaceFirstChar { it.uppercase() })
+    fun heading(c: Int) = Reading("Facing", "$c°", com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat()))
 
     /** "Your car is about 6 m below you." [c] is how far you are above it. */
     fun height(c: com.leanderdlima.wayback.core.Climb?, units: Units): String? = c?.takeIf { it.telling }?.let { "Your car is about ${span(it, units)} ${if (it.metres > 0) "below" else "above"} you." }
@@ -127,8 +148,8 @@ object Voice {
         }
     }
 
-    fun guide(g: Guidance, aligned: Boolean): String = when {
-        g.arrived -> "This is the place, give or take."
+    fun guide(g: Guidance, aligned: Boolean, units: Units = Units.METRIC): String = when {
+        g.arrived -> "Somewhere within ${g.margin?.let { Readout.error(it, units).lowercase().removePrefix("±") } ?: "a few steps"}. GPS can't point any closer."
         g.confidence == Confidence.ROUGH -> "Roughly that way."
         aligned -> "Keep going."
         else -> "Straight line, not a walking route."

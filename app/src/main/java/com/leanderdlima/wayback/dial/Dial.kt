@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
@@ -49,7 +48,7 @@ fun ringRadius(side: Float) = side / 2 * (1 - EDGE)
  * against each other as the phone leans, by a few pixels, which is all it takes to feel like an object.
  */
 @Composable
-fun Dial(motion: Motion, bezel: () -> List<Pair<String, String>?>, detail: Detail, modifier: Modifier) {
+fun Dial(motion: Motion, detail: Detail, modifier: Modifier) {
     Box(
         modifier.graphicsLayer {
             motion.revision
@@ -58,13 +57,13 @@ fun Dial(motion: Motion, bezel: () -> List<Pair<String, String>?>, detail: Detai
             cameraDistance = 14f * density
         },
     ) {
-        Ring(motion, bezel, detail)
+        Ring(motion, detail)
         Centre(motion)
     }
 }
 
 @Composable
-private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>, detail: Detail) {
+private fun Ring(motion: Motion, detail: Detail) {
     val measure = rememberTextMeasurer()
     Box(Modifier.fillMaxSize().drawWithCache {
         val r = ringRadius(size.minDimension)
@@ -72,13 +71,11 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>, detai
         val roomy = r > 118.dp.toPx()
         val k = (r / 150.dp.toPx()).coerceIn(.62f, 1.15f) / fontScale
         fun type(size: Int, weight: Int) = sans(size, weight, Color.White).let { it.copy(fontSize = it.fontSize * k) }
-        val letters = listOf("N", "E", "S", "W").mapIndexed { i, s -> measure.measure(s, type(if (i == 0) 21 else 18, if (i == 0) 700 else 600)) }
-        val numbers = if (!roomy || detail == Detail.MINIMAL) emptyMap() else (0 until 12).filter { it % 3 != 0 }.associateWith { measure.measure("${it * 30}", type(12, 500)) }
-        val glyphs = HashMap<Char, androidx.compose.ui.text.TextLayoutResult>()
-        fun glyph(ch: Char) = glyphs.getOrPut(ch) { measure.measure(ch.toString(), type(13, 600)) }
+        val letters = listOf("N", "E", "S", "W").mapIndexed { i, s -> measure.measure(s, type(if (i == 0) 25 else 21, if (i == 0) 700 else 600)) }
+        val numbers = if (!roomy || detail == Detail.MINIMAL) emptyMap() else (0 until 12).filter { it % 3 != 0 }.associateWith { measure.measure("${it * 30}", type(11, 500)) }
         val inset = (k * fontScale).coerceAtMost(1f)
         val c = Offset(size.width / 2, size.height / 2)
-        val long = 15.dp.toPx() * inset; val short = 9.dp.toPx() * inset; val swell = 13.dp.toPx()
+        val long = 17.dp.toPx() * inset; val middle = 10.dp.toPx() * inset; val short = 5.dp.toPx() * inset; val swell = 13.dp.toPx()
         onDrawBehind {
             motion.revision
             val started = System.nanoTime()
@@ -102,15 +99,15 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>, detai
                 val top = exp(-(a / 46f) * (a / 46f))
                 val main = d % 30 == 0
                 val mid = d % 10 == 0
-                val alpha = ((if (main) .62f else if (mid) .40f else .20f) + top * (if (mid) .38f else .30f)) * known * on
-                val len = (if (main) long else if (mid) short * 1.25f else short) * (1f + top * .16f) * (.4f + .6f * on)
+                val alpha = ((if (main) .80f else if (mid) .38f else .17f) + top * (if (mid) .30f else .22f)) * known * on * (1 - .72f * l.home)
+                val len = (if (main) long else if (mid) middle else short) * (1f + top * .16f) * (.4f + .6f * on)
                 val rise = car * height * swell * 1.4f
                 val rad = Math.toRadians(a.toDouble())
                 val s = sin(rad).toFloat(); val k = -cos(rad).toFloat()
                 drawLine(
                     lerp(Color.White.copy(alpha = alpha.coerceIn(0f, 1f)), Ink.accent, maxOf(car * 1.15f, lit * .85f).coerceIn(0f, 1f)),
                     Offset(c.x + s * (r - len), c.y + k * (r - len)), Offset(c.x + s * (r + rise), c.y + k * (r + rise)),
-                    (if (main) 2.4f else 1.6f).dp.toPx() * (1f + car * .5f), StrokeCap.Round,
+                    (if (main) 2.6f else if (mid) 1.6f else 1.2f).dp.toPx() * (1f + car * .5f), StrokeCap.Round,
                 )
             }
             // Letters ride the ring but stay upright. A tilted letter takes longer to read.
@@ -119,16 +116,15 @@ private fun Ring(motion: Motion, bezel: () -> List<Pair<String, String>?>, detai
                 val on = ((l.boot * 1.35f - abs(a) / 180f) / .35f).coerceIn(0f, 1f)
                 val t = if (i % 3 == 0) letters[i / 3] else numbers[i] ?: continue
                 val rad = Math.toRadians(a.toDouble())
-                val q = r - (if (i % 3 == 0) 33 else 30).dp.toPx() * inset
+                val q = r - (if (i % 3 == 0) 36 else 30).dp.toPx() * inset
                 val top = exp(-(a / 40f) * (a / 40f))
-                drawText(t, alpha = ((if (i % 3 == 0) .82f else .34f) + top * .3f).coerceAtMost(1f) * known * on,
+                drawText(t, alpha = ((if (i == 0) 1f else if (i % 3 == 0) .88f else .24f) + top * .3f).coerceAtMost(1f) * known * on * (1 - .72f * l.home),
                     topLeft = Offset(c.x + sin(rad).toFloat() * q - t.size.width / 2f, c.y - cos(rad).toFloat() * q - t.size.height / 2f))
             }
             if (detail != Detail.MINIMAL) level(l, c, r)
             arc(l, c, r)
+            closed(l, c, r)
             mark(l, c, r)
-            // Engraved in the four corners a round dial leaves in a square, bent to the same circle.
-            if (roomy && detail != Detail.MINIMAL) bezel().forEachIndexed { i, pair -> if (pair != null) engrave(pair.first, pair.second, floatArrayOf(-45f, 45f, 225f, 135f)[i], c, r + 33.dp.toPx() * inset, ::glyph) }
             motion.drew(System.nanoTime() - started)
         }
     })
@@ -139,38 +135,18 @@ private fun lambert(q: Float): Float = 1f / ((1 + q) * kotlin.math.sqrt(1 + q))
 private val FALL = FloatArray(9) { it / 8f }
 
 /**
- * A spirit level bent around the glass. Flat, the bubble spreads into an even ring. Tilt the phone and it gathers
- * on the high side, shorter and brighter the steeper you hold it.
+ * A spirit level bent around the glass. Tilt the phone and a bead runs to the high side, shorter and brighter the
+ * steeper you hold it. Level, there is nothing to see.
  */
 private fun DrawScope.level(l: Look, c: Offset, r: Float) {
     if (l.level < .01f) return
-    val q = r * .60f + 9.dp.toPx() * (r / 150.dp.toPx()).coerceIn(.55f, 1.1f)
-    val box = Offset(c.x - q, c.y - q); val span = Size(q * 2, q * 2)
     val steep = kotlin.math.hypot(l.bubbleX, l.bubbleY).coerceAtMost(1f)
-    val half = 7f + 173f * exp(-steep / .13f)
+    val seen = ((steep - .03f) / .14f).coerceIn(0f, 1f)
+    if (seen <= 0f) return
+    val q = r * .60f + 9.dp.toPx() * (r / 150.dp.toPx()).coerceIn(.55f, 1.1f)
+    val half = 7f + 11f * exp(-steep / .35f)
     val at = Math.toDegrees(kotlin.math.atan2(l.bubbleX, l.bubbleY).toDouble()).toFloat() - 90f
-    drawCircle(Color.White, q, c, alpha = .07f, style = Stroke(1.dp.toPx()))
-    val bright = .15f + .77f * (1 - exp(-steep / .16f))
-    val w = (1.5f + 2.5f * (1 - exp(-steep / .2f))).dp.toPx()
-    drawArc(Color.White.copy(alpha = bright), at - half, half * 2, false, box, span, style = Stroke(w, cap = StrokeCap.Round))
-}
-
-/** Text along a circle. Below the middle it runs the other way round, so it is never upside down. */
-private fun DrawScope.engrave(name: String, value: String, middle: Float, c: Offset, r: Float, glyph: (Char) -> androidx.compose.ui.text.TextLayoutResult) {
-    val text = "$name  $value"
-    val low = abs(Geo.delta(0f, middle)) > 90
-    val way = if (low) -1f else 1f
-    val gap = .5.dp.toPx()
-    val per = Math.toDegrees(1.0 / r).toFloat()
-    var at = middle - way * text.sumOf { (glyph(it).size.width + gap).toDouble() }.toFloat() * per / 2
-    for ((i, ch) in text.withIndex()) {
-        val t = glyph(ch)
-        val mid = at + way * t.size.width * per / 2
-        if (ch != ' ') rotate(if (low) mid - 180 else mid, c) {
-            drawText(t, alpha = if (i < name.length) .42f else .92f, topLeft = Offset(c.x - t.size.width / 2f, (if (low) c.y + r else c.y - r) - t.size.height / 2f))
-        }
-        at += way * (t.size.width + gap) * per
-    }
+    drawArc(Color.White.copy(alpha = .85f * seen), at - half, half * 2, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
 }
 
 /** The turn still to make, drawn as a thread from straight ahead to the car. It shortens as you turn. */
@@ -189,11 +165,21 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     drawCircle(lerp(Ink.accent, Color.White, .85f * (1 - l.haze)), 4.5.dp.toPx() * l.beacon, at)
 }
 
+/** Arriving: the thread that led to the car closes into a ring around it. */
+private fun DrawScope.closed(l: Look, c: Offset, r: Float) {
+    if (l.home < .01f) return
+    val q = r + 15.dp.toPx()
+    val box = Offset(c.x - q, c.y - q); val span = Size(q * 2, q * 2)
+    val half = 180f * l.home.coerceIn(0f, 1f)
+    drawArc(Ink.accent.copy(alpha = .22f * l.home), -90f - half, half * 2, false, box, span, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+    drawArc(Ink.accent, -90f - half, half * 2, false, box, span, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+}
+
 /** Straight ahead. Fixed to the phone. */
 private fun DrawScope.mark(l: Look, c: Offset, r: Float) {
     val w = 4.dp.toPx() + 1.5.dp.toPx() * l.lock * l.beacon
     val col = lerp(Color.White, Ink.accent, l.lock * l.beacon)
-    drawLine(col, Offset(c.x, c.y - r - 6.dp.toPx()), Offset(c.x, c.y - r + 20.dp.toPx()), w, StrokeCap.Round)
+    drawLine(col.copy(alpha = 1 - l.home), Offset(c.x, c.y - r - 6.dp.toPx()), Offset(c.x, c.y - r + 20.dp.toPx()), w, StrokeCap.Round)
 }
 
 @Composable
