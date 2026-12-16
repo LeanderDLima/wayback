@@ -63,8 +63,19 @@ class Solid {
 
     private fun edge(s: Float) = if (s < .80f) 1f else sqrt(max(0f, 1f - ((s - .80f) / .20f).let { it * it }))
 
-    /** Draws at [cx],[cy] with [unit] pixels to one unit of shape, and returns the silhouette. Without a canvas it only works out where everything is. */
-    fun draw(canvas: Canvas?, p: Pose, cx: Float, cy: Float, unit: Float): Path {
+    /** The pose the points were last worked out for. One frame draws the same arrow three times: shadow, glow, body. */
+    private val formed = FloatArray(10) { Float.NaN }
+
+    private fun same(p: Pose): Boolean {
+        val f = formed
+        return f[0] == p.arrow && f[1] == p.drop && f[2] == p.dot && f[3] == p.tile && f[4] == p.angle && f[5] == p.trail &&
+            f[6] == p.bank && f[7] == p.nod && f[8] == p.leanX && f[9] == p.leanY
+    }
+
+    private fun form(p: Pose) {
+        if (same(p)) return
+        formed[0] = p.arrow; formed[1] = p.drop; formed[2] = p.dot; formed[3] = p.tile; formed[4] = p.angle; formed[5] = p.trail
+        formed[6] = p.bank; formed[7] = p.nod; formed[8] = p.leanX; formed[9] = p.leanY
         val sum = (p.arrow + p.drop + p.dot + p.tile).takeIf { it > .001f } ?: 1f
         val wa = p.arrow / sum; val wd = p.drop / sum; val wo = p.dot / sum; val wt = p.tile / sum
         for (i in 0 until n) {
@@ -83,6 +94,15 @@ class Solid {
             for (i in 0 until n) { val v = q * n + i; x[v] = ox[i] * s; y[v] = oy[i] * s; z[v] = h }
         }
         turn(p)
+        val m = rot
+        for (v in 0 until n * k) {
+            wide[v] = m[0] * x[v] + m[1] * y[v] + m[2] * z[v]; high[v] = m[3] * x[v] + m[4] * y[v] + m[5] * z[v]; tall[v] = m[6] * x[v] + m[7] * y[v] + m[8] * z[v]
+        }
+    }
+
+    /** Draws at [cx],[cy] with [unit] pixels to one unit of shape, and returns the silhouette. Without a canvas it only works out where everything is. */
+    fun draw(canvas: Canvas?, p: Pose, cx: Float, cy: Float, unit: Float): Path {
+        form(p)
         place(cx, cy, unit)
         if (canvas != null) shade(p)
         rim.rewind()
@@ -116,21 +136,18 @@ class Solid {
     private fun FloatArray.times(m: FloatArray) = FloatArray(9) { i -> this[i / 3 * 3] * m[i % 3] + this[i / 3 * 3 + 1] * m[i % 3 + 3] + this[i / 3 * 3 + 2] * m[i % 3 + 6] }
 
     private fun place(cx: Float, cy: Float, unit: Float) {
-        val m = rot
         for (v in 0 until n * k) {
-            val px = m[0] * x[v] + m[1] * y[v] + m[2] * z[v]; val py = m[3] * x[v] + m[4] * y[v] + m[5] * z[v]; val pz = m[6] * x[v] + m[7] * y[v] + m[8] * z[v]
-            wide[v] = px; high[v] = py; tall[v] = pz
-            val depth = 5.2f / (5.2f - pz)
-            flat[2 * v] = cx + px * depth * unit; flat[2 * v + 1] = cy + py * depth * unit
+            val depth = 5.2f / (5.2f - tall[v])
+            flat[2 * v] = cx + wide[v] * depth * unit; flat[2 * v + 1] = cy + high[v] * depth * unit
         }
     }
 
     /**
      * The shadow the car's light throws on the glass: every point of the solid followed along its ray until it
      * lands. So it starts under the arrow, points away from the car, and stretches as the arrow lifts and banks.
-     * Uses the pose of the last [draw].
      */
     fun shadow(canvas: Canvas, p: Pose, cx: Float, cy: Float, unit: Float, alpha: Float) {
+        form(p)
         val a = Math.toRadians(p.lampAngle.toDouble())
         val lx = sin(a).toFloat() * LAMP * p.lampReach; val ly = -cos(a).toFloat() * LAMP * p.lampReach
         for (v in 0 until n * k) {
@@ -190,7 +207,7 @@ class Solid {
             val nh = ((a * ex + b * ey + c * ez + c) / hl).coerceIn(0f, 1f)
             val lh = hl / 2
             val t = nh * nh * (ROUGH - 1) + 1
-            val gleam = if (hit <= 0f) 0f else ROUGH / (3.1416f * t * t) * (.04f + .30f * mt + .96f * (1 - lh).pow(5)) / (4f * max(.08f, lh * lh)) * hit * fall
+            val gleam = if (hit <= 0f) 0f else ROUGH / (3.1416f * t * t) * (.04f + .30f * mt + .96f * (1 - lh).let { val o = it * it; o * o * it }) / (4f * max(.08f, lh * lh)) * hit * fall
 
             // And its light again, off the glass below: a little on everything, more on faces that mirror the floor.
             val bounce = floor(px - lx, py - ly) * p.lamp * (.10f + .30f * (1 - c)) * (1f - .5f * min(1f, pz * 2f))

@@ -24,8 +24,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.core.Geo
 import com.leanderdlima.wayback.data.Detail
@@ -104,8 +106,11 @@ private fun Ring(motion: Motion, detail: Detail) {
                 val rise = car * height * swell * 1.4f
                 val rad = Math.toRadians(a.toDouble())
                 val s = sin(rad).toFloat(); val k = -cos(rad).toFloat()
+                val red = maxOf(car * 1.15f, lit * .85f).coerceIn(0f, 1f)
+                val plain = Color.White.copy(alpha = alpha.coerceIn(0f, 1f))
                 drawLine(
-                    lerp(Color.White.copy(alpha = alpha.coerceIn(0f, 1f)), Ink.accent, maxOf(car * 1.15f, lit * .85f).coerceIn(0f, 1f)),
+                    // Mixing colours is the dearest part of a tick, and most ticks are nowhere near the light.
+                    if (red < .0015f) plain else lerp(plain, Ink.accent, red),
                     Offset(c.x + s * (r - len), c.y + k * (r - len)), Offset(c.x + s * (r + rise), c.y + k * (r + rise)),
                     (if (main) 2.6f else if (mid) 1.6f else 1.2f).dp.toPx() * (1f + car * .5f), StrokeCap.Round,
                 )
@@ -169,10 +174,10 @@ private fun DrawScope.mark(l: Look, c: Offset, r: Float) {
 @Composable
 private fun Centre(motion: Motion) {
     val solid = remember { Solid() }
-    val ghost = remember { Solid() }
     val pose = remember { Solid.Pose() }
     val glass = remember { Path() }
     val room = remember { Room() }
+    val whole = remember { FloatArray(1) }
     // The glass the arrow floats over. It catches the car's light on that side, and the room's lamps on its rim.
     Canvas(Modifier.fillMaxSize()) {
         motion.revision
@@ -205,27 +210,39 @@ private fun Centre(motion: Motion) {
         }
     }
     // Its shadow falls on the glass, thrown by the car's lamp. Then the light it gives off itself.
-    if (canBlur) Canvas(Modifier.fillMaxSize().graphicsLayer { renderEffect = BlurEffect(9.dp.toPx(), 9.dp.toPx(), TileMode.Decal) }) {
+    // It is cut to the glass, so only the glass and the width of the blur need a picture of their own.
+    if (canBlur) Canvas(Modifier.layout { m, box ->
+        val w = box.maxWidth; val h = box.maxHeight; val side = minOf(w, h)
+        whole[0] = side.toFloat()
+        val need = minOf(side, (ringRadius(side.toFloat()) * 1.2f + 48.dp.toPx()).toInt())
+        val s = need - (side - need) % 2 // the same middle, to the pixel
+        val p = m.measure(Constraints.fixed(s, s))
+        layout(w, h) { p.place((w - s) / 2, (h - s) / 2) }
+    }.graphicsLayer { renderEffect = BlurEffect(9.dp.toPx(), 9.dp.toPx(), TileMode.Decal) }) {
         motion.revision
         val l = motion.look
         fill(pose, l)
-        val unit = ringRadius(size.minDimension) * .5f * l.size
+        val ring = ringRadius(whole[0])
+        val unit = ring * .5f * l.size
         val a = Math.toRadians(l.angle.toDouble())
         val go = Offset(sin(a).toFloat(), -cos(a).toFloat()) * (l.push * unit * .5f)
-        val rim = ghost.draw(null, pose, center.x + go.x, center.y + go.y, unit)
         val dark = .88f * (1 - l.dot.coerceIn(0f, 1f) * .5f)
         if (Build.VERSION.SDK_INT >= 29) {
-            glass.rewind(); glass.addOval(androidx.compose.ui.geometry.Rect(center, ringRadius(size.minDimension) * .60f))
-            clipPath(glass) { ghost.shadow(drawContext.canvas.nativeCanvas, pose, center.x + go.x, center.y + go.y, unit, dark) }
-        } else drawPath(rim, Color.Black, alpha = dark)
+            glass.rewind(); glass.addOval(androidx.compose.ui.geometry.Rect(center, ring * .60f))
+            clipPath(glass) { solid.shadow(drawContext.canvas.nativeCanvas, pose, center.x + go.x, center.y + go.y, unit, dark) }
+        } else drawPath(solid.draw(null, pose, center.x + go.x, center.y + go.y, unit), Color.Black, alpha = dark)
     }
-    if (canBlur) Canvas(Modifier.fillMaxSize().graphicsLayer { renderEffect = BlurEffect(34.dp.toPx(), 34.dp.toPx(), TileMode.Decal) }) {
+    if (canBlur) Canvas(Modifier.fillMaxSize().graphicsLayer {
+        motion.revision
+        // Most of the time the arrow gives off no light, and then there is nothing to blur.
+        renderEffect = if (maxOf(motion.look.lock, motion.look.tile) < .02f) null else BlurEffect(34.dp.toPx(), 34.dp.toPx(), TileMode.Decal)
+    }) {
         motion.revision
         val l = motion.look
         val own = maxOf(l.lock, l.tile).coerceIn(0f, 1f)
         if (own < .02f) return@Canvas
         fill(pose, l)
-        drawPath(ghost.draw(null, pose, center.x, center.y, ringRadius(size.minDimension) * .5f * l.size), Ink.accent, alpha = .62f * own)
+        drawPath(solid.draw(null, pose, center.x, center.y, ringRadius(size.minDimension) * .5f * l.size), Ink.accent, alpha = .62f * own)
     }
     Canvas(
         Modifier.fillMaxSize().graphicsLayer {

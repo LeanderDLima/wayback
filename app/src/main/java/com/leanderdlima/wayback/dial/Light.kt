@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
@@ -38,6 +39,7 @@ fun Light(motion: Motion, at: Place2D, modifier: Modifier) {
         val r = (at.radius + 15.dp.toPx()) * l.reach
         val src = at.centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r)
         val power = l.light * (1f + l.breath * .25f) * l.shine
+        if (power < .001f && l.wave >= 1f) return@Canvas
         if (Build.VERSION.SDK_INT >= 33 && shader != null) shader.draw(this, src, at, l, power)
         else if (power > .01f) drawRect(
             Brush.radialGradient(listOf(Ink.accent.copy(alpha = .5f * power), Ink.accent.copy(alpha = .11f * power), Color.Transparent), src, size.minDimension * (l.spread * 1.25f))
@@ -60,7 +62,13 @@ private class Glow {
         shader.setFloatUniform("body", ((l.arrow + l.drop) * l.reach * (1 - l.haze * .7f)).coerceIn(0f, 1f))
         shader.setFloatUniform("wave", l.wave)
         Ink.accent.let { shader.setFloatUniform("tint", it.red, it.green, it.blue) }
-        drawRect(brush)
+        // Past this distance every pixel comes out black, and it already is. No ring running outwards: only the lit part is worked out.
+        val far = l.spread * 1.30f * 4.2f * at.radius
+        if (l.wave < 1f || power > 1.6f) drawRect(brush)
+        else {
+            val x = (src.x - far).coerceIn(0f, size.width); val y = (src.y - far).coerceIn(0f, size.height)
+            drawRect(brush, Offset(x, y), Size((src.x + far).coerceIn(0f, size.width) - x, (src.y + far).coerceIn(0f, size.height) - y))
+        }
     }
 
     private companion object {

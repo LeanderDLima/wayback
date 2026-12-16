@@ -1,0 +1,3 @@
+# The whole app is compiled ahead of time instead of while you are looking at it.
+HSPLcom/leanderdlima/wayback/**->**(**)**
+Lcom/leanderdlima/wayback/**;

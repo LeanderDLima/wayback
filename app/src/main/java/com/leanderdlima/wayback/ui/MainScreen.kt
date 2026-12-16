@@ -161,7 +161,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     var slot by remember { mutableStateOf(Rect.Zero) }
     var root by remember { mutableStateOf(Rect.Zero) }
     // Moves everything by a pixel or two each minute. Nobody sees it, and an OLED panel wears evenly.
-    val minute = (vm.elapsedNow / 60_000).toInt()
+    val minute by remember { androidx.compose.runtime.derivedStateOf { (vm.elapsedNow / 60_000).toInt() } } // once a minute, not once a second
     val drift = if (mode == Mode.RETURN) listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1)[minute % 8] else 0 to 0
 
     CompositionLocalProvider(LocalBackdrop provides backdrop) {

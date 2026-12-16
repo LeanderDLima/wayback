@@ -276,6 +276,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    private class Modelled(val lat: Double, val lon: Double, val at: Long, val value: Float)
+    private var modelled: Modelled? = null
+
     fun refresh() {
         val now = SystemClock.elapsedRealtime()
         val base = FixPolicy.state(positions.blocker(), realFix, now)
@@ -285,7 +288,12 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         strides = if (carried != null) reckoner.steps else 0
         val at = realFix?.let { Triple(it.lat, it.lon, it.altitude) }
             ?: active?.takeIf { it.hasPosition }?.let { Triple(it.lat!!, it.lon!!, it.altitude) }
-        declination = at?.let { HeadingSource.declination(it.first, it.second, it.third, System.currentTimeMillis()) }
+        declination = at?.let { (lat, lon, alt) ->
+            // The field model is heavy, and within a kilometre and an hour its answer is the same to a hundredth of a degree.
+            val m = modelled
+            if (m != null && kotlin.math.abs(m.lat - lat) < .01 && kotlin.math.abs(m.lon - lon) < .01 && now - m.at < 3_600_000) m.value
+            else HeadingSource.declination(lat, lon, alt, System.currentTimeMillis()).also { modelled = Modelled(lat, lon, now, it) }
+        }
         val target = active
         val next = if (target == null) null else Guide.compute(
             target.lat, target.lon, target.error, fix, gps, compassState(), heading.errorDeg,

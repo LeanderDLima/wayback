@@ -83,7 +83,7 @@ JDK 21 and the Android SDK (platform 36).
 ./gradlew :app:testStableDebugUnitTest  # tests, with screenshots in app/build/shots if you add -Proborazzi.test.record=true
 ```
 
-To publish: set the version in `VERSION`, then push a tag such as `v0.6.0`. That needs the
+To publish: set the version in `VERSION`, then push a tag such as `v1.0.0`. That needs the
 `KEYSTORE_B64` and `KEYSTORE_PASSWORD` secrets (key alias `wayback`). Things to check on a real phone
 first are in [docs/TESTING.md](docs/TESTING.md).
 

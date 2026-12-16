@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0
+
+The first release. The same look as 0.6.0, with less work behind it.
+
+- The car's light is only worked out where it can be seen, about half the screen instead of all of it.
+- The arrow's shape is worked out once a frame instead of three times. Its glow costs nothing while it is off, and its shadow uses a smaller picture.
+- Nothing runs behind an open page any more. It used to wake for every compass reading.
+- The main screen is rebuilt once a minute for its clock instead of once a second, and the map of true north is looked up only when you have moved.
+- Android can prepare the whole app ahead of time, so it opens and moves smoothly from the start.
+
 ## 0.6.0
 
 - A calmer top: the name and one button. The torch shows by itself in the dark. Alerts take the name's place, and nothing sits over the dial any more.

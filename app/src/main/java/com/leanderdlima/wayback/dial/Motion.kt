@@ -144,6 +144,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         poke()
         while (true) {
             vm.wake.receive()
+            if (hidden) continue // coming back to the dial pokes it awake
             var last = 0L
             var moving = true
             while (moving) withFrameNanos { t ->
@@ -180,9 +181,11 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         }
     }
 
+    private val hidden get() = vm.here.place != Place.MAIN && clock > 0f
+
     private fun step(dt: Float): Boolean {
         // Under a sheet the dial is frosted over. Nobody can see it move, so it does not.
-        if (vm.here.place != Place.MAIN && clock > 0f) return false
+        if (hidden) return false
         val l = look
         val g = vm.guidance
         val c = vm.capture
