@@ -104,9 +104,9 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
  <div class="tri">
   <div class="phone"><img class="shot" src="return.webp?v=7" width="640" height="1387" alt="The WAYBACK screen: a white arrow lit red from the upper right, 124 metres, 28 degrees right, and the parking record B2, zone C, row 14, pillar C-08, slot 142"></div>
   <ul>
-   <li><i class="lamp" aria-hidden="true"></i>The <em>red light</em> is your car.<span>It really lights the arrow.</span></li>
-   <li><i class="num" aria-hidden="true">124</i>The big number is what helps most.<span>Metres outside. Your level inside.</span></li>
-   <li><i class="sway" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 6 88 88 50 70z" fill="#a9a9ad"/><path d="M50 6 12 88 50 70z" fill="#f2f2f5"/></svg></i>Turn a little, it turns a little.<span>Gyroscope first, compass second.</span></li>
+   <li><i class="lamp" aria-hidden="true"></i>The <em>red light</em> is your car.<span>Walk towards it.</span></li>
+   <li><i class="num" aria-hidden="true">124</i>The number is how far.<span>No GPS? It shows your level.</span></li>
+   <li><i class="sway" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 6 88 88 50 70z" fill="#a9a9ad"/><path d="M50 6 12 88 50 70z" fill="#f2f2f5"/></svg></i>You turn. It turns.<span>Even a tiny bit.</span></li>
   </ul>
  </div>
 </div></section>
@@ -121,9 +121,9 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 <section id="sure" data-l="B2"><div class="in">
  <h2>Not sure? <b>It goes blurry.</b></h2>
  <div class="three">
-  <figure><img src="sharp.webp?v=7" width="520" height="520" alt="Sharp white arrow on the compass"><figcaption><b>±5 m</b><span>Sharp. Walk.</span></figcaption></figure>
+  <figure><img src="sharp.webp?v=7" width="520" height="520" alt="Sharp white arrow on the compass"><figcaption><b>±5 m</b><span>Sharp. Go that way.</span></figcaption></figure>
   <figure><img src="weak.webp?v=7" width="520" height="520" alt="Slightly blurred arrow on the compass"><figcaption><b>±35 m</b><span>Soft. Roughly that way.</span></figcaption></figure>
-  <figure><img src="lost.webp?v=7" width="520" height="520" alt="Heavily blurred arrow on the compass"><figcaption><b>lost</b><span>Stops guessing. Shows your level.</span></figcaption></figure>
+  <figure><img src="lost.webp?v=7" width="520" height="520" alt="Heavily blurred arrow on the compass"><figcaption><b>lost</b><span>All blur. Go by your level.</span></figcaption></figure>
  </div>
 </div></section>
 
@@ -140,12 +140,12 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 @media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section id="garage" data-l="B3"><div class="in">
- <h2>GPS dies at the ramp. <b>Paint doesn't.</b></h2>
+ <h2>GPS dies underground. <b>Signs don't.</b></h2>
  <dl class="board"><div><dt>Level</dt><dd>B2</dd></div><div><dt>Zone</dt><dd>C</dd></div><div><dt>Row</dt><dd>14</dd></div><div><dt>Pillar</dt><dd>C08</dd></div><div><dt>Slot</dt><dd>142</dd></div></dl>
  <div class="two">
-  <p><b>1 tap</b>saves the level while you walk off.</p>
-  <p><b>~6 m down</b>is where the car is, felt from air pressure. For about 40 minutes.</p>
-  <p><b>94 steps</b>since the signal died. Your feet keep the count going.</p>
+  <p><b>1 tap</b>saves your level.</p>
+  <p><b>~6 m down</b>Air pressure says your car is below you. Good for about 40 minutes, if your phone has the sensor.</p>
+  <p><b>94 steps</b>No signal? It counts your steps for a while.</p>
  </div>
 </div></section>
 
@@ -159,12 +159,12 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 <section id="more" data-l="B4"><div class="in">
  <h2>You forgot. <b>It didn't.</b></h2>
  <ul>
-  <li>Didn't press Park?<span>It asks when you switch the car off.</span></li>
-  <li>Pressed the wrong thing?<span>Closing a record takes a hold, not a tap.</span></li>
-  <li>Can't look at the phone?<span>It ticks faster as you turn the right way.</span></li>
-  <li>Pitch black?<span>The torch is on the same screen.</span></li>
-  <li>Ticket running out?<span>One reminder, when you choose.</span></li>
-  <li>Hate red?<span>The app comes in eight other colours.</span></li>
+  <li>Didn't press Park?<span>It asks when your car's Bluetooth goes off.</span></li>
+  <li>Tapped by accident?<span>Nothing ends without a long press.</span></li>
+  <li>Can't look at the phone?<span>It buzzes faster as you face your car.</span></li>
+  <li>Too dark?<span>The torch is on the same screen.</span></li>
+  <li>Ticket running out?<span>Set a reminder before you walk off.</span></li>
+  <li>Hate red?<span>Pick from eight other colours.</span></li>
  </ul>
 </div></section>
 
@@ -193,7 +193,7 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
  <h2>It knows where you parked. <b>It can't tell anyone.</b></h2>
  <ul class="no"><li>internet</li><li>wi-fi</li><li>accounts</li><li>ads</li><li>tracking</li></ul>
  <p>No internet permission means Android won't let it connect, even if it wanted to. Your records stay on your phone.</p>
- <p>It asks for location while you use it. Notifications and linking your car are optional. The code is open, and <a href="https://github.com/LeanderDLima/wayback/blob/main/.github/workflows/build.yml">the build fails</a> if a network permission ever shows up.</p>
+ <p>It asks for location while you use it. Notifications and linking your car are optional. Anyone can read the code, and <a href="https://github.com/LeanderDLima/wayback/blob/main/.github/workflows/build.yml">an automatic check</a> stops any version that asks for the internet.</p>
 </div></section>
 
 <style>
