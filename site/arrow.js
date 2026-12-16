@@ -214,8 +214,8 @@
   const say = $('state'), settled = say.textContent;
   const done = () => { fixed = true; hazeGoal = 0; body.classList.remove('lost'); say.textContent = settled; };
   if (!calm && scrollY < innerHeight / 2 && !(location.hash.length > 1)) {
-    body.classList.add('lost'); say.textContent = 'finding you';
-    [[38, 15, 1], [21, 11, .75], [12, 7, .5], [7, 3, .25]].forEach(([m, b, h], i) => setTimeout(() => { say.textContent = `gps ±${m} m`; root.style.setProperty('--b', b + 'px'); hazeGoal = h; }, 250 + i * 380));
+    body.classList.add('lost'); say.textContent = 'Finding you';
+    [[38, 15, 1], [21, 11, .75], [12, 7, .5], [7, 3, .25]].forEach(([m, b, h], i) => setTimeout(() => { say.textContent = `GPS ±${m} m`; root.style.setProperty('--b', b + 'px'); hazeGoal = h; }, 250 + i * 380));
     setTimeout(done, 1850);
   } else done();
 }
