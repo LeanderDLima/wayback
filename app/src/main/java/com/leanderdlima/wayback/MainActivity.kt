@@ -16,14 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,29 +26,28 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.leanderdlima.wayback.dial.rememberMotion
 import com.leanderdlima.wayback.notify.Watch
-import com.leanderdlima.wayback.pixel.rememberMotion
 import com.leanderdlima.wayback.rig.Rig
-import com.leanderdlima.wayback.ui.CodeScreen
-import com.leanderdlima.wayback.ui.GarageScreen
+import com.leanderdlima.wayback.ui.CodePage
+import com.leanderdlima.wayback.ui.GaragePage
 import com.leanderdlima.wayback.ui.LocalStill
-import com.leanderdlima.wayback.ui.LogScreen
+import com.leanderdlima.wayback.ui.LogPage
 import com.leanderdlima.wayback.ui.MainScreen
-import com.leanderdlima.wayback.ui.MoveScreen
-import com.leanderdlima.wayback.ui.NotesScreen
-import com.leanderdlima.wayback.ui.RecordScreen
-import com.leanderdlima.wayback.ui.SettingsScreen
-import com.leanderdlima.wayback.ui.WaybackTheme
-import com.leanderdlima.wayback.ui.pal
+import com.leanderdlima.wayback.ui.MovePage
+import com.leanderdlima.wayback.ui.NotesPage
+import com.leanderdlima.wayback.ui.RecordPage
+import com.leanderdlima.wayback.ui.SettingsPage
+import com.leanderdlima.wayback.ui.Sheet
 
 class MainActivity : ComponentActivity() {
     val vm: WaybackModel by viewModels()
@@ -69,7 +61,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { WaybackTheme(vm.settings.skin) { Bars(); App(vm, ::canAsk, ::openAppSettings) } }
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        fastest()
+        setContent { App(vm, ::canAsk, ::openAppSettings) }
+    }
+
+    /** Ask for the screen's highest refresh rate at the current resolution. It idles by itself when nothing is drawn. */
+    @Suppress("DEPRECATION")
+    private fun fastest() {
+        val d = windowManager.defaultDisplay
+        val now = d.mode
+        val best = d.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate } ?: return
+        if (best.refreshRate > now.refreshRate + 1) window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
     }
 
     override fun onStart() {
@@ -102,17 +105,6 @@ class MainActivity : ComponentActivity() {
 
     private fun openAppSettings() {
         runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }
-    }
-
-    @Composable
-    private fun Bars() {
-        val p = pal
-        LaunchedEffect(p) {
-            val clear = android.graphics.Color.TRANSPARENT
-            val style = if (p.light) SystemBarStyle.light(clear, clear) else SystemBarStyle.dark(clear)
-            enableEdgeToEdge(style, style)
-            window.decorView.setBackgroundColor(p.ground.toArgb())
-        }
     }
 }
 
@@ -149,48 +141,34 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
     BackHandler(vm.trail.size > 1) { vm.back() }
     LaunchedEffect(vm.settings, vm.here) { motion.poke() }
 
+    val sheet = remember { Animatable(if (vm.trail.size > 1) 1f else 0f) }
     CompositionLocalProvider(LocalStill provides motion.still) {
-        Box(Modifier.fillMaxSize().background(pal.ground).windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Shutter(vm, motion.still) { stop ->
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            // The one screen. Under a sheet it steps back and goes out of focus, like a lens pulling to the front.
+            Box(
+                // Covered means covered: a screen reader should not wander behind the sheet.
+                (if (vm.trail.size > 1) Modifier.clearAndSetSemantics {} else Modifier).fillMaxSize().graphicsLayer {
+                    val p = sheet.value.coerceIn(0f, 1f)
+                    scaleX = 1f - .07f * p; scaleY = scaleX
+                    translationY = -14.dp.toPx() * p
+                    alpha = 1f - .25f * p
+                    val r = 30.dp.toPx() * p
+                    renderEffect = if (Build.VERSION.SDK_INT >= 31 && r > 1f) BlurEffect(r, r, TileMode.Clamp) else null
+                },
+            ) { MainScreen(vm, motion, park, allow) }
+            Sheet(vm, sheet) { stop ->
                 when (stop.place) {
-                    Place.MAIN -> MainScreen(vm, motion, park, allow)
-                    Place.NOTES -> NotesScreen(vm, stop.id, notify)
-                    Place.LOG -> LogScreen(vm)
-                    Place.RECORD -> RecordScreen(vm, stop.id)
-                    Place.SETTINGS -> SettingsScreen(vm, motion, allow, notify)
-                    Place.CODE -> CodeScreen(vm, stop.id)
-                    Place.MOVE -> MoveScreen(vm, stop.id)
-                    Place.GARAGE -> GarageScreen(vm, stop.id)
+                    Place.MAIN -> Unit
+                    Place.NOTES -> NotesPage(vm, stop.id, notify)
+                    Place.LOG -> LogPage(vm)
+                    Place.RECORD -> RecordPage(vm, stop.id)
+                    Place.SETTINGS -> SettingsPage(vm, motion, allow, notify)
+                    Place.CODE -> CodePage(vm, stop.id)
+                    Place.MOVE -> MovePage(vm, stop.id)
+                    Place.GARAGE -> GaragePage(vm, stop.id)
                 }
             }
-            Rig.Bench(vm, motion)
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { Rig.Bench(vm, motion) }
         }
-    }
-}
-
-/** Screens change the way an old display refreshes: one scan line, top to bottom, or back up again. */
-@Composable
-private fun Shutter(vm: WaybackModel, still: Boolean, content: @Composable (WaybackModel.Stop) -> Unit) {
-    val line = pal.ink
-    val ground = pal.ground
-    AnimatedContent(
-        vm.here,
-        transitionSpec = { EnterTransition.None togetherWith fadeOut(tween(1, if (still) 0 else 230)) },
-        label = "shutter",
-    ) { stop ->
-        val open by transition.animateFloat({ tween(if (still) 0 else 220, easing = FastOutSlowInEasing) }, label = "open") { if (it == EnterExitState.PreEnter) 0f else 1f }
-        val entering = transition.targetState == EnterExitState.Visible
-        Box(
-            Modifier.fillMaxSize().drawWithContent {
-                if (!entering || open >= 1f) { drawContent(); return@drawWithContent }
-                val up = vm.goingBack
-                val y = size.height * if (up) 1 - open else open
-                clipRect(top = if (up) y else 0f, bottom = if (up) size.height else y) {
-                    drawRect(ground)
-                    this@drawWithContent.drawContent()
-                }
-                drawLine(line, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
-            }
-        ) { content(stop) }
     }
 }

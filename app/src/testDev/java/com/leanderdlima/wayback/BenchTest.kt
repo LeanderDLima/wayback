@@ -35,19 +35,18 @@ class BenchTest {
 
     @Test fun `simulate a whole trip indoors`() {
         ApplicationProvider.getApplicationContext<Application>()
-        ui.mainClock.autoAdvance = false
+        ui.mainClock.autoAdvance = false; com.leanderdlima.wayback.dial.shaders = false
         ActivityScenario.launch(MainActivity::class.java).onActivity { vm = it.vm }; pass(1200)
         ui.onNodeWithContentDescription("Open test bench").performSemanticsAction(SemanticsActions.OnClick); pass(400)
-        press("SIMULATED GPS"); pass(2500); assertEquals(GpsState.LIVE, vm.gps)
-        press("BY HAND"); SimWorld.noise = false; pass(1500); shot("60-bench-walk")
-        press("PLACE"); press("150 M"); pass(5000); assertEquals(150.0, vm.guidance!!.distance!!, 8.0)
+        press("Simulated GPS"); pass(2500); assertEquals(GpsState.LIVE, vm.gps)
+        press("By hand"); SimWorld.noise = false; pass(1500); shot("60-bench-walk")
+        press("Place"); press("150 m"); pass(5000); assertEquals(150.0, vm.guidance!!.distance!!, 8.0)
         SimWorld.manual = vm.guidance!!.bearing!!; repeat(20) { Rig.compass.fakeStep(); pass(300) }; pass(6000)
         assertTrue("20 steps of 5 m: ${vm.guidance!!.distance}", vm.guidance!!.distance!! in 40.0..62.0)
-        press("BREAK"); press("±38 M"); pass(16_000); assertEquals(GpsState.WEAK, vm.gps); press("STEEL"); pass(600); assertEquals(CompassState.INTERFERENCE, vm.guidance!!.compass); shot("61-bench-break")
-        press("LOST"); pass(16_000); assertEquals(GpsState.STALE, vm.gps)
-        press("FIX EVERYTHING"); pass(3000); assertEquals(GpsState.LIVE, vm.gps)
-        press("LIVE"); pass(500); shot("62-bench-live"); press("SPEED"); pass(500); press("DATA"); press("ADD 40 RECORDS"); assertEquals(41, vm.spots.size); press("ADD GARAGE + CAR"); assertEquals(1, vm.sites.size)
-        press("HIDE"); SimWorld.pace = 8f; SimWorld.homing = true; pass(16_000); assertTrue(vm.guidance!!.arrived); shot("63-bench-hidden")
-        println("RACE\n" + Race.run())
+        press("Break"); press("±38 m"); pass(16_000); assertEquals(GpsState.WEAK, vm.gps); press("Steel"); pass(600); assertEquals(CompassState.INTERFERENCE, vm.guidance!!.compass); shot("61-bench-break")
+        press("Lost"); pass(16_000); assertEquals(GpsState.STALE, vm.gps)
+        press("Fix everything"); pass(3000); assertEquals(GpsState.LIVE, vm.gps)
+        press("Live"); pass(500); shot("62-bench-live"); press("Speed"); pass(500); press("Data"); press("Add 40 records"); assertEquals(41, vm.spots.size); press("Add garage + car"); assertEquals(1, vm.sites.size)
+        press("Hide"); SimWorld.pace = 8f; SimWorld.homing = true; pass(16_000); assertTrue(vm.guidance!!.arrived); shot("63-bench-hidden")
     }
 }

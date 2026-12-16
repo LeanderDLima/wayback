@@ -11,6 +11,7 @@ import com.leanderdlima.wayback.core.Attitude
 import com.leanderdlima.wayback.core.CompassState
 import com.leanderdlima.wayback.core.Fix
 import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.core.HeadingFusion
 import com.leanderdlima.wayback.core.Pedometer
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -42,7 +43,11 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
         if (magnetometer == null) null
         else sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: sm.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
 
+    /** Gyroscope and accelerometer only. No north, but no lag and no magnets either. */
+    private val game: Sensor? = if (rotation == null || gyroscope == null) null else sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+
     private val method: String = when {
+        game != null -> "GYRO + NORTH"
         rotation?.type == Sensor.TYPE_ROTATION_VECTOR -> "ROTATION VECTOR"
         rotation != null -> "GEOMAGNETIC VECTOR"
         magnetometer != null && accelerometer != null -> "ACCEL + MAG"
@@ -66,7 +71,14 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
     private val pedometer = Pedometer { onStep?.invoke() }
     private var told = Float.NaN
 
+    @Volatile override var rate = 0f; private set
+    @Volatile override var leanX = 0f; private set
+    @Volatile override var leanY = 0f; private set
+    private var toldX = 0f
+    private var toldY = 0f
+
     private val filter = AngleFilter()
+    private val fusion = HeadingFusion()
     private val matrix = FloatArray(9)
     private val quat = FloatArray(4)
     private val gravity = FloatArray(3)
@@ -84,9 +96,11 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
     override fun start() {
         if (running || !available) return
         running = true
-        filter.reset(); lastNs = 0; hasGravity = false
+        filter.reset(); fusion.reset(); lastNs = 0; hasGravity = false
         if (rotation != null) {
-            sm.registerListener(this, rotation, SensorManager.SENSOR_DELAY_GAME)
+            // 125 readings a second from the fast sensor: one for every frame of a 120 Hz screen.
+            if (game != null) sm.registerListener(this, game, 8_000)
+            sm.registerListener(this, rotation, if (game != null) 20_000 else 8_000)
             sm.registerListener(this, magnetometer, SensorManager.SENSOR_DELAY_UI)
             if (accelerometer != null) sm.registerListener(this, accelerometer, SensorManager.SENSOR_DELAY_GAME)
         } else {
@@ -101,6 +115,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
         sm.unregisterListener(this)
         magnetic = Float.NaN
         told = Float.NaN
+        rate = 0f
         strength = Float.NaN
         _status.value = HeadingStatus(CompassState.WAITING)
     }
@@ -112,16 +127,19 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
 
     override fun onSensorChanged(e: SensorEvent) {
         when (e.sensor.type) {
+            Sensor.TYPE_GAME_ROTATION_VECTOR -> {
+                unpack(e)
+                val a = Attitude.azimuth(matrix, displayRotation)
+                tilted = a.isNaN()
+                if (!tilted) { fusion.turn(a); heading(fusion.heading, e.timestamp) }
+                lean()
+            }
             Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> {
-                // Four values only: some phones throw when handed the fifth one back.
-                val n = minOf(4, e.values.size)
-                System.arraycopy(e.values, 0, quat, 0, n)
-                if (n == 3) {
-                    quat[3] = sqrt((1f - quat[0] * quat[0] - quat[1] * quat[1] - quat[2] * quat[2]).coerceAtLeast(0f))
-                }
+                unpack(e)
                 errorDeg = e.values.getOrNull(4)?.takeIf { it > 0f }?.let { Math.toDegrees(it.toDouble()).toFloat() }
-                SensorManager.getRotationMatrixFromVector(matrix, quat)
-                heading(e.timestamp)
+                val a = Attitude.azimuth(matrix, displayRotation)
+                if (game != null) { if (!a.isNaN()) fusion.north(a, !disturbed, e.timestamp) }
+                else { tilted = a.isNaN(); heading(a, e.timestamp); lean() }
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 for (i in 0..2) gravity[i] = if (hasGravity) gravity[i] + 0.15f * (e.values[i] - gravity[i]) else e.values[i]
@@ -134,23 +152,39 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
                 accuracy = e.accuracy
                 if (rotation == null && hasGravity) {
                     for (i in 0..2) field[i] += 0.2f * (e.values[i] - field[i])
-                    if (SensorManager.getRotationMatrix(matrix, null, gravity, field)) heading(e.timestamp)
+                    if (SensorManager.getRotationMatrix(matrix, null, gravity, field)) {
+                        val a = Attitude.azimuth(matrix, displayRotation)
+                        tilted = a.isNaN(); heading(a, e.timestamp); lean()
+                    }
                 }
                 publish()
             }
         }
     }
 
-    private fun heading(ns: Long) {
-        val raw = Attitude.azimuth(matrix, displayRotation)
-        tilted = raw.isNaN()
-        if (!tilted) {
-            val dt = if (lastNs == 0L) 0f else (ns - lastNs) / 1e9f
-            lastNs = ns
-            magnetic = filter.push(raw, dt)
-            // A phone lying still costs no redraws at all.
-            if (told.isNaN() || abs(Geo.delta(told, magnetic)) > .12f) { told = magnetic; onTurn?.invoke() }
-        }
+    private fun unpack(e: SensorEvent) {
+        // Four values only: some phones throw when handed the fifth one back.
+        val n = minOf(4, e.values.size)
+        System.arraycopy(e.values, 0, quat, 0, n)
+        if (n == 3) quat[3] = sqrt((1f - quat[0] * quat[0] - quat[1] * quat[1] - quat[2] * quat[2]).coerceAtLeast(0f))
+        SensorManager.getRotationMatrixFromVector(matrix, quat)
+    }
+
+    private fun heading(raw: Float, ns: Long) {
+        if (raw.isNaN()) return
+        val dt = if (lastNs == 0L) 0f else (ns - lastNs) / 1e9f
+        lastNs = ns
+        magnetic = filter.push(raw, dt)
+        rate = filter.rate
+        // A phone lying still costs no redraws at all.
+        if (told.isNaN() || abs(Geo.delta(told, magnetic)) > .04f) { told = magnetic; onTurn?.invoke() }
+    }
+
+    private fun lean() {
+        val (x, y) = Attitude.lean(matrix, displayRotation)
+        leanX += .25f * (x - leanX)
+        leanY += .25f * (y - leanY)
+        if (abs(leanX - toldX) + abs(leanY - toldY) > .004f) { toldX = leanX; toldY = leanY; onTurn?.invoke() }
     }
 
     override fun onAccuracyChanged(sensor: Sensor, value: Int) {
@@ -168,6 +202,7 @@ class HeadingSource(context: Context) : SensorEventListener, Compass {
             state = when {
                 magnetic.isNaN() -> if (tilted) CompassState.TILT else CompassState.WAITING
                 tilted -> CompassState.TILT
+                disturbed && game != null && fusion.alone < HeadingFusion.TRUST -> CompassState.HOLDING
                 disturbed -> CompassState.INTERFERENCE
                 accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE || accuracy == SensorManager.SENSOR_STATUS_NO_CONTACT -> CompassState.UNCALIBRATED
                 accuracy == SensorManager.SENSOR_STATUS_ACCURACY_LOW -> CompassState.ROUGH

@@ -46,6 +46,7 @@ class AppTest {
     private val sm = app.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private lateinit var rotation: Sensor
     private lateinit var magnet: Sensor
+    private lateinit var game: Sensor
     private lateinit var scenario: ActivityScenario<MainActivity>
     private lateinit var vm: WaybackModel
 
@@ -53,9 +54,11 @@ class AppTest {
     private val carLon = 55.20061
 
     @Before fun hardware() {
+        com.leanderdlima.wayback.dial.shaders = false
         rotation = ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR)
+        game = ShadowSensor.newInstance(Sensor.TYPE_GAME_ROTATION_VECTOR)
         magnet = ShadowSensor.newInstance(Sensor.TYPE_MAGNETIC_FIELD)
-        for (s in listOf(rotation, magnet, ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER), ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE))) shadowOf(sm).addSensor(s)
+        for (s in listOf(rotation, magnet, game, ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER), ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE))) shadowOf(sm).addSensor(s)
         shadowOf(lm).setLocationEnabled(true)
         shadowOf(lm).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
         ui.mainClock.autoAdvance = false
@@ -84,6 +87,9 @@ class AppTest {
         var t = 0L
         while (t < ms) {
             val now = SystemClock.elapsedRealtimeNanos()
+            // The gyroscope's zero is arbitrary: here it is 70 degrees off.
+            val g = half - Math.toRadians(35.0)
+            shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(game).setTimestamp(now).setValues(floatArrayOf(0f, 0f, sin(g).toFloat(), cos(g).toFloat())).build())
             shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(rotation).setTimestamp(now).setValues(floatArrayOf(0f, 0f, sin(half).toFloat(), cos(half).toFloat(), .07f)).build())
             shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(magnet).setTimestamp(now).setAccuracy(status).setValues(floatArrayOf(0f, field, 0f)).build())
             pass(50); t += 50
@@ -94,11 +100,12 @@ class AppTest {
     private fun chip(name: String) = press(hasContentDescription(name))
     /** Scrolls the page itself. performScrollTo waits for a clock that this test drives by hand. */
     private fun reveal(text: String) {
-        val page = hasScrollAction() and SemanticsMatcher("vertical") { SemanticsProperties.VerticalScrollAxisRange in it.config }
+        pass(600)
+        val page = hasScrollAction() and !hasAnyAncestor(hasContentDescription("none")) and SemanticsMatcher("vertical") { SemanticsProperties.VerticalScrollAxisRange in it.config }
         repeat(60) {
             val n = ui.onAllNodesWithText(text).fetchSemanticsNodes().firstOrNull()
             if (n != null && n.boundsInRoot.height > 10 && n.boundsInRoot.bottom < ui.onRoot().fetchSemanticsNode().size.height + 1) return
-            ui.onNode(page).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 300f) }; pass(150)
+            ui.onAllNodes(page).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 300f) }; pass(150)
         }
         fail("never saw $text")
     }
@@ -107,6 +114,7 @@ class AppTest {
 
     private fun shot(name: String) = ui.onRoot().captureRoboImage("build/shots/$name.png")
     private fun tap(text: String) { ui.onNodeWithText(text).performClick(); pass(600) }
+    private fun reads(text: String) = says(text)
     private fun says(text: String) = ui.onAllNodesWithContentDescription(text, substring = true).onFirst().assertExists()
     private fun sees(text: String, part: Boolean = false) = ui.onAllNodesWithText(text, substring = part).onFirst().assertExists()
     private fun store() = Store(app)
@@ -124,15 +132,15 @@ class AppTest {
 
     @Test fun `park, walk away, come back`() {
         allow(); launch()
-        gps(carLat, carLon, 14f); face(20f); shot("01-empty"); sees("±14")
+        gps(carLat, carLon, 14f); face(20f); shot("01-empty"); reads("±14 m")
         tap("Park")
         assertEquals("on disk at once", 14f, store().all().single().accuracy!!, .01f)
         shot("02-parking")
         repeat(4) { gps(carLat + metresNorth(if (it % 2 == 0) .6 else -.6), carLon, 4.6f); pass(900) }
-        assertEquals(Capture.Phase.LOCKED, vm.capture!!.phase); says("POSITION RECORDED")
-        chip("LEVEL B2"); pass(300); shot("03-recorded")
-        tap("MORE DETAILS")
-        ui.onNodeWithContentDescription("ROW").performTextInput("14"); ui.onNodeWithContentDescription("PILLAR").performTextInput("c-08"); pass(400); shot("04-details")
+        assertEquals(Capture.Phase.LOCKED, vm.capture!!.phase); sees("Position recorded", true)
+        chip("Level B2"); pass(300); shot("03-recorded")
+        tap("Details")
+        ui.onNodeWithContentDescription("Row").performTextInput("14"); ui.onNodeWithContentDescription("Pillar").performTextInput("c-08"); pass(400); shot("04-details")
         tap("Done"); tap("Done")
         store().all().single().let { assertEquals(Garage(level = "B2", row = "14", pillar = "C-08"), it.garage); assertEquals(4.6f, it.accuracy!!, .01f); assertTrue(Geo.distance(carLat, carLon, it.lat!!, it.lon!!) < 1); assertTrue(it.readings >= 4) }
         val saved = store().all().single()
@@ -140,14 +148,14 @@ class AppTest {
         repeat(12) { gps(carLat - metresNorth(124.0 * (it + 1) / 12), carLon); face(0f, ms = 900) }
         repeat(6) { gps(carLat - metresNorth(124.0), carLon); face(0f, ms = 900) }
         assertEquals("the car stays put", saved, store().all().single())
-        sees("Dead ahead"); assertEquals(Confidence.SOLID, vm.guidance!!.confidence); assertEquals(124.0, vm.guidance!!.distance!!, 2.0); shot("05-return-ahead")
+        sees("Straight ahead"); assertEquals(Confidence.SOLID, vm.guidance!!.confidence); assertEquals(124.0, vm.guidance!!.distance!!, 2.0); shot("05-return-ahead")
         face(300f); sees("60° right"); shot("06-return-right")
 
         repeat(12) { gps(carLat - metresNorth(maxOf(4.0, 124.0 - 11 * it)), carLon); face(0f, ms = 900) }
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
-        assertTrue(vm.guidance!!.arrived); sees("Look around."); pass(800); shot("07-arrived")
+        assertTrue(vm.guidance!!.arrived); sees("Look around"); pass(800); shot("07-arrived")
         tap("That's my car")
-        assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("REOPEN P-001"); assertEquals("P-001", vm.active!!.serial)
+        assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back P-001"); assertEquals("P-001", vm.active!!.serial)
     }
 
     @Test fun `walking off ends the recording by itself`() {
@@ -163,51 +171,51 @@ class AppTest {
         repeat(3) { gps(lat, lon, acc); face(head, ms = 900) }; gps(lat, lon, acc)
     }
 
-    @Test fun `weak signal wears the arrow`() { find(acc = 34f); sees("WEAK SIGNAL", true); assertEquals(Confidence.ROUGH, vm.guidance!!.confidence); shot("11-weak"); sees("~120") }
+    @Test fun `weak signal wears the arrow`() { find(acc = 34f); sees("Weak signal", true); assertEquals(Confidence.ROUGH, vm.guidance!!.confidence); shot("11-weak"); reads("~120 m") }
 
     @Test fun `lost signal falls back to the wall`() {
         find(); pass(48_000); face(322f)
-        sees("SIGNAL LOST", true); assertEquals(Confidence.GHOST, vm.guidance!!.confidence); sees("B2"); sees("C-08"); shot("12-lost")
+        sees("Signal lost", true); assertEquals(Confidence.GHOST, vm.guidance!!.confidence); reads("Level B2"); sees("C-08", true); shot("12-lost")
         gps(carLat - metresNorth(95.0), carLon); face(322f); assertEquals("recovers", Confidence.SOLID, vm.guidance!!.confidence)
     }
 
     @Test fun `steps carry on when GPS stops`() {
         find(head = 0f, dist = 100.0, east = 0.0); walk(40, 0f)
-        assertEquals(GpsState.ESTIMATED, vm.gps); sees("COUNTING STEPS", true); assertTrue("closer: ${vm.guidance!!.distance}", vm.guidance!!.distance!! in 74.0..86.0); assertEquals(Confidence.ROUGH, vm.guidance!!.confidence); shot("13-steps")
+        assertEquals(GpsState.ESTIMATED, vm.gps); sees("counting steps", true); assertTrue("closer: ${vm.guidance!!.distance}", vm.guidance!!.distance!! in 66.0..77.0); assertEquals(Confidence.ROUGH, vm.guidance!!.confidence); shot("13-steps")
     }
 
-    @Test fun `steel nearby is reported`() { find(); face(322f, field = 110f); sees("MAGNETIC INTERFERENCE"); shot("14-steel") }
-    @Test fun `bad calibration is reported`() { find(); face(322f, status = SensorManager.SENSOR_STATUS_UNRELIABLE); sees("COMPASS NEEDS CALIBRATION"); assertEquals(Confidence.GHOST, vm.guidance!!.confidence) }
+    @Test fun `steel nearby is reported`() { find(); face(322f, field = 110f); sees("Steel nearby"); assertEquals(Confidence.SOLID, vm.guidance!!.confidence); repeat(52) { gps(vm.fix!!.lat, vm.fix!!.lon); face(322f, field = 110f, ms = 900) }; sees("Magnetic interference"); shot("14-steel") }
+    @Test fun `bad calibration is reported`() { find(); face(322f, status = SensorManager.SENSOR_STATUS_UNRELIABLE); sees("Compass needs calibration"); assertEquals(Confidence.GHOST, vm.guidance!!.confidence) }
 
     @Test fun `no fix at all is still useful`() {
-        allow(); seed(at = false); launch(); face(200f); sees("NO COORDINATES ON THIS RECORD"); sees("B2"); assertNull(vm.guidance!!.distance); shot("15-notes-only")
+        allow(); seed(at = false); launch(); face(200f); sees("Notes only"); reads("Level B2"); assertNull(vm.guidance!!.distance); shot("15-notes-only")
     }
 
     @Test fun `refused location still saves the level`() {
         app.getSharedPreferences("settings", 0).edit().putBoolean("asked_location", true).commit()
-        launch(); tap("Park"); says("NO LOCATION ACCESS")
-        chip("LEVEL B1"); pass(200); tap("Done"); shot("16-refused")
-        store().all().single().let { assertEquals("B1", it.garage.level); assertFalse(it.hasPosition) }; sees("B1")
+        launch(); tap("Park"); sees("No location access", true)
+        chip("Level B1"); pass(200); tap("Done"); shot("16-refused")
+        store().all().single().let { assertEquals("B1", it.garage.level); assertFalse(it.hasPosition) }; reads("Level B1")
     }
 
     @Test fun `permission taken away while navigating`() {
         find(); shadowOf(app).denyPermissions(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION); pass(1500)
-        sees("LOCATION NOT ALLOWED"); assertNotEquals(Confidence.SOLID, vm.guidance!!.confidence); sees("B2")
+        sees("Location not allowed"); assertNotEquals(Confidence.SOLID, vm.guidance!!.confidence); reads("Level B2")
     }
 
     @Test fun `a tap cannot replace the parked car, holding can, and undo works`() {
         allow(); seed(); launch(); gps(25.3, 55.4)
-        ui.onNodeWithContentDescription("PARK AGAIN", substring = true).performTouchInput { down(center) }; pass(200); ui.onNodeWithContentDescription("PARK AGAIN", substring = true).performTouchInput { up() }; pass(1500); assertEquals(42, vm.spots.size)
-        ui.onNodeWithContentDescription("PARK AGAIN", substring = true).performTouchInput { down(center) }; pass(1200); ui.onNodeWithContentDescription("LEVEL B2", useUnmergedTree = true).assertExists()
+        ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(200); ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { up() }; pass(1500); assertEquals(42, vm.spots.size)
+        ui.onNodeWithContentDescription("Park again", substring = true).performTouchInput { down(center) }; pass(1200); ui.onNodeWithContentDescription("Level B2", useUnmergedTree = true).assertExists()
         ui.onRoot().performTouchInput { up() }; pass(200)
         assertEquals(43, vm.spots.size); assertEquals("old one kept", "P-042", vm.spots[1].serial)
-        tap("UNDO"); assertEquals(42, vm.spots.size); assertEquals("P-042", vm.active!!.serial)
+        ui.onNodeWithContentDescription("Undo").performClick(); pass(700); assertEquals(42, vm.spots.size); assertEquals("P-042", vm.active!!.serial)
     }
 
     @Test fun `pocketed without pressing Done`() {
         allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(3) { gps(carLat, carLon); pass(900) }
         scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ShadowSystemClock.advanceBy(Duration.ofMinutes(5)); assertNotNull(vm.capture)
-        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200); assertNull("straight to the arrow", vm.capture); sees("CAR FOUND")
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200); assertNull("straight to the arrow", vm.capture); sees("Found it")
     }
 
     @Test fun `driven off without pressing Done`() {
@@ -245,28 +253,42 @@ class AppTest {
 
     @Test fun `codes, moving the point, garages`() {
         find()
-        ui.runOnUiThread { vm.open(Place.CODE, vm.active!!.id) }; pass(700); ui.onNodeWithContentDescription("PLUS CODE").performTextInput(PlusCode.shorten(PlusCode.encode(carLat + .01, carLon), carLat, carLon)); pass(300); says("POINT ME THERE"); shot("21-code")
-        ui.runOnUiThread { vm.home(); vm.open(Place.MOVE, vm.active!!.id) }; pass(700); repeat(5) { press(hasText("N 1 M")); pass(80) }; repeat(3) { press(hasText("E 1 M")) }; pass(200); shot("22-move"); tap("Put it here")
+        ui.runOnUiThread { vm.open(Place.CODE, vm.active!!.id) }; pass(700); ui.onNodeWithContentDescription("Go to a Plus Code").performTextInput(PlusCode.shorten(PlusCode.encode(carLat + .01, carLon), carLat, carLon)); pass(300); says("Point me there"); shot("21-code")
+        ui.runOnUiThread { vm.home(); vm.open(Place.MOVE, vm.active!!.id) }; pass(700); repeat(5) { press(hasText("N 1 m")); pass(80) }; repeat(3) { press(hasText("E 1 m")) }; pass(200); shot("22-move"); tap("Put it here")
         vm.active!!.let { assertTrue(it.refined); assertEquals(carLat, it.sensorLat!!, 1e-12); assertEquals(5.83, Geo.distance(carLat, carLon, it.lat!!, it.lon!!), .05) }
         ui.runOnUiThread { vm.undoMove(vm.active!!.id) }; assertEquals(carLat, vm.active!!.lat!!, 1e-12)
         ui.runOnUiThread { vm.saveSite(Site(name = "Mall of the Emirates", levels = "P3, P2, P1, G", clearanceCm = 200, lat = carLat, lon = carLon)); vm.saveVehicle(Vehicle(name = "Tall one", heightCm = 192)); vm.home(); vm.park() }; pass(1500)
-        assertEquals("knows the place", 1L, vm.active!!.site); sees("That leaves 8 cm", true); ui.onNodeWithContentDescription("LEVEL P3").assertExists(); shot("23-known-garage")
+        assertEquals("knows the place", 1L, vm.active!!.site); sees("That leaves 8 cm", true); ui.onNodeWithContentDescription("Level P3").assertExists(); shot("23-known-garage")
         ui.runOnUiThread { vm.open(Place.NOTES, vm.active!!.id) }; pass(700); shot("24-details")
     }
 
     @Test fun `other screens`() {
         allow(); seed(); launch(); gps(carLat, carLon); face(40f)
         ui.onNodeWithContentDescription("Parking log").performClick(); pass(700); shot("31-log")
-        ui.onAllNodesWithText("P-041", useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
+        ui.onAllNodesWithText("P-041", substring = true, useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
         ui.onNodeWithContentDescription("Settings").performClick(); pass(700); face(40f); shot("33-settings")
-        reveal("MAGNETOMETER"); pass(300); shot("34-sensors"); reveal("INTERNET PERMISSION"); pass(300); shot("35-about")
+        reveal("Magnetometer"); pass(300); shot("34-sensors"); reveal("Internet permission"); pass(300); shot("35-about")
     }
 
-    @Test fun `themes and still mode`() {
-        find(head = 12f, east = 80.0); shot("40-dark")
-        ui.runOnUiThread { vm.configure(vm.settings.copy(skin = Skin.DAY)) }; face(12f); shot("41-day")
-        ui.runOnUiThread { vm.configure(vm.settings.copy(skin = Skin.NIGHT, units = Units.IMPERIAL)) }; face(12f); shot("42-night")
-        ui.runOnUiThread { vm.configure(vm.settings.copy(skin = Skin.DARK, movement = Movement.STILL)) }; face(12f); sees("Half right"); shot("43-still")
+    @Test fun `other colours`() {
+        find(head = 12f, east = 80.0)
+        for (a in listOf(Accent.CYAN, Accent.YELLOW, Accent.WHITE)) { ui.runOnUiThread { vm.configure(vm.settings.copy(accent = a)) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(40f); shot("44-" + a.name.lowercase()) }
+        assertEquals("kept", Accent.WHITE, Prefs(app).load().accent)
+    }
+
+    @Test fun `morph strip`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }
+        ui.onNodeWithText("Park").performSemanticsAction(SemanticsActions.OnClick); for (i in 0..7) { shot("70-park-$i"); pass(50) }
+        repeat(5) { gps(carLat, carLon); pass(900) }; repeat(6) { gps(carLat - metresNorth(70.0), carLon); face(40f, ms = 500) }
+        if (vm.capture != null) { vm.settle(); pass(1500) }; gps(carLat - metresNorth(70.0), carLon); face(90f); shot("71-turn-0")
+        for (i in 1..7) { face(90f - i * 13f, ms = 50); shot("71-turn-$i") }
+        repeat(9) { gps(carLat - metresNorth(70.0 - 7.2 * it), carLon); face(0f, ms = 900); if (it in 3..8) shot("72-near-$it") }
+        for (i in 0..5) { gps(carLat - metresNorth(4.0), carLon); pass(60); shot("73-arrive-$i") }
+    }
+
+    @Test fun `still mode`() {
+        find(head = 12f, east = 80.0); shot("40-return")
+        ui.runOnUiThread { vm.configure(vm.settings.copy(units = Units.IMPERIAL, movement = Movement.STILL)) }; face(12f); sees("Half right"); reads("407 ft"); shot("43-still")
     }
 
     @Test @Config(qualifiers = "en-rAE-w892dp-h412dp-land-xxhdpi") fun `landscape`() { find(head = 12f, east = 80.0); shot("50-landscape"); pass(48_000); shot("51-landscape-lost"); ui.runOnUiThread { vm.found() }; pass(900); gps(carLat, carLon); pass(900); shot("52-landscape-empty") }

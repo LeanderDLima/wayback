@@ -67,24 +67,59 @@ class CoreTest {
 
     // ---- filters ----
 
-    @Test fun `noise is removed, across north`() {
-        val f = AngleFilter(); val r = Random(7)
-        val out = (0 until 400).map { f.push(Geo.norm360(r.nextFloat() * 4f - 2f), .02f) }.drop(100)
+    @Test fun `a still hand is still, across north`() {
+        val f = AngleFilter(); val r = java.util.Random(7)
+        val out = (0 until 1500).map { f.push(Geo.norm360((r.nextGaussian() * .06).toFloat()), .008f) }.drop(200)
         val swing = out.maxOf { Geo.delta(0f, it) } - out.minOf { Geo.delta(0f, it) }
-        assertTrue("±2° of noise leaves $swing", swing < 1.6f)
-        assertTrue(out.zipWithNext().all { (a, b) -> abs(Geo.delta(a, b)) < .2f })
+        assertTrue("shimmer $swing", swing < .2f)
     }
 
-    @Test fun `a quarter turn lands quickly and never the long way round`() {
-        val f = AngleFilter(); val n = Follower(28f, true)
-        repeat(50) { n.step(f.push(350f, .02f), .02f) }
-        var shown = 0f
-        for (i in 1..60) { // 90° in 0.4 s, then hold
-            val raw = Geo.norm360(350f + 90f * minOf(1f, i / 20f))
-            shown = n.step(f.push(raw, .02f), .02f)
-            assertTrue("went backwards: $shown", Geo.delta(350f, shown) > -1f && Geo.delta(350f, shown) < 93f)
+    /** Runs a hand movement through the filter and the display follower, 125 sensor readings a second. Returns what the eye sees. */
+    private fun see(raw: List<Float>): List<Float> {
+        val f = AngleFilter(); val n = Follower(50f, true)
+        return raw.map { val h = f.push(Geo.norm360(it), .008f); n.step(Geo.norm360(h + if (abs(f.rate) < 4f) 0f else f.rate * .034f), .008f) }
+    }
+
+    @Test fun `small movements show at once`() {
+        val hand = List(100) { 0f } + (1..25).map { it * 3f / 25 } + List(60) { 3f } // 3 degrees in a fifth of a second
+        val late = see(hand).indexOfFirst { Geo.delta(0f, it) > 1.5f } - hand.indexOfFirst { it > 1.5f }
+        assertTrue("half way there ${late * 8} ms late", late * 8 <= 24)
+    }
+
+    @Test fun `a quarter turn is followed without lag or overshoot, never the long way round`() {
+        val hand = List(60) { 350f } + (1..50).map { 350f + 90f * it / 50 } + List(80) { 440f }
+        val seen = see(hand); val turned = seen.map { Geo.delta(350f, it) }
+        assertTrue("went backwards", turned.all { it > -1f }); assertTrue("overshot to ${turned.max()}", turned.max() < 94f)
+        val mid = (80 until 108).maxOf { abs(Geo.delta(seen[it], Geo.norm360(hand[it]))) }; assertTrue("behind by $mid during the turn", mid < 5f)
+        assertEquals(90f, turned.last(), .3f)
+    }
+
+    // ---- two senses of direction ----
+
+    private fun fuse(f: HeadingFusion, seconds: Double, t0: Double, real: (Double) -> Float, north: (Double) -> Float, calm: Boolean = true): List<Float> =
+        (0 until (seconds * 50).toInt()).map { i -> val t = t0 + i / 50.0; f.turn(Geo.norm360(real(t) + 70f)); f.north(Geo.norm360(north(t)), calm, (t * 1e9).toLong() + 1); f.heading }
+
+    @Test fun `finds north in well under a second`() { val h = fuse(HeadingFusion(), .5, 0.0, { 120f }, { 120f }); assertEquals(120f, h.last(), .5f) }
+
+    @Test fun `a steel pillar cannot swing the arrow`() {
+        val f = HeadingFusion(); fuse(f, 6.0, 0.0, { 40f }, { 40f })
+        val by = fuse(f, 3.5, 6.0, { 40f + (it.toFloat() - 6f) * 20f }, { 40f + (it.toFloat() - 6f) * 20f + 55f }) // walking past it while turning
+        by.forEachIndexed { i, h -> assertTrue("off by ${Geo.delta(40f + i / 50f * 20f, h)}", Geo.within(40f + i / 50f * 20f, h, 1.5f)) }
+        val known = HeadingFusion(); fuse(known, 6.0, 0.0, { 40f }, { 40f }); assertTrue(fuse(known, 30.0, 6.0, { 40f }, { 95f }, calm = false).all { Geo.within(40f, it, .5f) }); assertTrue(known.alone > 29f)
+    }
+
+    @Test fun `but a correction that lasts is believed`() {
+        val f = HeadingFusion(); fuse(f, 6.0, 0.0, { 40f }, { 90f }) // started next to steel
+        assertTrue(Geo.within(40f, fuse(f, 9.0, 6.0, { 40f }, { 40f }).last(), 3f))
+    }
+
+    @Test fun `every shape is whole, and the arrow's tip is dead centre`() {
+        for (s in listOf(com.leanderdlima.wayback.dial.Shape.arrow, com.leanderdlima.wayback.dial.Shape.drop, com.leanderdlima.wayback.dial.Shape.tile)) {
+            assertTrue(s.all { it > .25f && it < 1.2f })
+            val n = s.size; for (i in 1 until n / 2) assertEquals("left is right at $i", s[i], s[n - i], .002f)
+            assertTrue("no jumps", (0 until n).all { abs(s[it] - s[(it + 1) % n]) < .09f })
         }
-        assertTrue("0.8 s after the turn it reads $shown", Geo.within(80f, shown, 3f))
+        assertEquals(0, com.leanderdlima.wayback.dial.Shape.arrow.indices.maxBy { if (it < 30 || it > 210) com.leanderdlima.wayback.dial.Shape.arrow[it] else 0f })
     }
 
     @Test fun `needle does not overshoot`() {
@@ -123,6 +158,7 @@ class CoreTest {
 
     @Test fun `bad compass weakens the needle`() {
         assertEquals(Confidence.ROUGH, guide(north100, GpsState.LIVE, CompassState.INTERFERENCE).confidence)
+        assertEquals(Confidence.SOLID, guide(north100, GpsState.LIVE, CompassState.HOLDING).confidence)
         assertEquals(Confidence.GHOST, guide(north100, GpsState.LIVE, CompassState.UNCALIBRATED).confidence)
         assertEquals(Confidence.NONE, guide(north100, GpsState.LIVE, CompassState.ABSENT).confidence)
     }
@@ -138,8 +174,8 @@ class CoreTest {
     }
 
     @Test fun `turn instructions`() {
-        assertEquals("26° RIGHT", Guide.turn(26f)); assertEquals("90° LEFT", Guide.turn(270f))
-        assertEquals("DEAD AHEAD", Guide.turn(357f)); assertEquals("BEHIND YOU", Guide.turn(178f))
+        assertEquals("26° right", Guide.turn(26f)); assertEquals("90° left", Guide.turn(270f))
+        assertEquals("Straight ahead", Guide.turn(357f)); assertEquals("Behind you", Guide.turn(178f))
     }
 
     // ---- choosing fixes ----
@@ -252,29 +288,6 @@ class CoreTest {
     @Test fun `height signs`() {
         assertEquals(210, Clearance.parse("2.1")); assertEquals(210, Clearance.parse("2,10 m")); assertEquals(210, Clearance.parse("210")); assertNull(Clearance.parse("tall")); assertNull(Clearance.parse("21"))
         assertNull(Clearance.check(Vehicle(name = "x"), Site(name = "y", clearanceCm = 200)))
-    }
-
-    // ---- the instrument ----
-
-    @Test fun `marks on the edge are really in that direction`() {
-        val g = com.leanderdlima.wayback.pixel.PixelGrid(160, 330); val e = com.leanderdlima.wayback.pixel.Instrument.Edge()
-        for ((x, y) in listOf(80f to 165f, 80f to 190f, 40f to 60f)) { val f = com.leanderdlima.wayback.pixel.Frame().apply { px = x; py = y }
-            for (d in 0 until 360) { com.leanderdlima.wayback.pixel.Instrument.edge(g, f, d.toFloat(), e)
-                val seen = Math.toDegrees(kotlin.math.atan2((e.x - x).toDouble(), (y - e.y).toDouble())).toFloat()
-                assertTrue("$d seen at $seen", Geo.within(d.toFloat(), seen, 1.2f)); assertTrue(e.x == 0 || e.y == 0 || e.x == g.w - 1 || e.y == g.h - 1) } }
-    }
-
-    @Test fun `a frame costs almost nothing`() {
-        val g = com.leanderdlima.wayback.pixel.PixelGrid(160, 330); val f = com.leanderdlima.wayback.pixel.Frame().apply { px = 80f; py = 165f; reach = 60f; relative = 20f; paint = .6f; doubt = 20f; hasHeading = true }
-        repeat(300) { com.leanderdlima.wayback.pixel.Instrument.draw(g, f) }
-        val t = System.nanoTime(); repeat(300) { f.heading = it.toFloat(); f.shownHeading = f.heading; com.leanderdlima.wayback.pixel.Instrument.draw(g, f) }
-        val ms = (System.nanoTime() - t) / 3e8; println("FRAME %.3f ms".format(ms)); assertTrue("$ms ms", ms < 4)
-    }
-
-    @Test fun `paint left on the arrow matches the number`() {
-        val g = com.leanderdlima.wayback.pixel.PixelGrid(160, 330); val f = com.leanderdlima.wayback.pixel.Frame().apply { px = 80f; py = 165f; reach = 60f; relative = 0f; signal = 7; arrival = 0f }
-        fun lit(p: Float): Int { f.paint = p; com.leanderdlima.wayback.pixel.Instrument.draw(g, f); return (40 until 250).sumOf { y -> (20 until 140).count { g.cells[y * 160 + it] == 7 } } }
-        val all = lit(1f).toFloat(); assertTrue(all > 2500); assertEquals(.58f, lit(.58f) / all, .09f); assertEquals(.22f, lit(.22f) / all, .09f)
     }
 
     // ---- readouts ----

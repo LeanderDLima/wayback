@@ -41,6 +41,12 @@ object Attitude {
         return Geo.norm360(Math.toDegrees(atan2(e, n).toDouble()).toFloat())
     }
 
+    /** How far the screen leans: x to the right edge, y to the top edge, each -1..1. */
+    fun lean(m: FloatArray, displayRotation: Int): Pair<Float, Float> {
+        val x = m[6]; val y = m[7]
+        return when (displayRotation) { ROT_90 -> -y to x; ROT_180 -> -x to -y; ROT_270 -> y to -x; else -> x to y }
+    }
+
     private fun smooth(x: Float): Float {
         val t = x.coerceIn(0f, 1f)
         return t * t * (3 - 2 * t)

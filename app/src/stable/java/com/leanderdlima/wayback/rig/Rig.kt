@@ -3,7 +3,7 @@ package com.leanderdlima.wayback.rig
 import android.app.Application
 import androidx.compose.runtime.Composable
 import com.leanderdlima.wayback.WaybackModel
-import com.leanderdlima.wayback.pixel.Motion
+import com.leanderdlima.wayback.dial.Motion
 import com.leanderdlima.wayback.sensor.FixSource
 import com.leanderdlima.wayback.sensor.Hardware
 import com.leanderdlima.wayback.sensor.HeadingSource

@@ -27,8 +27,13 @@ interface Compass {
     val parts: Parts
     /** Filtered heading from magnetic north. NaN until known. */
     val magnetic: Float
+    /** Degrees per second, clockwise positive. */
+    val rate: Float
+    /** How far the screen leans to the right and to the top, -1..1. */
+    val leanX: Float
+    val leanY: Float
     var displayRotation: Int
-    /** Called when the heading has moved enough to be worth drawing. */
+    /** Called when the heading or the lean has moved enough to be worth drawing. */
     var onTurn: (() -> Unit)?
     var onStep: (() -> Unit)?
     fun start()

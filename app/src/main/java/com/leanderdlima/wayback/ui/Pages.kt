@@ -1,0 +1,541 @@
+package com.leanderdlima.wayback.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings as System
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.leanderdlima.wayback.BuildConfig
+import com.leanderdlima.wayback.Place
+import com.leanderdlima.wayback.Voice
+import com.leanderdlima.wayback.WaybackModel
+import com.leanderdlima.wayback.core.CompassState
+import com.leanderdlima.wayback.core.Estimator
+import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.core.GpsState
+import com.leanderdlima.wayback.core.PlusCode
+import com.leanderdlima.wayback.core.Readout
+import com.leanderdlima.wayback.core.Units
+import com.leanderdlima.wayback.data.Accent
+import com.leanderdlima.wayback.data.Clearance
+import com.leanderdlima.wayback.data.Garage
+import com.leanderdlima.wayback.data.GarageMemory
+import com.leanderdlima.wayback.data.Limits
+import com.leanderdlima.wayback.data.Movement
+import com.leanderdlima.wayback.data.North
+import com.leanderdlima.wayback.data.Site
+import com.leanderdlima.wayback.data.Source
+import com.leanderdlima.wayback.data.Spot
+import com.leanderdlima.wayback.data.Vehicle
+import com.leanderdlima.wayback.dial.Motion
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+fun stamp(ms: Long, long: Boolean = false): String = SimpleDateFormat(if (long) "d MMM yyyy, HH:mm:ss" else "d MMM, HH:mm", Locale.ENGLISH).format(Date(ms))
+
+/** A page in the sheet: things that scroll, and one button that does not. */
+@Composable
+private fun Page(foot: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp), content = content)
+    if (foot != null) Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).navigationBarsPadding(), Arrangement.spacedBy(9.dp), content = foot)
+}
+
+// ---- log ----
+
+@Composable
+fun LogPage(vm: WaybackModel) {
+    if (vm.spots.isEmpty()) return Page {
+        Spacer(Modifier.height(40.dp))
+        Say(Voice.HISTORY_EMPTY, size = 22, weight = 600)
+        Say("Each place you park lands here, newest first. You can point the arrow back at any of them.", Modifier.padding(top = 8.dp), color = Ink.soft)
+    }
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(vm.spots, key = { it.id }) { s -> LogRow(s, Modifier.animateItem()) { vm.open(Place.RECORD, s.id) } }
+        }
+        if (vm.spots.any { !it.active }) HoldPill("Clear the log", vm::clearHistory, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).navigationBarsPadding(), danger = true)
+    }
+}
+
+@Composable
+private fun LogRow(s: Spot, modifier: Modifier, onOpen: () -> Unit) = Row(
+    modifier.fillMaxWidth().press(depth = .98f, onClick = onOpen).clip(RoundedCornerShape(22.dp)).background(if (s.active) Ink.accent.copy(alpha = .22f) else Ink.fill).padding(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    val tile = s.garage.headline()
+    if (tile != null) LevelTile(tile.second, 48.dp) else Box(Modifier.size(48.dp).background(Ink.fill, RoundedCornerShape(14.dp)), Alignment.Center) { Glyph(Icon.PIN, Ink.soft, 22.dp) }
+    Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+        Say(s.garage.rest().ifEmpty { if (tile != null) tile.first else "No garage details" }, weight = 600, size = 16, lines = 1)
+        Say("${s.serial}  ·  ${stamp(s.created)}", size = 13, color = Ink.soft, lines = 1)
+        if (s.garage.notes.isNotBlank()) Say(s.garage.notes, size = 13, color = Ink.faint, lines = 1)
+    }
+    Say(if (s.active) "Parked" else s.foundAt?.let { Readout.age(it - s.created).calm() }.orEmpty(), size = 13, weight = if (s.active) 600 else 400, color = if (s.active) Ink.accentText else Ink.faint, lines = 1)
+}
+
+@Composable
+fun RecordPage(vm: WaybackModel, id: Long) {
+    val s = vm.spot(id)
+    if (s == null) { LaunchedEffect(Unit) { if (vm.here.id == id) vm.back() }; return }
+    Page(foot = {
+        if (s.active) Pill("Way back", vm::home, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp)
+        else if (vm.active == null) Pill("Point me there", { vm.setDestination(id) }, Modifier.fillMaxWidth(), Tone.ACCENT, 56.dp)
+        else HoldPill("Point me there instead", { vm.setDestination(id) }, Modifier.fillMaxWidth(), holding = "Hold to replace ${vm.active!!.serial}", height = 56.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Pill("Edit", { vm.open(Place.NOTES, id) }, Modifier.weight(1f), height = 46.dp)
+            HoldPill("Delete", { vm.delete(id) }, Modifier.weight(1f), holding = "Hold to delete", height = 46.dp, danger = true)
+        }
+    }) {
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tile = s.garage.headline()
+            if (tile != null) { LevelTile(tile.second, 84.dp); Spacer(Modifier.width(16.dp)) }
+            Column { Say(s.serial, size = 26, weight = 600); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
+        }
+        if (s.garage.notes.isNotBlank()) Say(s.garage.notes, Modifier.padding(top = 12.dp, start = 4.dp), color = Ink.soft)
+        if (s.hasPosition) Group("Plus Code") {
+            CodeText(s.code!!, s.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 12.dp), 26)
+            CodeKeys(s.lat!!, s.lon!!, s.error, s, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        }
+        Group("When") {
+            Fact("Parked", stamp(s.created, long = true), last = s.foundAt == null)
+            if (s.foundAt != null) { Fact("Found", stamp(s.foundAt, long = true)); Fact("Stayed", Readout.age(s.foundAt - s.created).calm(), last = true) }
+        }
+        Group("Where") {
+            vm.sites.firstOrNull { it.id == s.site }?.let { Fact("Garage", it.name) }
+            vm.vehicles.firstOrNull { it.id == s.vehicle }?.let { Fact("Car", it.name) }
+            if (s.garage.entrance.isNotBlank()) Fact("Entrance", s.garage.entrance.named())
+            if (s.hasPosition) {
+                Fact("Coordinates", "${Readout.lat(s.lat!!)}\n${Readout.lon(s.lon!!)}")
+                s.accuracy?.let { Fact("GPS accuracy", Readout.error(it, vm.settings.units).calm()) }
+                if (s.refined) Fact("Moved by hand", "${Readout.distance(Geo.distance(s.sensorLat!!, s.sensorLon!!, s.lat, s.lon), 0f, vm.settings.units).toString().calm()} from GPS")
+                if (s.mock) Fact("Warning", "A fake GPS app supplied this", alarm = true)
+                Fact("Measured by", when (s.source) {
+                    Source.LAST_KNOWN -> "Last known, ${Readout.age(s.fixAgeMs).calm()} old"
+                    Source.CODE -> "A Plus Code you typed"
+                    else -> "GPS, ${s.readings} reading${if (s.readings == 1) "" else "s"}"
+                }, last = true)
+            } else Fact("Coordinates", "None", last = true)
+        }
+    }
+}
+
+// ---- garage details ----
+
+/** Everything written on the wall. Saved on every keystroke, so there is nothing to lose. */
+@Composable
+fun NotesPage(vm: WaybackModel, id: Long, onNotify: (() -> Unit) -> Unit) {
+    val spot = vm.spot(id)
+    if (spot == null) { LaunchedEffect(Unit) { vm.home() }; return }
+    var g by remember(id) { mutableStateOf(spot.garage) }
+    fun set(next: Garage) { g = next; vm.edit(id, next) }
+    val site = vm.sites.firstOrNull { it.id == spot.site }
+    Page(foot = { Pill("Done", vm::back, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp) }) {
+        val offers = remember(vm.spots.size, spot.lat, spot.lon) { GarageMemory.offers(vm.spots, spot.lat, spot.lon, id) }
+        if (offers.isNotEmpty() && g.level.isBlank() && g.zone.isBlank()) Group("Same as last time?") {
+            offers.forEachIndexed { i, o ->
+                LinkRow(o.garage.entries().joinToString("  ·  ") { if (it.first == "ENTRANCE") it.second.named() else it.second }, if (o.near) "This place" else stamp(o.from.created), last = i == offers.lastIndex) {
+                    set(g.copy(level = o.garage.level, zone = o.garage.zone, entrance = g.entrance.ifBlank { o.garage.entrance }))
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Pick("Level", g.level, site?.levelList().orEmpty().ifEmpty { LEVELS }, middle = true) { set(g.copy(level = it)) }
+        Pick("Zone", g.zone, ZONES) { set(g.copy(zone = it)) }
+        Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
+            Entry("Row", g.row, "14", Modifier.weight(1f)) { set(g.copy(row = it)) }
+            Entry("Pillar", g.pillar, "C-08", Modifier.weight(1f)) { set(g.copy(pillar = it)) }
+            Entry("Slot", g.slot, "142", Modifier.weight(1f)) { set(g.copy(slot = it)) }
+        }
+        Pick("Entrance", g.entrance, site?.doorList().orEmpty().ifEmpty { DOORS }) { set(g.copy(entrance = it)) }
+        Entry("Notes", g.notes, "Near the blue lift", notes = true) { set(g.copy(notes = it)) }
+
+        Group("Garage", if (vm.sites.isEmpty()) "Save the places you use a lot. WAYBACK then knows their levels when you park there again." else null) {
+            vm.sites.forEach { o -> LinkRow(o.name, if (o.id == site?.id) "Here" else "") { vm.useSite(id, if (o.id == site?.id) null else o.id) } }
+            if (site == null) LinkRow("Save this garage", last = true) { vm.open(Place.GARAGE, -id) } else LinkRow("Edit ${site.name}", last = true) { vm.open(Place.GARAGE, site.id) }
+        }
+        if (site != null && site.notes.isNotBlank()) Hint(site.notes, Modifier.padding(top = 8.dp))
+
+        if (vm.vehicles.isNotEmpty()) {
+            Say("Which car", Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
+            Chips(vm.vehicles.map { it.name }, vm.vehicles.firstOrNull { it.id == spot.vehicle }?.name.orEmpty(), "Car") { n -> vm.useVehicle(id, vm.vehicles.firstOrNull { it.name == n }?.id) }
+            Tight(vm, spot, Modifier.padding(top = 12.dp, start = 4.dp))
+        }
+        if (spot.active) {
+            Say("Parking ends" + (spot.remindAt?.let { " at ${stamp(it).takeLast(5)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
+            val times = listOf("Off" to 0L, "30 min" to 30L, "1 h" to 60L, "2 h" to 120L, "3 h" to 180L, "4 h" to 240L, "6 h" to 360L, "8 h" to 480L)
+            Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else "", "Reminder") { pick ->
+                val min = times.firstOrNull { it.first == pick }?.second ?: 0
+                if (min == 0L) vm.remind(id, null) else onNotify { vm.remind(id, java.lang.System.currentTimeMillis() + min * 60_000) }
+            }
+            Hint("Counted from now. You get a notification even if WAYBACK is closed. Android may deliver it a few minutes late.", Modifier.padding(top = 8.dp))
+        }
+        Group("Position", if (spot.refined) "Moved by hand. The GPS reading is kept in the record." else null) {
+            if (spot.hasPosition) {
+                CodeText(spot.code!!, spot.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 13.dp), 19)
+                Split()
+                LinkRow("Move the point", last = true) { vm.open(Place.MOVE, id) }
+            } else Fact("Coordinates", "None", last = true)
+        }
+        if (spot.active) HoldPill("Take the position again", { vm.retake(id); vm.home() }, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold, standing at the car", height = 48.dp)
+    }
+}
+
+/** A positive [id] edits a garage, zero starts an empty one, and a negative one starts from that parking record. */
+@Composable
+fun GaragePage(vm: WaybackModel, id: Long) {
+    val from = if (id < 0) vm.spot(-id) else null
+    var s by remember(id) {
+        mutableStateOf(vm.sites.firstOrNull { it.id == id } ?: Site(name = "", levels = from?.garage?.level.orEmpty(), doors = from?.garage?.entrance.orEmpty(), lat = from?.lat, lon = from?.lon))
+    }
+    var height by remember(id) { mutableStateOf(s.clearanceCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty()) }
+    Page(foot = {
+        Pill("Save garage", {
+            val key = vm.saveSite(s.copy(name = s.name.trim(), clearanceCm = Clearance.parse(height)))
+            if (from != null) vm.useSite(from.id, key)
+            vm.back()
+        }, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp, enabled = s.name.isNotBlank())
+    }) {
+        Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(14.dp)) {
+            Entry("Name", s.name, "Dubai Mall, cinema side", caps = false, max = Limits.NAME) { s = s.copy(name = it) }
+            Entry("Levels, in lift order", s.levels, "P3, P2, P1, G", max = 120) { s = s.copy(levels = it) }
+            Entry("Entrances", s.doors, "Cinema, Fashion Avenue", caps = false, max = 120) { s = s.copy(doors = it) }
+            Entry("Height limit in metres", height, "2.10", max = 6) { height = it }
+            if (height.isNotBlank() && Clearance.parse(height) == null) Say("That isn't a height.", size = 14, color = Ink.alarm)
+            Entry("Notes", s.notes, "Validate the ticket at the desk", notes = true) { s = s.copy(notes = it) }
+            Hint(if (s.lat != null) "Recognised within 400 m of ${Readout.lat(s.lat!!)}, ${Readout.lon(s.lon!!)}." else "No position yet, so you pick it by hand.")
+            vm.fix?.let { f -> if (s.lat == null) Pill("It's where I am now", { s = s.copy(lat = f.lat, lon = f.lon) }, Modifier.fillMaxWidth(), height = 46.dp) }
+            if (s.id != 0L) HoldPill("Delete garage", { vm.deleteSite(s.id); vm.back() }, Modifier.fillMaxWidth(), height = 46.dp, danger = true)
+        }
+    }
+}
+
+// ---- Plus Codes ----
+
+private fun message(lat: Double, lon: Double, accuracy: Float?, spot: Spot?) = buildString {
+    appendLine(if (spot != null) "The car is here." else "I am here.")
+    spot?.garage?.entries()?.takeIf { it.isNotEmpty() }?.let { e -> appendLine(e.joinToString(", ") { "${it.first.named()} ${it.second}" }) }
+    spot?.garage?.notes?.takeIf { it.isNotBlank() }?.let { appendLine(it) }
+    append("Plus Code ${PlusCode.encode(lat, lon)}")
+    if (accuracy != null) append(" (within ${kotlin.math.ceil(accuracy).toInt()} m)")
+    appendLine()
+    append(String.format(Locale.US, "%.5f, %.5f", lat, lon))
+}
+
+/** Copy, share, and the hand-over to a map app for walking directions. All through Android, none over the network. */
+@Composable
+fun CodeKeys(lat: Double, lon: Double, accuracy: Float?, spot: Spot?, modifier: Modifier = Modifier) {
+    val c = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1500); copied = false } }
+    Row(modifier, Arrangement.spacedBy(8.dp)) {
+        Pill(if (copied) "Copied" else "Copy", {
+            c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Plus Code", PlusCode.encode(lat, lon)))
+            copied = true
+        }, Modifier.weight(1f), height = 44.dp)
+        Pill("Share", { runCatching { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message(lat, lon, accuracy, spot)), null)) } }, Modifier.weight(1f), height = 44.dp)
+        Pill("Map", { openMap(c, lat, lon) }, Modifier.weight(1f), height = 44.dp)
+    }
+}
+
+private fun openMap(c: Context, lat: Double, lon: Double) {
+    val at = String.format(Locale.US, "%.6f,%.6f", lat, lon)
+    runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at"))) }
+}
+
+@Composable
+fun CodePage(vm: WaybackModel, id: Long) {
+    val spot = vm.spot(id)
+    val lat = spot?.lat ?: if (spot == null) vm.fix?.lat else null
+    val lon = spot?.lon ?: if (spot == null) vm.fix?.lon else null
+    val acc = if (spot != null) spot.error else vm.fix?.accuracy
+    var typed by rememberSaveable { mutableStateOf("") }
+    Page {
+        if (lat != null && lon != null) {
+            val firm = PlusCode.trusted(acc)
+            Group(
+                if (spot != null) "Your car" else "Where you are",
+                if (firm >= PlusCode.FULL_PRECISION) "Every character is within your GPS accuracy."
+                else "GPS is good to ${acc?.let { Readout.error(it, vm.settings.units).calm() } ?: "an unknown distance"}. The blurred characters are finer than that, so treat them as a guess.",
+            ) {
+                CodeText(PlusCode.encode(lat, lon), acc, Modifier.padding(start = 16.dp, top = 16.dp), 31)
+                Say("${Readout.lat(lat)}   ${Readout.lon(lon)}", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 14.dp), size = 14, color = Ink.soft)
+                CodeKeys(lat, lon, acc, spot, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+            }
+        } else Say("No position yet.", Modifier.padding(top = 20.dp, start = 4.dp), color = Ink.soft)
+        Spacer(Modifier.height(22.dp))
+        Entry("Go to a Plus Code", typed, "7HQQ5733+6C or 5733+6C", max = 60) { typed = it }
+        Found(vm, typed)
+    }
+}
+
+@Composable
+private fun Found(vm: WaybackModel, typed: String) {
+    if (typed.isBlank()) return Hint("Any Plus Code from a map app or a friend. Short ones need a position nearby to complete them.", Modifier.padding(top = 10.dp))
+    val c = PlusCode.clean(typed)
+    val near = vm.fix?.let { it.lat to it.lon } ?: vm.active?.takeIf { it.hasPosition }?.let { it.lat!! to it.lon!! }
+    val full = when {
+        PlusCode.isFull(c) -> c
+        PlusCode.isShort(c) && near != null -> PlusCode.recover(c, near.first, near.second)
+        else -> null
+    } ?: return Say(if (PlusCode.isShort(c)) "A short code. There is no position to complete it with." else "Not a Plus Code yet.", Modifier.padding(top = 10.dp, start = 4.dp), size = 14, color = Ink.alarm)
+    val a = PlusCode.decode(full)
+    Group {
+        Fact("Full code", full)
+        Fact("Covers", PlusCode.cellMetres(a.length).let { if (it < 1000) "${if (it < 10) String.format(Locale.US, "%.1f", it) else it.roundToInt().toString()} m across" else "${(it / 1000).roundToInt()} km across" }, last = vm.fix == null)
+        vm.fix?.let { f -> Fact("From here", "${Readout.distance(Geo.distance(f.lat, f.lon, a.lat, a.lon), 0f, vm.settings.units).toString().calm()} ${Geo.cardinal(Geo.bearing(f.lat, f.lon, a.lat, a.lon))}", last = true) }
+    }
+    Spacer(Modifier.height(12.dp))
+    when {
+        a.length < 8 -> Hint("This code covers a whole region. It needs more characters before an arrow makes sense.")
+        vm.active != null -> { HoldPill("Point me there", { vm.goToCode(full) }, Modifier.fillMaxWidth(), holding = "Hold to replace ${vm.active!!.serial}", height = 54.dp); Hint("Your parked car moves to the log, where you can bring it back.", Modifier.padding(top = 8.dp)) }
+        else -> Pill("Point me there", { vm.goToCode(full) }, Modifier.fillMaxWidth(), Tone.ACCENT, 54.dp)
+    }
+}
+
+/** Moving the point by hand on a metre grid. A real map would need the internet, which WAYBACK cannot reach. */
+@Composable
+fun MovePage(vm: WaybackModel, id: Long) {
+    val spot = vm.spot(id)
+    if (spot == null || !spot.hasPosition) { LaunchedEffect(Unit) { vm.back() }; return }
+    val baseLat = spot.sensorLat ?: spot.lat!!
+    val baseLon = spot.sensorLon ?: spot.lon!!
+    val kx = Estimator.METRES * cos(Math.toRadians(baseLat))
+    var east by remember { mutableDoubleStateOf((spot.lon!! - baseLon) * kx) }
+    var north by remember { mutableDoubleStateOf((spot.lat!! - baseLat) * Estimator.METRES) }
+    var zoom by remember { mutableIntStateOf(1) }
+    val across = listOf(20f, 50f, 120f)[zoom]
+    val lat = baseLat + north / Estimator.METRES
+    val lon = baseLon + east / kx
+    fun nudge(n: Int, e: Int) { north += n; east += e }
+    Page(foot = { Pill("Put it here", { vm.movePoint(id, lat, lon); vm.back() }, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp) }) {
+        Canvas(
+            Modifier.padding(top = 10.dp).fillMaxWidth().height(310.dp).clip(RoundedCornerShape(26.dp)).background(Ink.fill)
+                .semantics { contentDescription = "Grid, ${across.toInt()} metres across. The car is ${north.roundToInt()} metres north and ${east.roundToInt()} metres east of the GPS reading. Use the buttons below to move it." }
+                .pointerInput(across) { detectDragGestures { change, drag -> change.consume(); east += drag.x / size.width * across; north -= drag.y / size.width * across } },
+        ) {
+            val m = size.width / across
+            val step = if (across > 60) 10 else 5
+            val c = center
+            var k = 0
+            while (k * step * m < size.width) {
+                for (s in listOf(-1, 1)) {
+                    val d = k * step * m * s
+                    if (c.x + d in 0f..size.width) drawLine(Ink.line, Offset(c.x + d, 0f), Offset(c.x + d, size.height), 1f)
+                    if (c.y + d in 0f..size.height) drawLine(Ink.line, Offset(0f, c.y + d), Offset(size.width, c.y + d), 1f)
+                }
+                k++
+            }
+            drawCircle(Color.White, (spot.accuracy ?: 0f) * m, c, alpha = .06f)
+            drawCircle(Ink.faint, (spot.accuracy ?: 0f) * m, c, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
+            drawCircle(Ink.faint, 3.dp.toPx(), c)
+            vm.fix?.let { f ->
+                val p = Offset(c.x + ((f.lon - baseLon) * kx * m).toFloat(), c.y - ((f.lat - baseLat) * Estimator.METRES * m).toFloat())
+                if (p.x in 0f..size.width && p.y in 0f..size.height) { drawCircle(Color.White, 12.dp.toPx(), p, alpha = .18f); drawCircle(Color.White, 5.dp.toPx(), p) }
+            }
+            val b = Offset(c.x + (east * m).toFloat(), c.y - (north * m).toFloat())
+            drawCircle(Brush.radialGradient(listOf(Ink.accent.copy(alpha = .6f), Color.Transparent), b, 40.dp.toPx()), 40.dp.toPx(), b)
+            drawRoundRect(Ink.accent, b - Offset(13.dp.toPx(), 13.dp.toPx()), Size(26.dp.toPx(), 26.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()))
+            drawRoundRect(Ink.onAccent, b - Offset(6.dp.toPx(), 3.dp.toPx()), Size(12.dp.toPx(), 6.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 4.dp), Arrangement.SpaceBetween) {
+            Say("North is up", size = 13, color = Ink.faint)
+            Say("${Readout.distance(Geo.distance(baseLat, baseLon, lat, lon), 0f, vm.settings.units).toString().calm()} from GPS", size = 13, color = Ink.faint)
+        }
+        Segments(listOf("20 m", "50 m", "120 m"), zoom, { zoom = it })
+        Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(8.dp)) {
+            for ((n, dn, de) in listOf(Triple("N 1 m", 1, 0), Triple("S 1 m", -1, 0), Triple("E 1 m", 0, 1), Triple("W 1 m", 0, -1))) Pill(n, { nudge(dn, de) }, Modifier.weight(1f), height = 46.dp)
+        }
+        Say(PlusCode.encode(lat, lon), Modifier.padding(top = 16.dp, start = 4.dp), size = 22, weight = 600)
+        Hint("Drag on the grid. The dashed circle is how far off GPS could have been, and that first reading is kept. There's no map because maps need the internet.", Modifier.padding(top = 4.dp))
+        var code by remember { mutableStateOf("") }
+        Spacer(Modifier.height(14.dp))
+        Entry("Or paste a Plus Code from a map app", code, "Full or short", max = 60) { t ->
+            code = t
+            val k = PlusCode.clean(t)
+            val full = if (PlusCode.isFull(k)) k else if (PlusCode.isShort(k)) PlusCode.recover(k, baseLat, baseLon) else null
+            full?.let(PlusCode::decode)?.takeIf { it.length >= 10 }?.let { north = (it.lat - baseLat) * Estimator.METRES; east = (it.lon - baseLon) * kx }
+        }
+        if (spot.refined) Pill("Back to what GPS said", { vm.undoMove(id); vm.back() }, Modifier.fillMaxWidth().padding(top = 12.dp), height = 46.dp)
+    }
+}
+
+// ---- settings ----
+
+@Composable
+fun SettingsPage(vm: WaybackModel, motion: Motion, onAllow: () -> Unit, onNotify: (() -> Unit) -> Unit) {
+    val context = LocalContext.current
+    val s = vm.settings
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::import) }
+    Page {
+        Group("Colour") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp), Arrangement.SpaceBetween) {
+                Accent.entries.forEach { a ->
+                    val on = a == s.accent
+                    val ring by animateFloatAsState(if (on) 1f else 0f, spring(.6f, 420f), label = "ring")
+                    Canvas(Modifier.size(32.dp).press(depth = .8f) { vm.configure(s.copy(accent = a)) }.semantics { contentDescription = a.name.named() + if (on) ", selected" else "" }) {
+                        val c = Color(a.argb)
+                        drawCircle(c, size.minDimension / 2 * (1f - .34f * ring))
+                        if (ring > .01f) drawCircle(c, size.minDimension / 2 - 1.dp.toPx(), alpha = ring.coerceIn(0f, 1f), style = Stroke(2.dp.toPx()))
+                    }
+                }
+            }
+        }
+        Group("Display", "Still shows eight fixed directions with nothing moving. It switches on by itself if Android's animations are off.") {
+            Column(Modifier.padding(12.dp), Arrangement.spacedBy(9.dp)) {
+                Segments(listOf("Metres", "Feet"), s.units.ordinal, { vm.configure(s.copy(units = Units.entries[it])) })
+                Segments(listOf("Moving", "Still"), s.movement.ordinal, { vm.configure(s.copy(movement = Movement.entries[it])) })
+                Segments(listOf("True north", "Magnetic"), s.north.ordinal, { vm.configure(s.copy(north = North.entries[it])) })
+            }
+        }
+        Group("While parked", "Shows your level and how long you've been parked. Nothing runs in the background for it.") {
+            Box(Modifier.padding(12.dp)) {
+                Segments(listOf("Quiet", "Notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
+            }
+        }
+        Group("Garages") {
+            vm.sites.forEach { g -> LinkRow(g.name, g.clearanceCm?.let { Clearance.metres(it).calm() }.orEmpty()) { vm.open(Place.GARAGE, g.id) } }
+            LinkRow("Add a garage", last = true) { vm.open(Place.GARAGE) }
+        }
+        Vehicles(vm)
+        Group("Compass", "Keep away from cars, pillars and magnetic cases while you do it.") {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Eight(Modifier.size(56.dp, 92.dp))
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    Say(Voice.compass(vm.heading.state), size = 17, weight = 600, color = if (vm.heading.state == CompassState.UNCALIBRATED || vm.heading.state == CompassState.INTERFERENCE) Ink.alarm else Ink.white)
+                    Say("To calibrate, draw a slow figure eight, tilting your wrist as you go. Four or five passes is enough.", Modifier.padding(top = 3.dp), size = 14, color = Ink.soft)
+                }
+            }
+        }
+        Group("Sensors") {
+            val p = vm.compass.parts
+            Fact("Direction from", when (p.method) { "GYRO + NORTH" -> "Gyroscope and north"; "NONE" -> "Nothing"; else -> p.method.named() }, alarm = p.method == "NONE")
+            Fact("Magnetometer", fitted(p.magnetometer), alarm = !p.magnetometer)
+            Fact("Magnetic field", vm.heading.fieldUt?.let { "${it.toInt()} µT" } ?: "Not known", alarm = vm.heading.state == CompassState.INTERFERENCE)
+            Fact("Gyroscope", fitted(p.gyroscope))
+            Fact("Accelerometer", fitted(p.accelerometer))
+            Fact("GPS receiver", fitted(vm.positions.hasGps), alarm = !vm.positions.hasGps)
+            vm.sats?.let { (used, heard) -> Fact("Satellites", "$used used, $heard heard") }
+            vm.declination?.let { Fact("Magnetic declination", String.format(Locale.US, "%.1f° %s", abs(it), if (it >= 0) "east" else "west")) }
+            Fact("Drawing the dial", if (motion.drawNs == 0L) "Not measured" else String.format(Locale.US, "%.2f ms", motion.drawNs / 1e6), last = true)
+        }
+        val gate = vm.gps.takeIf { it == GpsState.NO_PERMISSION || it == GpsState.APPROXIMATE || it == GpsState.OFF }
+        Group("Location", "Used to save your spot and point back to it, only while WAYBACK is on screen. Never in the background.") {
+            Fact("Access", when (gate) { null -> "Precise, while open"; GpsState.OFF -> "Phone location is off"; else -> Voice.gps(gate) }, alarm = gate != null, last = gate == null)
+            if (gate != null) LinkRow(if (gate == GpsState.OFF) "Open location settings" else "Allow precise location", last = true) {
+                if (gate == GpsState.OFF) runCatching { context.startActivity(Intent(System.ACTION_LOCATION_SOURCE_SETTINGS)) } else onAllow()
+            }
+        }
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file that also shows where you parked.") {
+            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json") } }
+            LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) } }
+        }
+        HoldPill("Erase everything", vm::eraseEverything, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold to erase", danger = true)
+        var taps by remember { mutableIntStateOf(0) }
+        Group("About", Voice.plate[(taps / 3) % Voice.plate.size]) {
+            Row(Modifier.fillMaxWidth().press(depth = .985f) { taps++ }.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Wordmark(parked = vm.active != null); Say(BuildConfig.VERSION_NAME, color = Ink.soft) }
+            Split()
+            Fact("Internet permission", "None")
+            Fact("Accounts, ads, tracking", "None")
+            Fact("Licence", "GPL-3.0")
+            Fact("Fonts", "Inter Tight, Departure Mono", last = true)
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+private fun fitted(yes: Boolean) = if (yes) "Fitted" else "Not fitted"
+
+@Composable
+private fun Vehicles(vm: WaybackModel) {
+    var draft by remember { mutableStateOf<Vehicle?>(null) }
+    var height by remember { mutableStateOf("") }
+    fun edit(v: Vehicle) { draft = v; height = v.heightCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty() }
+    Group("Cars", "Give a car and a garage their heights, and WAYBACK warns you when it's tight.") {
+        vm.vehicles.forEach { v -> LinkRow(v.name, listOfNotNull(v.plate.ifBlank { null }, v.heightCm?.let { Clearance.metres(it).calm() }).joinToString(", ")) { edit(v) } }
+        val d = draft
+        if (d == null) LinkRow("Add a car", last = true) { edit(Vehicle(name = "")) }
+        else Column(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
+            Entry("Name", d.name, "The white one", caps = false, max = Limits.NAME) { draft = d.copy(name = it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Entry("Plate", d.plate, "Optional", Modifier.weight(1f)) { draft = d.copy(plate = it) }
+                Entry("Height in metres", height, "1.65", Modifier.weight(1f), max = 6) { height = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill("Cancel", { draft = null }, Modifier.weight(1f), height = 46.dp)
+                Pill("Save", { vm.saveVehicle(d.copy(name = d.name.trim(), heightCm = Clearance.parse(height))); draft = null }, Modifier.weight(1f), Tone.WHITE, 46.dp, enabled = d.name.isNotBlank())
+            }
+            if (d.id != 0L) HoldPill("Delete car", { vm.deleteVehicle(d.id); draft = null }, Modifier.fillMaxWidth(), height = 46.dp, danger = true)
+        }
+    }
+}
+
+@Composable
+private fun Eight(modifier: Modifier) = Canvas(modifier) {
+    val n = 64
+    var last: Offset? = null
+    for (i in 0..n) {
+        val t = 2 * PI * i / n
+        val p = Offset(center.x + (size.width / 2 - 4) * sin(2 * t).toFloat() * .8f, center.y + (size.height / 2 - 4) * cos(t).toFloat())
+        last?.let { drawLine(if (i < 14) Ink.accent else Color.White.copy(alpha = .35f), it, p, 3.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
+        last = p
+    }
+}

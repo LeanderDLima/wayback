@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** MAIN is the instrument. Everything else is a drawer that opens from it. */
+/** There is one screen, MAIN. Everything else is a sheet that slides over it. */
 enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
@@ -92,6 +92,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** The screen stays lit only while the phone is being used to walk somewhere. */
     var busy by mutableStateOf(false); private set
 
+    /** Called on every step the phone feels. */
+    var onStride: (() -> Unit)? = null
+
     /** Something moved. The drawing loop sleeps until this says otherwise. */
     val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -133,6 +136,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var lastUseHeading = Float.NaN
 
     init {
+        com.leanderdlima.wayback.ui.Ink.tint(settings.accent.argb)
         viewModelScope.launch { positions.fix.collect { onFix(it) } }
         viewModelScope.launch { positions.sats.collect { sats = it } }
         viewModelScope.launch { compass.status.collect { heading = it; refresh() } }
@@ -173,8 +177,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS -> { positions.stop(); compass.start() }
-            Place.LOG, Place.RECORD, Place.GARAGE -> { positions.stop(); compass.stop() }
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE -> { positions.stop(); compass.start() }
         }
         refresh()
     }
@@ -217,7 +220,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
             capture = it.copy(steps = n)
             if (n >= CapturePolicy.WALKED_OFF) endCapture()
         }
+        onStride?.invoke()
         val base = realFix ?: return
+        val h = course() ?: trueHeading()
+        // Between two GPS readings the distance still counts down with your feet. The next reading corrects it.
+        if (capture == null && gps == GpsState.LIVE && !h.isNaN() && base.ageMs(lastUse) < 3_000) {
+            realFix = (smoother.walk(h, DeadReckoner.STRIDE) ?: base).also(reckoner::anchor)
+            refresh()
+        }
         if (base.ageMs(lastUse) > 3_000 && heading.state != CompassState.TILT && heading.state != CompassState.UNCALIBRATED) {
             reckoner.step(trueHeading())
             refresh()
@@ -328,7 +338,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         store.activate(c.previousActive?.takeIf { p -> spots.any { it.id == p } })
         home()
         reload()
-        notice = "SAVE UNDONE."
+        notice = "Undone. Nothing was saved."
     }
 
     /** The driver is done at the car. From here the instrument points back. */
@@ -387,13 +397,13 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         store.eraseEverything(); prefs.erase()
         capture = null
         positions.clear()
-        settings = prefs.load()
+        configure(prefs.load())
         home()
         reload()
         notice = Voice.ERASED
     }
 
-    fun configure(s: Settings) { settings = s; prefs.save(s); watch(); wake.trySend(Unit) }
+    fun configure(s: Settings) { settings = s; com.leanderdlima.wayback.ui.Ink.tint(s.accent.argb); prefs.save(s); watch(); wake.trySend(Unit) }
 
     private fun save(s: Spot) { store.update(s); reload() }
 
@@ -414,7 +424,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun export(to: Uri) = file { resolver ->
         val text = Archive.write(spots, sites, vehicles)
         (resolver.openOutputStream(to, "wt") ?: error("no stream")).use { it.write(text.toByteArray()) }
-        "EXPORTED ${spots.size} RECORDS."
+        "Exported ${spots.size} records."
     }
 
     fun import(from: Uri) = file { resolver ->
@@ -425,14 +435,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         c.sites.filter { it.name !in names }.forEach { store.save(it) }
         val cars = vehicles.map { it.name to it.plate }.toSet()
         c.vehicles.filter { (it.name to it.plate) !in cars }.forEach { store.save(it) }
-        if (added == 0) "NO NEW RECORDS IN THAT FILE." else "IMPORTED $added RECORDS."
+        if (added == 0) "No new records in that file." else "Imported $added records."
     }
 
     private fun file(work: (android.content.ContentResolver) -> String) {
         viewModelScope.launch {
             fileResult = withContext(Dispatchers.IO) {
                 runCatching { work(getApplication<Application>().contentResolver) }.getOrElse {
-                    if (it is IllegalArgumentException) "THAT IS NOT A WAYBACK FILE." else "COULD NOT USE THAT FILE. NOTHING CHANGED."
+                    if (it is IllegalArgumentException) "That is not a WAYBACK file." else "Could not use that file. Nothing changed."
                 }
             }
             reload()

@@ -9,11 +9,12 @@ import kotlin.math.sqrt
  */
 enum class Confidence { SOLID, ROUGH, GHOST, NONE }
 
-enum class CompassState { ABSENT, WAITING, OK, ROUGH, UNCALIBRATED, INTERFERENCE, TILT, GPS_COURSE }
+/** HOLDING: the magnetic field is disturbed, and the gyroscope is carrying the direction meanwhile. */
+enum class CompassState { ABSENT, WAITING, OK, ROUGH, UNCALIBRATED, INTERFERENCE, HOLDING, TILT, GPS_COURSE }
 
 enum class Reason {
     NONE, NO_COORDS, NO_PERMISSION, APPROXIMATE, OFF, ABSENT, SEARCHING, STALE, ESTIMATED, INSIDE_MARGIN, WEAK,
-    NO_COMPASS, CALIBRATE, INTERFERENCE, TILT, ARRIVED
+    NO_COMPASS, CALIBRATE, INTERFERENCE, HOLDING, TILT, ARRIVED
 }
 
 data class Guidance(
@@ -60,7 +61,7 @@ object Guide {
         val d = Geo.distance(fix.lat, fix.lon, targetLat, targetLon)
         val b = Geo.bearing(fix.lat, fix.lon, targetLat, targetLon)
         val positionDoubt = Geo.bearingDoubt(d, margin.toDouble())
-        val compassDoubt = headingErrorDeg ?: 0f
+        val compassDoubt = (headingErrorDeg ?: 0f) + if (compass == CompassState.HOLDING) 5f else 0f
         val doubt = (positionDoubt + compassDoubt).coerceAtMost(180f)
 
         // Arrival needs a fresh, tight fix. A bad one can sit on top of the car by pure luck.
@@ -88,6 +89,7 @@ object Guide {
             compass == CompassState.UNCALIBRATED -> Reason.CALIBRATE
             compass == CompassState.INTERFERENCE -> Reason.INTERFERENCE
             gps == GpsState.WEAK -> Reason.WEAK
+            compass == CompassState.HOLDING -> Reason.HOLDING
             else -> Reason.NONE
         }
         return Guidance(gps, compass, d, b, margin, doubt, confidence, arrived, reason)
@@ -103,14 +105,14 @@ object Guide {
         else -> Reason.SEARCHING
     }
 
-    /** "26° RIGHT". [relative] is target bearing minus heading. */
+    /** "26° right". [relative] is target bearing minus heading. */
     fun turn(relative: Float): String {
         val d = Geo.delta(0f, relative)
         val a = Math.round(abs(d))
         return when {
-            a <= 6 -> "DEAD AHEAD"
-            a >= 165 -> "BEHIND YOU"
-            else -> "$a° ${if (d > 0) "RIGHT" else "LEFT"}"
+            a <= 6 -> "Straight ahead"
+            a >= 165 -> "Behind you"
+            else -> "$a° ${if (d > 0) "right" else "left"}"
         }
     }
 }

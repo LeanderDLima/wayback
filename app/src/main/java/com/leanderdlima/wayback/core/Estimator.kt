@@ -61,5 +61,13 @@ class Smoother {
         return f.copy(lat = p.lat + k * (f.lat - p.lat), lon = p.lon + k * (f.lon - p.lon)).also { fix = it }
     }
 
+    /** A step was felt between two readings: move now, and let the next reading have the last word. */
+    fun walk(heading: Float, metres: Double): Fix? {
+        val p = fix ?: return null
+        val a = Math.toRadians(heading.toDouble())
+        variance += .4
+        return p.copy(lat = p.lat + metres * cos(a) / Estimator.METRES, lon = p.lon + metres * kotlin.math.sin(a) / (Estimator.METRES * cos(Math.toRadians(p.lat)))).also { fix = it }
+    }
+
     private companion object { const val WALK = 2.6 }
 }

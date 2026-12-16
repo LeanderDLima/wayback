@@ -8,108 +8,103 @@ import com.leanderdlima.wayback.core.Readout
 import com.leanderdlima.wayback.core.Reason
 import com.leanderdlima.wayback.core.Units
 
-/** Every line the instrument says, in one file. Change the personality here. */
+/** Every line the app says, in one file. Change the personality here. */
 object Voice {
-    // Nothing parked
     private val idle = listOf(
-        "BAY IS EMPTY.",
-        "YOU WILL NOT REMEMBER. THAT IS FINE.",
-        "IT WAS NEAR A PILLAR. THEY ALL ARE.",
-        "READY WHEN YOU ARE.",
-        "LEVEL BLUE IS NOT A LEVEL. CHECK THE SIGN.",
+        "Ready when you are.",
+        "You will not remember. That's fine.",
+        "It was near a pillar. They all are.",
+        "“Level blue” is not a level. Check the sign.",
+        "Park. I'll do the remembering.",
     )
+
     fun idle(seed: Int, gps: GpsState): String = when (gps) {
-        GpsState.SEARCHING -> "SEEKING SKY."
-        GpsState.WEAK -> "ROUGH FIX. YOU CAN STILL PARK ON IT."
-        GpsState.NO_PERMISSION -> "PARK ASKS FOR LOCATION ONCE. NOTES WORK WITHOUT IT."
-        GpsState.OFF -> "PHONE LOCATION IS OFF. NOTES STILL WORK."
-        GpsState.APPROXIMATE -> "APPROXIMATE LOCATION CANNOT FIND A CAR."
-        GpsState.STALE -> "LOST THE SKY. PARK KEEPS THE LAST GOOD POSITION."
+        GpsState.SEARCHING -> "Looking for satellites."
+        GpsState.WEAK -> "A rough fix. You can still park on it."
+        GpsState.NO_PERMISSION -> "Park asks for location once. Notes work without it."
+        GpsState.OFF -> "Your phone's location is off. Notes still work."
+        GpsState.APPROXIMATE -> "Approximate location can't find a car."
+        GpsState.STALE -> "Lost the satellites. Park keeps the last good position."
+        GpsState.ABSENT -> "No GPS in this device. Notes still work."
         else -> idle[Math.floorMod(seed, idle.size)]
     }
 
-    // Status words
     fun gps(s: GpsState) = when (s) {
-        GpsState.NO_PERMISSION -> "NOT ALLOWED"
-        GpsState.APPROXIMATE -> "APPROX ONLY"
-        GpsState.OFF -> "OFF"
-        GpsState.ABSENT -> "NONE"
-        GpsState.SEARCHING -> "SEARCHING"
-        GpsState.LIVE -> "ACTIVE"
-        GpsState.WEAK -> "WEAK"
-        GpsState.STALE -> "LOST"
-        GpsState.ESTIMATED -> "STEPS ONLY"
+        GpsState.NO_PERMISSION -> "Not allowed"
+        GpsState.APPROXIMATE -> "Approximate only"
+        GpsState.OFF -> "Off"
+        GpsState.ABSENT -> "None"
+        GpsState.SEARCHING -> "Searching"
+        GpsState.LIVE -> "Good"
+        GpsState.WEAK -> "Weak"
+        GpsState.STALE -> "Lost"
+        GpsState.ESTIMATED -> "Steps only"
     }
 
     fun compass(s: CompassState) = when (s) {
-        CompassState.ABSENT -> "NONE"
-        CompassState.WAITING -> "WAKING"
-        CompassState.OK -> "OK"
-        CompassState.ROUGH -> "ROUGH"
-        CompassState.UNCALIBRATED -> "CALIBRATE"
-        CompassState.INTERFERENCE -> "DISTURBED"
-        CompassState.TILT -> "HOLD FLAT"
-        CompassState.GPS_COURSE -> "GPS COURSE"
+        CompassState.ABSENT -> "None"
+        CompassState.WAITING -> "Waking"
+        CompassState.OK -> "Good"
+        CompassState.ROUGH -> "Rough"
+        CompassState.UNCALIBRATED -> "Needs calibration"
+        CompassState.INTERFERENCE -> "Disturbed"
+        CompassState.HOLDING -> "Steady on gyro"
+        CompassState.TILT -> "Hold it flatter"
+        CompassState.GPS_COURSE -> "From GPS"
     }
 
-    // Find screen
+    /** [title] goes in the capsule at the top, [detail] under the number. */
     data class Alert(val title: String, val detail: String, val grave: Boolean)
 
     fun alert(g: Guidance, units: Units, fixAgeMs: Long?, steps: Int = 0): Alert? {
-        val m = g.margin?.let { Readout.error(it, units) }.orEmpty()
+        val m = g.margin?.let { Readout.error(it, units).lowercase() }.orEmpty()
         return when (g.reason) {
             Reason.NONE, Reason.ARRIVED -> null
-            Reason.NO_COORDS -> Alert("NO COORDINATES ON THIS RECORD", "Saved without GPS. Follow the garage notes below.", true)
-            Reason.NO_PERMISSION -> Alert("LOCATION NOT ALLOWED", "The arrow needs it. Your garage notes don't.", true)
-            Reason.APPROXIMATE -> Alert("ONLY APPROXIMATE LOCATION", "That is off by a kilometre or more. Allow precise location to use the arrow.", true)
-            Reason.OFF -> Alert("LOCATION IS OFF", "Switch it on in your phone's quick settings.", true)
-            Reason.ABSENT -> Alert("NO GPS HARDWARE", "This device can only keep garage notes.", true)
-            Reason.SEARCHING -> Alert("SEEKING SKY", "No position yet. Indoors this may never arrive, so use the notes below.", false)
-            Reason.STALE -> Alert("SIGNAL LOST / ${Readout.age(fixAgeMs ?: 0)} AGO", "Showing your last known position. Don't trust the arrow.", true)
-            Reason.ESTIMATED -> Alert("NO GPS / COUNTING STEPS", "$steps steps from your last fix, now $m. It gets less sure as you walk.", true)
-            Reason.INSIDE_MARGIN -> Alert("INSIDE THE ERROR CIRCLE / $m", "The car is somewhere close. GPS cannot point any finer than this.", false)
-            Reason.WEAK -> Alert("WEAK SIGNAL / $m", "Good for a general direction. Trust the garage notes more.", true)
-            Reason.NO_COMPASS -> Alert("NO COMPASS IN THIS PHONE", "Walk a few steps and GPS will work out your direction.", true)
-            Reason.CALIBRATE -> Alert("COMPASS NEEDS CALIBRATION", "Draw a slow figure eight with the phone, a few times.", true)
-            Reason.INTERFERENCE -> Alert("MAGNETIC INTERFERENCE", "Steel or a magnetic case nearby. Step away from cars and pillars.", true)
-            Reason.TILT -> Alert("HOLD THE PHONE FLATTER", "Screen up, top edge pointing away from you.", false)
+            Reason.NO_COORDS -> Alert("Notes only", "Saved without GPS. Look for the level.", true)
+            Reason.NO_PERMISSION -> Alert("Location not allowed", "The arrow needs it. Your notes don't.", true)
+            Reason.APPROXIMATE -> Alert("Approximate location", "That's off by a kilometre. Allow precise location for the arrow.", true)
+            Reason.OFF -> Alert("Location is off", "Switch it on in your phone's quick settings.", true)
+            Reason.ABSENT -> Alert("No GPS here", "This device can only keep notes.", true)
+            Reason.SEARCHING -> Alert("Finding you", "Indoors this may never arrive. The level is what counts.", false)
+            Reason.STALE -> Alert("Signal lost ${Readout.age(fixAgeMs ?: 0).lowercase()} ago", "Last known direction. Don't trust the arrow.", true)
+            Reason.ESTIMATED -> Alert("No GPS, counting steps", "$steps steps since the last fix, so $m. Less sure as you walk.", true)
+            Reason.INSIDE_MARGIN -> Alert("Very close, $m", "GPS can't point any finer than this. Look around.", false)
+            Reason.WEAK -> Alert("Weak signal, $m", "Rough direction only. Trust the level more.", true)
+            Reason.NO_COMPASS -> Alert("No compass", "Walk a few steps and GPS works out your direction.", true)
+            Reason.CALIBRATE -> Alert("Compass needs calibration", "Draw a slow figure eight with the phone.", true)
+            Reason.INTERFERENCE -> Alert("Magnetic interference", "Steel or a magnetic case. Step away from cars and pillars.", true)
+            Reason.HOLDING -> Alert("Steel nearby", "Holding steady on the gyroscope.", false)
+            Reason.TILT -> Alert("Hold it flatter", "Screen up, top edge pointing away from you.", false)
         }
     }
 
-    fun console(g: Guidance, aligned: Boolean): String = when {
-        g.arrived -> "THIS IS THE PLACE, GIVE OR TAKE. USE YOUR EYES."
-        g.reason == Reason.NO_COORDS -> "I KNOW THE LEVEL. YOU KNOW THE REST."
-        g.reason == Reason.SEARCHING -> "LISTENING."
-        g.reason == Reason.STALE -> "CONCRETE IS THICK."
-        g.reason == Reason.ESTIMATED -> "FEELING MY WAY ALONG THE WALL."
-        g.reason == Reason.INTERFERENCE -> "SOMETHING METAL IS LYING TO ME."
-        g.confidence == Confidence.GHOST || g.confidence == Confidence.NONE -> "NOT SURE. NOT PRETENDING."
-        g.confidence == Confidence.ROUGH -> "ROUGHLY THAT WAY."
-        aligned -> "ON HEADING. WALK."
-        else -> "TURN UNTIL THE ARROW POINTS UP."
+    fun guide(g: Guidance, aligned: Boolean): String = when {
+        g.arrived -> "This is the place, give or take."
+        g.confidence == Confidence.ROUGH -> "Roughly that way."
+        aligned -> "Keep going."
+        else -> "Straight line, not a walking route."
     }
 
-    // Record screen
     fun capture(phase: Capture.Phase, gps: GpsState, walked: Boolean, hasPosition: Boolean): String = when {
-        phase == Capture.Phase.LOCKED && walked -> "YOU WALKED OFF, SO I STOPPED THERE. RECORDED."
-        phase == Capture.Phase.LOCKED -> "POSITION RECORDED. COORDINATES STORED LOCALLY."
-        gps == GpsState.OFF -> "PHONE LOCATION IS OFF. WRITE DOWN THE LEVEL."
-        gps == GpsState.NO_PERMISSION || gps == GpsState.APPROXIMATE -> "NO LOCATION ACCESS. WRITE DOWN THE LEVEL."
-        phase == Capture.Phase.REFINING -> "SAVED. STAND STILL AND IT GETS SHARPER."
-        phase == Capture.Phase.NO_SKY && hasPosition -> "KEPT THE LAST GOOD POSITION FROM THE WAY IN."
-        phase == Capture.Phase.NO_SKY -> "NO SKY DOWN HERE. THE LEVEL MATTERS MOST."
-        else -> "SEEKING SKY. WRITE DOWN THE LEVEL MEANWHILE."
+        phase == Capture.Phase.LOCKED && walked -> "You walked off, so I stopped there."
+        phase == Capture.Phase.LOCKED -> "Position recorded. Stored on this phone."
+        gps == GpsState.OFF -> "Your phone's location is off. Add the level."
+        gps == GpsState.NO_PERMISSION || gps == GpsState.APPROXIMATE -> "No location access. Add the level."
+        phase == Capture.Phase.REFINING -> "Saved. Stand still and it gets sharper."
+        phase == Capture.Phase.NO_SKY && hasPosition -> "Kept the last good position from the way in."
+        phase == Capture.Phase.NO_SKY -> "No signal down here. The level matters most."
+        else -> "Looking for satellites. Add the level meanwhile."
     }
 
-    fun found(parkedMs: Long) = "CAR FOUND. ${Readout.clock(parkedMs)}. RECORD FILED."
-    const val HISTORY_EMPTY = "NO RECORDS. SUSPICIOUSLY CLEAN."
-    const val ERASED = "MEMORY ERASED. WE NEVER MET."
+    fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."
+    const val HISTORY_EMPTY = "Nothing here. Suspiciously clean."
+    const val ERASED = "Everything erased. We never met."
 
-    /** Tap the serial plate in settings. */
+    /** Tap the name in settings. */
     val plate = listOf(
-        "STILL A COMPASS.",
-        "IT DOES ONE THING.",
-        "NO, IT CANNOT FIND YOUR KEYS.",
-        "THE CAR IS WHERE YOU LEFT IT. THAT WAS NEVER THE PROBLEM.",
+        "It points at your car. That's all it does.",
+        "Still a compass.",
+        "No, it can't find your keys.",
+        "The car is where you left it. That was never the problem.",
     )
 }

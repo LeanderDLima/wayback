@@ -11,7 +11,7 @@ import com.leanderdlima.wayback.core.FixPolicy
 import com.leanderdlima.wayback.core.Geo
 import com.leanderdlima.wayback.core.GpsState
 import com.leanderdlima.wayback.core.Estimator
-import com.leanderdlima.wayback.pixel.Motion
+import com.leanderdlima.wayback.dial.Motion
 import com.leanderdlima.wayback.sensor.Compass
 import com.leanderdlima.wayback.sensor.FixSource
 import com.leanderdlima.wayback.sensor.Hardware
@@ -151,6 +151,9 @@ class SimCompass(private val real: HeadingSource) : Compass {
     override var onTurn: (() -> Unit)? = null
     override var onStep: (() -> Unit)? = null
     override var displayRotation by real::displayRotation
+    override val rate: Float get() = when (SimWorld.turn) { SimWorld.Turn.REAL -> real.rate; SimWorld.Turn.SPIN -> 45f; else -> 0f }
+    override val leanX get() = real.leanX
+    override val leanY get() = real.leanY
     var declination: () -> Float = { 0f }
     private var started = false
 
@@ -194,6 +197,7 @@ class SimCompass(private val real: HeadingSource) : Compass {
         val calm = if (SimWorld.turn == SimWorld.Turn.REAL) s else HeadingStatus(CompassState.OK, 4f, 44f)
         _status.value = when (SimWorld.fault) {
             SimWorld.Fault.NONE -> calm
+            SimWorld.Fault.HOLD -> calm.copy(state = CompassState.HOLDING, fieldUt = 112f)
             SimWorld.Fault.STEEL -> calm.copy(state = CompassState.INTERFERENCE, fieldUt = 112f)
             SimWorld.Fault.UNCALIBRATED -> calm.copy(state = CompassState.UNCALIBRATED)
             SimWorld.Fault.TILTED -> calm.copy(state = CompassState.TILT)

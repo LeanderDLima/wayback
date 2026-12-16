@@ -1,0 +1,241 @@
+package com.leanderdlima.wayback.dial
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import com.leanderdlima.wayback.Capture
+import com.leanderdlima.wayback.Place
+import com.leanderdlima.wayback.WaybackModel
+import com.leanderdlima.wayback.core.CompassState
+import com.leanderdlima.wayback.core.Confidence
+import com.leanderdlima.wayback.core.Follower
+import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.core.GpsState
+import com.leanderdlima.wayback.core.Guide
+import com.leanderdlima.wayback.core.Spring
+import com.leanderdlima.wayback.data.Movement
+import com.leanderdlima.wayback.data.North
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** What one frame of the dial looks like. Angles in degrees. Everything else is 0 to 1 unless it says so. */
+class Look {
+    /** The number on the dial, true or magnetic. */
+    var heading = 0f
+    var hasHeading = false
+    /** The car, clockwise from the top of the phone. */
+    var angle = 0f
+    /** How far the arrow's tail is behind its tip, degrees. */
+    var trail = 0f
+    /** Weights of the four shapes. */
+    var arrow = 0f; var drop = 0f; var dot = 1f; var tile = 0f
+    var size = 1f
+    /** Nudge along the arrow when you take a step. */
+    var push = 0f
+    /** 0 is sharp, 1 is as far out of focus as it gets. */
+    var haze = 0f
+    /** Pointing at the car. */
+    var lock = 0f
+    /** The red light: how strong, how spread out, and where. 0 is the middle, 1 is on the ring. */
+    var light = 0f; var spread = .3f; var reach = 0f
+    /** The marker on the ring and the swell of the ticks under it. */
+    var beacon = 0f
+    var doubt = 8f
+    /** Phone tilt against how you have been holding it, for depth. */
+    var leanX = 0f; var leanY = 0f
+    /** GPS error circle, as a fraction of the dial. 0 hides it. */
+    var halo = 0f
+    /** A ring of light running outwards, 0 to 1. Above 1 it is gone. */
+    var wave = 2f
+    /** Slow pulse while waiting for GPS. */
+    var breath = 0f
+    var dim = 1f
+}
+
+/**
+ * Turns targets from the sensors into movement with weight, and goes to sleep when nothing moves.
+ * The frame loop exists only between "something changed" and "it has arrived".
+ */
+@Stable
+class Motion(private val vm: WaybackModel) {
+    val look = Look()
+
+    /** Bumped when [look] is worth drawing again. Read only while drawing. */
+    var revision by mutableIntStateOf(0); private set
+    var aligned by mutableStateOf(false); private set
+    var turn by mutableStateOf(""); private set
+    /** Eight-way version, for TalkBack and the still mode. */
+    var sector by mutableIntStateOf(0); private set
+    var metres by mutableIntStateOf(0); private set
+
+    /** Frames drawn and how long the drawing code took, for the diagnostics. */
+    var frames = 0L; private set
+    var drawNs = 0L; private set
+
+    private val heading = Follower(50f, angular = true)
+    private val bearing = Follower(4.5f, angular = true)
+    private val tail = Follower(19f, angular = true)
+    private val distance = Follower(6f, angular = false)
+    private val doubt = Follower(6f, angular = false)
+    private val restX = Follower(1.1f, angular = false)
+    private val restY = Follower(1.1f, angular = false)
+    private val arrow = Spring(13f, .72f)
+    private val drop = Spring(13f, .72f)
+    private val dot = Spring(13f, .72f, 1f)
+    private val tile = Spring(14f, .62f)
+    private val size = Spring(16f, .6f, 1f)
+    private val push = Spring(20f, .55f)
+    private val haze = Spring(8f, 1f)
+    private val lock = Spring(16f, .9f)
+    private val light = Spring(7f, 1f)
+    private val spread = Spring(6f, 1f, .3f)
+    private val reach = Spring(9f, .82f)
+    private val beacon = Spring(10f, .8f)
+    private val halo = Spring(9f, .85f)
+    private var clock = 0f
+    private var waveAt = 10f
+    private var phase: Capture.Phase? = null
+    private var wasAligned = false
+    private var lost = false
+
+    var systemStill = false
+    val still get() = systemStill || vm.settings.movement == Movement.STILL
+
+    init { vm.onStride = { if (!still && look.arrow + look.drop > .5f) { push.velocity += 2.4f; poke() } } }
+
+    fun poke() { vm.wake.trySend(Unit) }
+
+    suspend fun run() {
+        poke()
+        while (true) {
+            vm.wake.receive()
+            var last = 0L
+            var moving = true
+            while (moving) withFrameNanos { t ->
+                moving = step(if (last == 0L) .008f else ((t - last) / 1e9f).coerceIn(0f, .1f))
+                last = t
+            }
+        }
+    }
+
+    private fun step(dt: Float): Boolean {
+        // Under a sheet the dial is frosted over. Nobody can see it move, so it does not.
+        if (vm.here.place != Place.MAIN && clock > 0f) return false
+        val l = look
+        val g = vm.guidance
+        val c = vm.capture
+        val calm = still
+        var moving = false
+        clock += dt
+
+        // ---- direction: exact, quick, never springy ----
+        val raw = vm.trueHeading()
+        l.hasHeading = !raw.isNaN()
+        var shown = heading.value.takeIf { !it.isNaN() } ?: 0f
+        if (l.hasHeading) {
+            // Aim at where the hand will be when this frame reaches the eye. Cancels the lag of the glass itself.
+            val ahead = if (calm || abs(vm.compass.rate) < 4f) raw else Geo.norm360(raw + vm.compass.rate.coerceIn(-400f, 400f) * .034f)
+            shown = if (calm) raw else heading.step(ahead, dt)
+            if (!calm && abs(Geo.delta(shown, ahead)) > .03f) moving = true
+        } else if (vm.heading.state == CompassState.ABSENT) { shown = 0f; heading.reset() } // a plain chart, north up
+        val offset = if (vm.settings.north == North.MAGNETIC) vm.declination ?: 0f else 0f
+        l.heading = Geo.norm360(shown - offset)
+
+        val pointing = g?.bearing != null && c == null
+        if (pointing) {
+            val b = if (calm) g.bearing else bearing.step(g.bearing, dt)
+            if (!calm && abs(Geo.delta(b, g.bearing)) > .05f) moving = true
+            val exact = Geo.delta(shown, b)
+            val sure = l.hasHeading && !g.arrived && (g.confidence == Confidence.SOLID || g.confidence == Confidence.ROUGH)
+            aligned = sure && abs(exact) < if (aligned) 11f else 6f
+            turn = Guide.turn(exact)
+            if (abs(Geo.delta(sector * 45f, exact)) > 29f) sector = Math.floorMod((exact / 45f).roundToInt(), 8)
+            l.angle = if (calm) sector * 45f else Geo.norm360(exact)
+            val back = if (calm || lost) { tail.reset(); tail.step(l.angle, dt) } else tail.step(l.angle, dt)
+            l.trail = Geo.delta(l.angle, back).let { it / (1f + abs(it) / 34f) } // bends easily at first, and never far
+            if (abs(l.trail) > .05f) moving = true
+            lost = false
+        } else { aligned = false; bearing.reset(); tail.reset(); l.trail = 0f; lost = true }
+
+        g?.distance?.let { d ->
+            val v = if (calm) d.toFloat() else distance.step(d.toFloat(), dt)
+            metres = v.roundToInt()
+            if (abs(v - d.toFloat()) > .3f) moving = true
+        } ?: distance.reset()
+
+        // ---- depth: how the phone leans against how you usually hold it ----
+        if (!calm) {
+            val x = vm.compass.leanX; val y = vm.compass.leanY
+            l.leanX = (x - restX.step(x, dt)).coerceIn(-.35f, .35f)
+            l.leanY = (y - restY.step(y, dt)).coerceIn(-.35f, .35f)
+            if (abs(l.leanX) + abs(l.leanY) > .004f) moving = true
+        } else { l.leanX = 0f; l.leanY = 0f }
+
+        // ---- shape, light and focus: alive ----
+        fun Spring.go(goal: Float, close: Float = .002f): Float {
+            if (calm) { snap(goal); return goal }
+            val v = step(goal, dt)
+            if (resting(goal, close)) { snap(goal); return goal }
+            moving = true
+            return v
+        }
+        val conf = g?.confidence
+        val showArrow = pointing && !g.arrived && conf != Confidence.NONE
+        val near = if (showArrow && g.distance != null) (1f - ((g.distance.toFloat() - 14f) / 36f)).coerceIn(0f, 1f) else 0f
+        val showTile = c != null || (vm.active != null && !showArrow && !(pointing && conf == Confidence.NONE && !g.arrived))
+        l.arrow = arrow.go(if (showArrow) 1f - near else 0f)
+        l.drop = drop.go(if (showArrow) near else 0f)
+        l.tile = tile.go(if (showTile) 1f else 0f)
+        l.dot = dot.go(if (!showArrow && !showTile) 1f else 0f)
+        l.lock = lock.go(if (aligned || showTile && c == null && g?.arrived == true) 1f else if (c != null) 1f else 0f)
+        l.size = size.go(when { showArrow -> if (aligned) 1.07f else 1f; g?.arrived == true -> 1.1f; else -> .86f })
+        l.push = push.go(0f)
+        l.haze = haze.go(when { !showArrow -> 0f; conf == Confidence.SOLID -> 0f; conf == Confidence.ROUGH -> .38f; else -> 1f })
+        l.doubt = doubt.step(if (pointing) g.doubt.coerceIn(5f, 90f) else 8f, if (calm) 1f else dt)
+        if (pointing && abs(l.doubt - g.doubt.coerceIn(5f, 90f)) > .3f) moving = true
+
+        val inCentre = c != null || g?.arrived == true
+        l.light = light.go(when {
+            inCentre -> .95f
+            pointing -> when (conf) { Confidence.SOLID -> if (aligned) 1f else .72f; Confidence.ROUGH -> .55f; else -> .26f }
+            vm.active != null -> .5f
+            else -> 0f
+        })
+        l.spread = spread.go(when { inCentre -> .40f; pointing -> when (conf) { Confidence.SOLID -> .27f; Confidence.ROUGH -> .34f; else -> .36f }; else -> .34f })
+        l.reach = reach.go(if (pointing && !g.arrived) 1f else 0f)
+        l.beacon = beacon.go(if (pointing && !g.arrived) 1f else 0f)
+        val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (vm.active == null) vm.fix?.accuracy else null
+        l.halo = halo.go(acc?.let { .30f + .52f * kotlin.math.sqrt(it.coerceIn(0f, 60f) / 60f) } ?: 0f)
+
+        // ---- moments ----
+        if (c?.phase != phase) {
+            if (c != null && phase == null || c?.phase == Capture.Phase.LOCKED) { waveAt = 0f; if (!calm) size.velocity += if (c.phase == Capture.Phase.LOCKED) 3f else -4f }
+            phase = c?.phase
+        }
+        if (aligned && !wasAligned) waveAt = minOf(waveAt, 0f)
+        wasAligned = aligned
+        if (waveAt < 1.2f && !calm) { waveAt += dt * 1.25f; moving = true } else if (calm) waveAt = 10f
+        l.wave = waveAt
+
+        val waiting = !calm && vm.active == null && vm.gps == GpsState.SEARCHING || !calm && c?.running == true
+        l.breath = if (waiting) { moving = true; .5f - .5f * kotlin.math.cos(clock * 2.6f) } else 0f
+
+        revision++
+        return moving
+    }
+
+    fun drew(ns: Long) { frames++; drawNs = if (drawNs == 0L) ns else (drawNs * 15 + ns) / 16 }
+}
+
+@Composable
+fun rememberMotion(vm: WaybackModel): Motion {
+    val motion = remember { Motion(vm) }
+    LaunchedEffect(motion) { motion.run() }
+    return motion
+}

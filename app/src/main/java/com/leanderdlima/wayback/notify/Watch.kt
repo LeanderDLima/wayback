@@ -58,7 +58,7 @@ object Watch {
 
     private fun base(c: Context, channel: String) = Notification.Builder(c, channel)
         .setSmallIcon(R.drawable.ic_bay)
-        .setColor(0xFFE74747.toInt())
+        .setColor(Prefs(c).load().accent.argb.toInt())
         .setContentIntent(open(c))
         .setCategory(if (channel == REMINDER) Notification.CATEGORY_REMINDER else Notification.CATEGORY_STATUS)
 

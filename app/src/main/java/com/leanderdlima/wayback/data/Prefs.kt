@@ -4,14 +4,19 @@ import android.content.Context
 import com.leanderdlima.wayback.core.Units
 import java.util.Locale
 
-enum class Skin { DARK, DAY, NIGHT }
 enum class North { TRUE, MAGNETIC }
 
-/** STILL swaps the turning track and arrow for eight fixed directions and words. */
+/** The one colour besides black and white. It always means the car. */
+enum class Accent(val argb: Long) {
+    RED(0xFFFF2D2A), ORANGE(0xFFFF7A1A), YELLOW(0xFFFFD21F), GREEN(0xFF2FE072), CYAN(0xFF35D0FF),
+    BLUE(0xFF3F7DFF), VIOLET(0xFFA35CFF), PINK(0xFFFF3E8A), WHITE(0xFFFFFFFF)
+}
+
+/** STILL swaps the turning dial and arrow for eight fixed directions and words. */
 enum class Movement { SMOOTH, STILL }
 
 data class Settings(
-    val skin: Skin = Skin.DARK,
+    val accent: Accent = Accent.RED,
     val units: Units = Units.METRIC,
     val north: North = North.TRUE,
     val movement: Movement = Movement.SMOOTH,
@@ -26,7 +31,7 @@ class Prefs(context: Context) {
         p.getString(key, null)?.let { v -> enumValues<T>().firstOrNull { it.name == v } } ?: fallback
 
     fun load() = Settings(
-        skin = read("skin", Skin.DARK),
+        accent = read("accent", Accent.RED),
         units = read("units", usualUnits()),
         north = read("north", North.TRUE),
         movement = read("movement", Movement.SMOOTH),
@@ -41,7 +46,8 @@ class Prefs(context: Context) {
     }
 
     fun save(s: Settings) = p.edit()
-        .putString("skin", s.skin.name).putString("units", s.units.name).putString("north", s.north.name)
+        .putString("accent", s.accent.name)
+        .putString("units", s.units.name).putString("north", s.north.name)
         .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice)
         .apply()
 

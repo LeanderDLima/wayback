@@ -14,7 +14,7 @@ import kotlin.math.sin
 /** The pretend world behind WAYBACK DEV. Only this build contains it. */
 object SimWorld {
     enum class Signal(val metres: Float) { GOOD(4f), FAIR(12f), WEAK(38f), LOST(0f) }
-    enum class Fault { NONE, STEEL, UNCALIBRATED, NO_COMPASS, TILTED }
+    enum class Fault { NONE, HOLD, STEEL, UNCALIBRATED, NO_COMPASS, TILTED }
     enum class Turn { REAL, MANUAL, SPIN }
 
     /** Simulated GPS. Off means the phone's own. */
