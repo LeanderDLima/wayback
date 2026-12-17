@@ -329,3 +329,14 @@ class CoreTest {
 
     @Test fun `sensor rate is counted`() { val p = Pulse(); for (i in 0..250) p.beat(1_000_000L + i * 8_000_000L); assertTrue("${p.hz}", p.hz in 123..126) }
 }
+
+class SunTest {
+    @org.junit.Test fun `the sun is where it should be`() {
+        // Dubai, 21 June 2026. Solar noon is about 08:21 UTC, and there it passes almost overhead at 88 degrees.
+        val noon = com.leanderdlima.wayback.core.Sun.at(25.2, 55.27, 1_782_030_060_000)
+        org.junit.Assert.assertEquals(88.2f, noon.height, .6f)
+        // On the equator at an equinox it comes up in the east and goes down in the west.
+        val rise = com.leanderdlima.wayback.core.Sun.at(0.0, 0.0, 1_774_000_000_000 / 86_400_000 * 86_400_000 + 6 * 3_600_000 + 15 * 60_000)
+        org.junit.Assert.assertEquals(90f, rise.bearing, 1.5f); org.junit.Assert.assertEquals(0f, rise.height, 3f)
+    }
+}

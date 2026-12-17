@@ -16,7 +16,26 @@ enum class Accent(val argb: Long) {
 enum class Movement { SMOOTH, STILL, CALM }
 
 /** How hard the phone taps back. */
-enum class Feel { OFF, LIGHT, FULL }
+enum class Feel(val force: Float) { OFF(0f), LIGHT(.35f), MEDIUM(.65f), STRONG(1f) }
+/** Which marks you can feel as the dial turns: none, north east south and west, or every number. */
+enum class Clicks { OFF, POINTS, ALL }
+
+/** Readings you can put under the distance. */
+enum class Extra(val label: String, val about: String) {
+    HEIGHT("Height", "Floors up or down, from air pressure"),
+    PRESSURE("Pressure", "What the barometer reads"),
+    SATELLITES("Satellites", "Used, out of those heard"),
+    SIGNAL("Signal", "How loud the satellites are. 35 and up is strong"),
+    BEARING("Car", "Compass direction to your car"),
+    WALK("Walk", "Minutes at a normal pace, in a straight line"),
+    FIELD("Magnetism", "Steel nearby pushes this away from normal"),
+    SPEED("Speed", "How fast you're moving"),
+    ALTITUDE("Altitude", "From GPS, so only rough. Use Height for floors"),
+    SUN("Sun", "Where the sun should be. Checks the compass with no magnet"),
+    LIGHT("Light", "How bright it is around you"),
+    AGE("Last fix", "How old the GPS position is");
+    companion object { const val MOST = 4 }
+}
 /** How the dial answers your hand: at once and a little lively, or slower and calmer. */
 enum class Response(val cutoff: Float, val beta: Float) { QUICK(4.2f, .5f), BALANCED(2.6f, .35f), STEADY(1.2f, .2f) }
 enum class TorchButton { DARK, ALWAYS, NEVER }
@@ -40,12 +59,15 @@ data class Settings(
     val shine: Shine = Shine.FULL,
     val detail: Detail = Detail.STANDARD,
     /** A tick as the dial passes north, east, south and west. */
-    val clicks: Boolean = true,
+    val clicks: Clicks = Clicks.ALL,
     /** How close counts as arrived, metres. GPS error still widens it. */
     val arriveM: Int = 12,
     /** How long the screen stays on after you last moved, minutes. */
     val awakeMin: Int = 1,
-    val feel: Feel = Feel.FULL,
+    val feel: Feel = Feel.STRONG,
+    val extras: List<Extra> = listOf(Extra.HEIGHT, Extra.PRESSURE, Extra.SATELLITES, Extra.FIELD),
+    /** Show the Plus Code on the main screen. Off keeps your position out of screenshots. */
+    val showCode: Boolean = true,
     val response: Response = Response.BALANCED,
     val torch: TorchButton = TorchButton.DARK,
     /** Keep showing the distance in a notification after leaving the app on the way back. */
@@ -66,8 +88,10 @@ class Prefs(context: Context) {
         touchGuide = p.getBoolean("touch_guide", false),
         parkedNotice = p.getBoolean("parked_notice", false),
         finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), detail = read("detail", Detail.STANDARD),
-        clicks = p.getBoolean("clicks", true), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
-        feel = read("feel", Feel.FULL), response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
+        clicks = read("dial_clicks", if (p.getBoolean("clicks", true)) Clicks.ALL else Clicks.OFF), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
+        feel = read("feel", Feel.STRONG) /* FULL, the old name for the top, lands here too */, response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
+        extras = p.getString("extras", null)?.split(',')?.mapNotNull { n -> Extra.entries.firstOrNull { it.name == n } }?.take(Extra.MOST) ?: Settings().extras,
+        showCode = p.getBoolean("show_code", true),
     )
 
     /** Plenty of phones outside America are set to US English, so the time zone has to agree before we use feet. */
@@ -82,7 +106,7 @@ class Prefs(context: Context) {
         .putString("units", s.units.name).putString("north", s.north.name)
         .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
         .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("detail", s.detail.name)
-        .putBoolean("clicks", s.clicks).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
+        .putString("dial_clicks", s.clicks.name).putString("extras", s.extras.joinToString(",") { it.name }).putBoolean("show_code", s.showCode).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
         .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway)
         .apply()
 

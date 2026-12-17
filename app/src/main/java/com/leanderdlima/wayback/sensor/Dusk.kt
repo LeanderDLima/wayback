@@ -16,12 +16,16 @@ class Dusk(context: Context) : SensorEventListener {
     val fitted get() = sensor != null
     var dark by mutableStateOf(false); private set
     private var since = 0L
+    /** Rounded, and only changed when it is clearly different, so a flickering lamp does not redraw the screen. */
+    var lux by mutableStateOf<Int?>(null); private set
 
     fun start() { sensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
-    fun stop() { sm.unregisterListener(this); since = 0 }
+    fun stop() { sm.unregisterListener(this); since = 0; lux = null }
 
     override fun onSensorChanged(e: SensorEvent) {
         val lux = e.values[0]
+        val seen = this.lux
+        if (seen == null || kotlin.math.abs(lux - seen) > 1f + seen * .08f) this.lux = lux.toInt()
         val want = if (dark) lux < 25f else lux < 7f
         // A hand over the sensor is not a garage, so it has to last.
         if (want == dark) since = 0 else if (since == 0L) since = e.timestamp else if (e.timestamp - since > 1_500_000_000L) { dark = want; since = 0 }

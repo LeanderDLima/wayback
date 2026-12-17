@@ -190,6 +190,8 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.PARKING -> ParkingPage(vm, notify)
                     Place.PHONE -> PhonePage(vm, allow)
                     Place.DIAL -> DialPage(vm)
+                    Place.READINGS -> com.leanderdlima.wayback.ui.ReadingsPage(vm)
+                    Place.TOUCH -> com.leanderdlima.wayback.ui.TouchPage(vm)
                     Place.INSTRUMENTS -> InstrumentsPage(vm, motion)
                     Place.MOVE -> MovePage(vm, stop.id)
                     Place.GARAGE -> GaragePage(vm, stop.id)

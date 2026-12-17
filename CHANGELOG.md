@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+- **Haptics you can feel.** Presses, dial clicks, facing the car and arriving each have their own pulse, and they are much stronger. Settings, Touch has Off, Light, Medium and Strong, and lets you try each one. This needs Android's vibration permission, which can do nothing else.
+- The dial clicks every 30 degrees, with a heavy one for north. You can keep it to north, east, south and west, or switch it off.
+- **Pick your readings.** Settings, Readings puts up to four under the distance: height and pressure from the barometer, satellites, signal, car direction, walking time, magnetism, speed, altitude, sun, light and the age of the last fix.
+- The sun's direction, worked out from your position and the clock, so you can check the compass against something steel can't bend.
+- It tells you when you reach your car's level after being on another one.
+- The glass at the bottom is lit by the car from where the car really is. Before, its far edge lit up when the car was behind you. Buttons catch the light too, and a glint rolls along the rim as you tilt the phone.
+- You can hide the Plus Code on the main screen, for sharing screenshots.
+
 ## 1.0.0
 
 The first release. The same look as 0.6.0, with less work behind it.

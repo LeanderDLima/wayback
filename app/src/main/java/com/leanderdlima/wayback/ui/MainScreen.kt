@@ -80,6 +80,7 @@ import com.leanderdlima.wayback.core.PlusCode
 import com.leanderdlima.wayback.core.Readout
 import com.leanderdlima.wayback.core.Reason
 import com.leanderdlima.wayback.data.Clearance
+import com.leanderdlima.wayback.data.Clicks
 import com.leanderdlima.wayback.data.Spot
 import com.leanderdlima.wayback.data.TorchButton
 import com.leanderdlima.wayback.dial.Dial
@@ -104,10 +105,10 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
 
     DisposableEffect(view, vm.busy) { view.keepScreenOn = vm.busy; onDispose { view.keepScreenOn = false } }
     // One click when the arrow locks on, like a detent. A firmer one when a position locks or you arrive.
-    LaunchedEffect(motion.aligned) { if (motion.aligned) Touch.detent(view) }
+    LaunchedEffect(motion.aligned) { if (motion.aligned && !vm.settings.touchGuide) Touch.lock(view) }
     // Once per walk. GPS can wander in and out of the circle while you stand there.
     var greeted by remember(spot?.id) { mutableStateOf(false) }
-    LaunchedEffect(g?.arrived, (g?.distance ?: 0.0) > 60) { if (g?.arrived == true && mode == Mode.RETURN) { if (!greeted) Touch.confirm(view); greeted = true } else if ((g?.distance ?: 0.0) > 60) greeted = false }
+    LaunchedEffect(g?.arrived, (g?.distance ?: 0.0) > 60) { if (g?.arrived == true && mode == Mode.RETURN) { if (!greeted) Touch.arrive(view); greeted = true } else if ((g?.distance ?: 0.0) > 60) greeted = false }
     // Saving has three feels: a tick when the first position arrives, a firm double when it is final, and an
     // uneven one when it is final but poor, or there is none.
     LaunchedEffect(vm.capture?.phase) {
@@ -122,18 +123,25 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     val trusted = g?.confidence == Confidence.SOLID || g?.confidence == Confidence.ROUGH
     var followed by remember { mutableStateOf(false) }
     LaunchedEffect(trusted, mode) { if (followed && !trusted && g?.arrived != true && mode == Mode.RETURN && vm.here.place == Place.MAIN) Touch.unsure(view); followed = trusted && mode == Mode.RETURN }
+    // Off the stairs and on the right floor. Only said if you were on the wrong one.
+    LaunchedEffect(vm.levelled) { if (vm.levelled && mode == Mode.RETURN) Touch.confirm(view) }
     // A click as north, east, south or west goes past the mark, like a lens ring.
     LaunchedEffect(vm.settings.clicks, vm.settings.touchGuide, vm.here.place) {
-        if (!vm.settings.clicks || vm.settings.touchGuide || vm.here.place != Place.MAIN) return@LaunchedEffect
+        if (vm.settings.clicks == Clicks.OFF || vm.settings.touchGuide || vm.here.place != Place.MAIN) return@LaunchedEffect
+        val step = if (vm.settings.clicks == Clicks.ALL) 30 else 90
         var before = Float.NaN
         var done = -1
         androidx.compose.runtime.snapshotFlow { motion.course }.collect { c ->
             if (c == null) { before = Float.NaN; return@collect }
-            val point = ((c + 45) / 90) % 4
-            val off = Geo.delta(point * 90f, c.toFloat())
-            if (kotlin.math.abs(off) > 9 || point != done) { if (done == point || kotlin.math.abs(off) > 9) done = -1 }
-            if (done != point && kotlin.math.abs(off) < 30 && !before.isNaN() && kotlin.math.abs(before) < 45 && (off == 0f || off > 0 != before > 0)) { Touch.detent(view); done = point }
-            before = off
+            val mark = (c + step / 2) / step * step % 360
+            val off = Geo.delta(mark.toFloat(), c.toFloat())
+            // A mark you have just felt stays quiet until the hand has clearly left it.
+            if (done >= 0 && kotlin.math.abs(Geo.delta(done.toFloat(), c.toFloat())) > step / 10f) done = -1
+            if (done != mark && !before.isNaN() && kotlin.math.abs(Geo.delta(before, c.toFloat())) < step && Geo.delta(mark.toFloat(), before).let { was -> off == 0f || was != 0f && off > 0 != was > 0 }) {
+                if (mark % 90 == 0) Touch.point(view, mark == 0) else Touch.tick(view)
+                done = mark
+            }
+            before = c.toFloat()
         }
     }
     // Walked away without pressing anything: that is an answer too. Picking a level starts the wait again.
@@ -149,15 +157,15 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
             val off = kotlin.math.abs(Geo.delta(0f, motion.look.angle))
             when {
                 !sure -> kotlinx.coroutines.delay(600)
-                motion.aligned -> { Touch.detent(view); kotlinx.coroutines.delay(110); Touch.detent(view); kotlinx.coroutines.delay(950) }
-                off < 100 -> { Touch.detent(view); kotlinx.coroutines.delay((130 + off * 7).toLong()) }
+                motion.aligned -> { Touch.onIt(view); kotlinx.coroutines.delay(1060) }
+                off < 100 -> { Touch.guide(view, 1 - off / 100); kotlinx.coroutines.delay((130 + off * 7).toLong()) }
                 else -> kotlinx.coroutines.delay(300)
             }
         }
     }
 
     val at = remember { Place2D() }
-    val backdrop = rememberBackdrop(motion)
+    val backdrop = rememberBackdrop(motion, at)
     var slot by remember { mutableStateOf(Rect.Zero) }
     var root by remember { mutableStateOf(Rect.Zero) }
     // Moves everything by a pixel or two each minute. Nobody sees it, and an OLED panel wears evenly.
@@ -327,7 +335,7 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
         Mode.RECORDING -> Voice.capture(c!!.phase, vm.gps, c.steps >= CapturePolicy.WALKED_OFF, vm.active?.hasPosition == true, (vm.active?.accuracy ?: 0f) > 20f)
         Mode.RETURN -> {
             // A different floor is worth more than any remark, and most of all when GPS has gone.
-            val floor = Voice.height(vm.aboveCar, vm.settings.units) ?: if (vm.aboveCar == null) Voice.moved(vm.sinceOpening, vm.settings.units) else null
+            val floor = Voice.height(vm.aboveCar, vm.settings.units) ?: if (vm.levelled) Voice.LEVEL else if (vm.aboveCar == null) Voice.moved(vm.sinceOpening, vm.settings.units) else null
             vm.notice ?: if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned, vm.settings.units) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
         }
     }
@@ -350,7 +358,23 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
                 Say(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp), size = 14, color = Ink.soft, align = TextAlign.Center, lines = 3)
             }
         }
-        if (vm.settings.detail == com.leanderdlima.wayback.data.Detail.FULL) Voice.raw(vm).takeIf { it.isNotEmpty() }?.let { Say(it, Modifier.padding(top = 4.dp), size = 12, color = Ink.faint, align = TextAlign.Center, lines = 2) }
+        if (vm.settings.detail == com.leanderdlima.wayback.data.Detail.FULL && vm.settings.extras.isNotEmpty() && !there) Extras(vm, Modifier.padding(top = 10.dp))
+    }
+}
+
+/** The readings you picked, side by side. Each keeps its place when it has nothing to say, so nothing jumps. */
+@Composable
+private fun Extras(vm: WaybackModel, modifier: Modifier) {
+    val k = LocalDensity.current.fontScale.let { it.coerceAtMost(1.2f) / it }
+    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceEvenly) {
+        vm.settings.extras.forEach { x ->
+            val (name, value) = Voice.extra(vm, x)
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+                fun androidx.compose.ui.text.TextStyle.fit() = copy(fontSize = fontSize * k)
+                BasicText(value, style = sans(14, 600, if (value == "–") Ink.faint else Ink.white).fit(), softWrap = false, maxLines = 1)
+                BasicText(name, style = sans(11, 500, Ink.faint).fit(), softWrap = false, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -383,7 +407,7 @@ private val side = Modifier.padding(horizontal = 14.dp)
 @Composable
 private fun Empty(vm: WaybackModel, onPark: () -> Unit, small: Boolean) {
     val f = vm.fix
-    if (!small) Row(side.fillMaxWidth().press(label = "Open Plus Code", depth = .98f) { vm.open(Place.CODE) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!small && vm.settings.showCode) Row(side.fillMaxWidth().press(label = "Open Plus Code", depth = .98f) { vm.open(Place.CODE) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Say("You are here", size = 13, color = Ink.faint)
             if (f != null) CodeText(PlusCode.encode(f.lat, f.lon), f.accuracy, size = 20) else Say("Waiting for a position", size = 17, weight = 500, color = Ink.soft)
@@ -427,7 +451,7 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
     Column(side.fillMaxWidth().then(edit)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Say(listOfNotNull(s.serial, site?.name, Readout.age(vm.wallNow - s.created).calm()).joinToString("  ·  "), Modifier.weight(1f, fill = false), size = 13, weight = 500, color = Ink.soft, lines = 1)
-            if (s.hasPosition && roomy) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
+            if (s.hasPosition && roomy && vm.settings.showCode) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
         }
         // At the car the sign is the main thing on screen, up where the distance was.
         if (signs.isNotEmpty() && !here) Sign(signs, Modifier.padding(top = 10.dp))

@@ -22,7 +22,14 @@ import kotlin.math.sin
 var shaders = true
 
 /** Where the dial sits, in pixels of the whole screen. Set by the layout. */
-class Place2D { var centre = Offset.Zero; var radius = 0f }
+class Place2D {
+    var centre = Offset.Zero; var radius = 0f
+    /** Where the lamp stands right now. */
+    fun lamp(l: Look, gap: Float): Offset {
+        val a = Math.toRadians(l.angle.toDouble()); val r = (radius + gap) * l.reach
+        return centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r)
+    }
+}
 
 /**
  * The car is a light. It stands where the car is, so the room brightens on that side and the glass catches it.
@@ -35,9 +42,7 @@ fun Light(motion: Motion, at: Place2D, modifier: Modifier) {
         motion.revision
         val l = motion.look
         if (at.radius <= 0f || l.shine <= 0f) return@Canvas
-        val a = Math.toRadians(l.angle.toDouble())
-        val r = (at.radius + 15.dp.toPx()) * l.reach
-        val src = at.centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r)
+        val src = at.lamp(l, 15.dp.toPx())
         val power = l.light * (1f + l.breath * .25f) * l.shine
         if (power < .001f && l.wave >= 1f) return@Canvas
         if (Build.VERSION.SDK_INT >= 33 && shader != null) shader.draw(this, src, at, l, power)
@@ -106,7 +111,8 @@ private class Glow {
                 sum *= power;
 
                 float out_ = length(p - mid) / ring;
-                float band = exp(-pow((out_ - wave * 2.4) / .10, 2.)) * max(0., 1. - wave);
+                float w = (out_ - wave * 2.4) / .10;
+                float band = exp(-w * w) * max(0., 1. - wave);
                 sum += (c + float3(.04)) * band * .30;
 
                 // Below this the pixel is switched off. The room is black, not dark grey.

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.data.Limits
+import com.leanderdlima.wayback.dial.lit
 
 val LEVELS = listOf("B4", "B3", "B2", "B1", "G", "L1", "L2", "L3", "L4", "L5", "L6", "ROOF")
 val ZONES = ('A'..'J').map { it.toString() }
@@ -61,7 +62,7 @@ fun Chips(options: List<String>, value: String, name: String, middle: Boolean = 
             val fill by animateColorAsState(if (on) Color.White else Ink.fill, spring(1f, 700f), label = "chip")
             Box(
                 Modifier.press(depth = .9f) { Touch.detent(view); onPick(if (on) "" else o) }.semantics { selected = on; contentDescription = "$name $o" }
-                    .heightIn(min = 48.dp).widthIn(min = 52.dp).clip(CircleShape).background(fill).padding(horizontal = 15.dp),
+                    .heightIn(min = 48.dp).widthIn(min = 52.dp).clip(CircleShape).background(fill).lit().padding(horizontal = 15.dp),
                 contentAlignment = Alignment.Center,
             ) { BasicText(if (o.length > 3 && o == o.uppercase()) o.named() else o, style = sans(16, 600, if (on) Color.Black else Ink.white), maxLines = 1) }
         }

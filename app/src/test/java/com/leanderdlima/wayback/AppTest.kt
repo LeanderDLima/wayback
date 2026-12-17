@@ -277,7 +277,7 @@ class AppTest {
         ui.onAllNodesWithText("WB-041", substring = true, useUnmergedTree = true).onFirst().performClick(); pass(700); shot("32-record"); ui.runOnUiThread { vm.home() }; pass(500)
         menu("Settings"); pass(700); face(40f); shot("33-settings")
         reveal("Internet permission"); pass(300); shot("35-about")
-        for ((i, x) in listOf(Place.BACK, Place.PARKING, Place.PHONE).withIndex()) { ui.runOnUiThread { vm.home(); vm.open(x) }; pass(900); shot("36-settings-$i") }; reveal("Wi-Fi")
+        for ((i, x) in listOf(Place.BACK, Place.PARKING, Place.READINGS, Place.TOUCH, Place.PHONE).withIndex()) { ui.runOnUiThread { vm.home(); vm.open(x) }; pass(900); shot("36-settings-$i") }; reveal("Wi-Fi")
     }
 
     @Test fun `other colours`() {

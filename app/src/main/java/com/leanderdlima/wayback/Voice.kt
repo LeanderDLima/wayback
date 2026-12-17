@@ -7,6 +7,7 @@ import com.leanderdlima.wayback.core.Guidance
 import com.leanderdlima.wayback.core.Readout
 import com.leanderdlima.wayback.core.Reason
 import com.leanderdlima.wayback.core.Units
+import com.leanderdlima.wayback.data.Extra
 
 /** Every line the app says, in one file. Change the personality here. */
 object Voice {
@@ -122,13 +123,39 @@ object Voice {
     /** Compass trouble has its own colour, because the cure is different from GPS trouble. */
     fun isSensor(r: Reason?) = r == Reason.NO_COMPASS || r == Reason.CALIBRATE || r == Reason.INTERFERENCE || r == Reason.TILT || r == Reason.HOLDING
 
-    /** One line of raw readings, for people who like them. */
-    fun raw(vm: WaybackModel): String = listOfNotNull(
-        vm.guidance?.bearing?.let { "Bearing ${facing(it.toInt())}" },
-        vm.heading.fieldUt?.let { "Field ${it.toInt()} µT" },
-        vm.sats?.let { "Satellites ${it.first}/${it.second}" },
-        vm.sinceOpening?.takeIf { it.telling }?.let { "Height ${if (it.metres > 0) "+" else "-"}${span(it, vm.settings.units)}" },
-    ).joinToString("  ·  ")
+    const val LEVEL = "You're on your car's level."
+
+    /** One of the readings you can put under the distance: its name and its value, or a dash when it has none right now. */
+    fun extra(vm: WaybackModel, x: Extra): Pair<String, String> {
+        val metric = vm.settings.units == Units.METRIC
+        val f = vm.fix
+        fun whole(m: Double) = if (metric) "${Math.round(m)} m" else "${Math.round(m * 3.28084)} ft"
+        var name = x.label
+        val value: String? = when (x) {
+            Extra.HEIGHT -> if (vm.aboveCar != null) { name = "Car's height"; vm.aboveCar!!.let { if (!it.telling) "Level" else "${span(it, vm.settings.units)} ${if (it.metres > 0) "down" else "up"}" } } else vm.sinceOpening?.let { if (!it.telling) whole(0.0) else "${if (it.metres > 0) "+" else "-"}${span(it, vm.settings.units)}" }
+            Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { String.format(java.util.Locale.US, "%.1f hPa", it) }
+            Extra.SATELLITES -> vm.sats?.let { "${it.first} of ${it.second}" }
+            Extra.SIGNAL -> vm.sky?.let { "${it.strength} dB" }
+            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { facing(it.toInt()) }
+            Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.distance?.let { d -> (d / 1.3 / 60).let { if (it < 1) "< 1 min" else "${kotlin.math.ceil(it).toInt()} min" } }
+            Extra.FIELD -> vm.heading.fieldUt?.let { "${it.toInt()} µT" }
+            Extra.SPEED -> f?.takeIf { vm.gps == GpsState.LIVE }?.speed?.let { if (metric) "${Math.round(it * 3.6f)} km/h" else "${Math.round(it * 2.23694f)} mph" }
+            Extra.ALTITUDE -> f?.altitude?.let { whole(it) }
+            Extra.SUN -> (f?.let { it.lat to it.lon } ?: vm.active?.takeIf { it.hasPosition }?.let { it.lat!! to it.lon!! })?.let { (a, o) -> com.leanderdlima.wayback.core.Sun.at(a, o, vm.wallNow).let { if (it.height < -1f) "Set" else facing(it.bearing.toInt()) } }
+            Extra.LIGHT -> vm.dusk.lux?.let { "$it lx" }
+            Extra.AGE -> f?.let { Readout.age(it.ageMs(vm.elapsedNow)).lowercase() }
+        }
+        return name to (value ?: "–")
+    }
+
+    /** Why a reading can never show on this phone, or null when it can. */
+    fun missing(vm: WaybackModel, x: Extra): String? = when (x) {
+        Extra.HEIGHT, Extra.PRESSURE -> if (vm.barometer.fitted) null else "No barometer in this phone"
+        Extra.FIELD -> if (vm.compass.parts.magnetometer) null else "No compass in this phone"
+        Extra.LIGHT -> if (vm.dusk.fitted) null else "No light sensor in this phone"
+        Extra.SATELLITES, Extra.SIGNAL, Extra.SPEED, Extra.ALTITUDE, Extra.AGE -> if (vm.positions.hasGps) null else "No GPS in this phone"
+        else -> null
+    }
 
     fun tilt(t: Int) = if (t > 90) "face down" else if (t < 2) "flat" else "$t°"
     fun facing(c: Int) = "$c° ${com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat())}"
@@ -152,7 +179,7 @@ object Voice {
         g.arrived -> "Somewhere within ${g.margin?.let { Readout.error(it, units).lowercase().removePrefix("±") } ?: "a few steps"}. GPS can't point any closer."
         g.confidence == Confidence.ROUGH -> "Roughly that way."
         aligned -> "Keep going."
-        else -> "Straight line, not a walking route."
+        else -> "Not a walking route. Go round what's in the way."
     }
 
     fun capture(phase: Capture.Phase, gps: GpsState, walked: Boolean, hasPosition: Boolean, poor: Boolean = false): String = when {

@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.BuildConfig
@@ -77,6 +78,8 @@ import com.leanderdlima.wayback.data.Accent
 import com.leanderdlima.wayback.data.Detail
 import com.leanderdlima.wayback.data.Finish
 import com.leanderdlima.wayback.data.Shine
+import com.leanderdlima.wayback.data.Clicks
+import com.leanderdlima.wayback.data.Extra
 import com.leanderdlima.wayback.data.Feel
 import com.leanderdlima.wayback.data.Response
 import com.leanderdlima.wayback.data.TorchButton
@@ -463,7 +466,9 @@ fun SettingsPage(vm: WaybackModel) {
     Page {
         Group {
             LinkRow("Your dial", s.accent.name.named()) { vm.open(Place.DIAL) }
-            LinkRow("Getting back", "Haptics, arrival, lock screen") { vm.open(Place.BACK) }
+            LinkRow("Readings", if (s.detail == Detail.FULL) "${s.extras.size} under the distance" else "Off") { vm.open(Place.READINGS) }
+            LinkRow("Touch", s.feel.name.named()) { vm.open(Place.TOUCH) }
+            LinkRow("Getting back", "Arrival, lock screen, torch") { vm.open(Place.BACK) }
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
@@ -499,15 +504,6 @@ fun BackPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
         Group("Arriving", "GPS error is always allowed for, so you can be told you've arrived from a little further out than this.") {
             val near = listOf(8, 12, 20)
             Pick("Count as arrived within", if (s.units == Units.METRIC) near.map { "$it m" } else listOf("25 ft", "40 ft", "65 ft"), near.indexOf(s.arriveM)) { vm.configure(s.copy(arriveM = near[it])) }
-        }
-        Group("Touch", "Android's own touch feedback has to be on as well.") {
-            Pick("Strength", listOf("Off", "Light", "Full"), s.feel.ordinal) { vm.configure(s.copy(feel = Feel.entries[it])) }
-        }
-        Group("Guide by touch", "Ticks quicken as you turn towards the car, so you can walk with your eyes up. Needs touch feedback switched on in Android.") {
-            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
-        }
-        Group("Dial clicks", "A tick as north, east, south and west go past the mark. Silent while Guide by touch is on.") {
-            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.clicks) 1 else 0, { vm.configure(s.copy(clicks = it == 1)) }) }
         }
         Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after 20 minutes.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Keep guiding"), if (s.guideAway) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(guideAway = true)) } else vm.configure(s.copy(guideAway = false)) }) }
@@ -564,6 +560,7 @@ fun PhonePage(vm: WaybackModel, onAllow: () -> Unit) {
         Group("Permissions", "Everything but location is optional, and the app works without it.") {
             Fact("Notifications", if (com.leanderdlima.wayback.notify.Watch.allowed(context)) "Allowed" else "Not allowed")
             Fact("Nearby devices, to link a car", if (CarLink.allowed(context)) "Allowed" else "Not allowed")
+            Fact("Vibration", "For touch feedback")
             Fact("Internet", "Not possible")
             Fact("Wi-Fi", "Not possible")
             LinkRow("Open Android's settings", last = true) { runCatching { context.startActivity(Intent(System.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))) } }
@@ -575,6 +572,68 @@ fun PhonePage(vm: WaybackModel, onAllow: () -> Unit) {
             Fact("Floors by air pressure", if (vm.barometer.fitted) "Yes" else "No barometer")
             Fact("Torch", if (vm.torch.fitted) "Yes" else "No")
             Fact("Offers the torch in the dark", if (vm.dusk.fitted) "Yes" else "No light sensor", last = true)
+        }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+/** Which sensors get a place on the main screen. Live, so you can see what each one says before you pick it. */
+@Composable
+fun ReadingsPage(vm: WaybackModel) {
+    val s = vm.settings
+    val view = androidx.compose.ui.platform.LocalView.current
+    val on = s.detail == Detail.FULL
+    Page {
+        Group(note = if (on) "Pick up to ${Extra.MOST}. A fifth takes the place of the first." else "Pick one to switch them on.") {
+            Extra.entries.forEachIndexed { i, x ->
+                val gone = Voice.missing(vm, x)
+                val picked = on && x in s.extras && gone == null
+                Row(
+                    Modifier.fillMaxWidth().press(enabled = gone == null, depth = .985f) {
+                        Touch.detent(view)
+                        val next = if (!on) listOf(x) else if (picked) s.extras - x else (s.extras.filter { Voice.missing(vm, it) == null } + x).takeLast(Extra.MOST)
+                        vm.configure(s.copy(extras = next, detail = if (next.isEmpty()) Detail.STANDARD else Detail.FULL))
+                    }.semantics { selected = picked }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Say(x.label, weight = 600, color = if (gone == null) Ink.white else Ink.faint)
+                        Say(gone ?: x.about, size = 13, color = Ink.faint)
+                    }
+                    if (gone == null) Say(Voice.extra(vm, x).second, Modifier.padding(horizontal = 12.dp), size = 14, weight = 600, color = Ink.soft, lines = 1)
+                    Box(Modifier.size(24.dp).background(if (picked) Ink.white else Ink.fill, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { if (picked) Glyph(Icon.CHECK, Color.Black, 15.dp) }
+                }
+                if (i < Extra.entries.lastIndex) Split()
+            }
+        }
+        Group("Plus Code on the main screen", "It shows where you are to within a few metres. Hide it if you share screenshots.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Hide", "Show"), if (s.showCode) 1 else 0, { vm.configure(s.copy(showCode = it == 1)) }) }
+        }
+        Group("Everything else") { LinkRow("All the readings, live", last = true) { vm.open(Place.INSTRUMENTS) } }
+        Spacer(Modifier.height(30.dp))
+    }
+}
+
+/** Everything you feel. Each choice plays itself as you pick it. */
+@Composable
+fun TouchPage(vm: WaybackModel) {
+    val s = vm.settings
+    val view = androidx.compose.ui.platform.LocalView.current
+    Page {
+        Group("Strength", "Android's own touch feedback has to be on as well. Its strength slider counts too.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Light", "Medium", "Strong"), s.feel.ordinal, { vm.configure(s.copy(feel = Feel.entries[it])); Touch.confirm(view) }) }
+        }
+        Group("Try it") {
+            LinkRow("Facing your car") { Touch.lock(view) }
+            LinkRow("Arriving") { Touch.arrive(view) }
+            LinkRow("Passing north") { Touch.point(view, true) }
+            LinkRow("Something's not right", last = true) { Touch.unsure(view) }
+        }
+        Group("Dial clicks", "What you feel as the dial turns past the mark. North is the heavy one. Silent while Guide by touch is on.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "N E S W", "Every 30°"), s.clicks.ordinal, { vm.configure(s.copy(clicks = Clicks.entries[it])) }) }
+        }
+        Group("Guide by touch", "Pulses get quicker and harder as you turn towards the car, so you can walk with your eyes up.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
         }
         Spacer(Modifier.height(30.dp))
     }
@@ -616,8 +675,10 @@ fun DialPage(vm: WaybackModel) {
             val order = listOf(Movement.SMOOTH, Movement.CALM, Movement.STILL)
             Box(Modifier.padding(12.dp)) { Segments(listOf("Full", "Calm", "Still"), order.indexOf(s.movement), { vm.configure(s.copy(movement = order[it])) }) }
         }
-        Group("Readings", "Minimal is only the dial. Full adds a line of raw numbers under the distance.") {
+        Group("Readings", "Minimal is only the dial. Full adds the ones you pick under the distance.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Minimal", "Standard", "Full"), s.detail.ordinal, { vm.configure(s.copy(detail = Detail.entries[it])) }) }
+            Split()
+            LinkRow("Pick the readings", last = true) { vm.open(Place.READINGS) }
         }
         Spacer(Modifier.height(20.dp))
     }

@@ -83,20 +83,9 @@ import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.core.PlusCode
 import com.leanderdlima.wayback.data.Garage
 import com.leanderdlima.wayback.dial.Glass
+import com.leanderdlima.wayback.dial.lit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** Uses the phone's own touch feedback, so no vibration permission, and the system setting is respected. */
-object Touch {
-    var feel = com.leanderdlima.wayback.data.Feel.FULL
-    private fun say(v: View, full: Int, light: Int) { when (feel) { com.leanderdlima.wayback.data.Feel.OFF -> Unit; com.leanderdlima.wayback.data.Feel.LIGHT -> v.performHapticFeedback(light); else -> v.performHapticFeedback(full) } }
-    private val faint = if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.CLOCK_TICK
-    fun down(v: View) = say(v, HapticFeedbackConstants.VIRTUAL_KEY, faint)
-    fun detent(v: View) = say(v, HapticFeedbackConstants.CLOCK_TICK, faint)
-    fun confirm(v: View) = say(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.CLOCK_TICK)
-    /** Uneven on purpose: something is not as good as it should be. */
-    fun unsure(v: View) = say(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CLOCK_TICK)
-}
 
 // ---- text ----
 
@@ -147,7 +136,7 @@ fun Modifier.press(enabled: Boolean = true, label: String? = null, depth: Float 
     val source = remember { MutableInteractionSource() }
     val down by source.collectIsPressedAsState()
     val s by animateFloatAsState(if (down) depth else 1f, if (LocalStill.current) snap() else spring(.55f, if (down) 1400f else 420f), label = "press")
-    LaunchedEffect(source) { source.interactions.collect { if (it is PressInteraction.Press) Touch.down(view) } }
+    LaunchedEffect(source) { source.interactions.collect { if (it is PressInteraction.Press) Touch.down(view) else if (it is PressInteraction.Release) Touch.up(view) } }
     graphicsLayer { scaleX = s; scaleY = s; alpha = if (down) .86f else 1f }.clickable(source, null, enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
 }
 
@@ -158,7 +147,7 @@ fun Pill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tone
     val fill = when (tone) { Tone.WHITE -> Ink.white; Tone.ACCENT -> Ink.accent; Tone.GLASS -> Ink.fill }
     val ink = when (tone) { Tone.WHITE -> Color.Black; Tone.ACCENT -> Ink.onAccent; Tone.GLASS -> Ink.white }
     Row(
-        modifier.graphicsLayer { if (!enabled) alpha = .4f }.press(enabled, onClick = onClick).heightIn(min = height).clip(CircleShape).background(fill).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.graphicsLayer { if (!enabled) alpha = .4f }.press(enabled, onClick = onClick).heightIn(min = height).clip(CircleShape).background(fill).lit().padding(horizontal = 12.dp, vertical = 8.dp),
         Arrangement.Center, Alignment.CenterVertically,
     ) {
         if (icon != null) { Glyph(icon, ink, 20.dp); Spacer(Modifier.width(8.dp)) }
@@ -186,14 +175,14 @@ fun HoldPill(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, h
     val over = if (danger) Ink.white else if (tone == Tone.ACCENT) Color.Black else Ink.onAccent
     Box(
         modifier.heightIn(min = height).graphicsLayer { scaleX = 1f - .03f * fill.value; scaleY = scaleX }.clip(CircleShape).background(ground)
-            .drawBehind { drawRect(pour, size = Size(size.width * fill.value, size.height)) }
+            .drawBehind { drawRect(pour, size = Size(size.width * fill.value, size.height)) }.lit()
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown().consume()
                     Touch.down(view)
                     hint = true
                     val run = scope.launch {
-                        fill.animateTo(1f, tween(ms, easing = LinearEasing))
+                        launch { while (true) { delay(95); Touch.filling(view, fill.value) } }.also { beat -> fill.animateTo(1f, tween(ms, easing = LinearEasing)); beat.cancel() }
                         Touch.confirm(view)
                         held()
                         fill.snapTo(0f)
@@ -352,7 +341,7 @@ fun Sign(parts: List<Pair<String, String>>, modifier: Modifier = Modifier, big: 
     val k = scale.coerceAtMost(1.2f) / scale
     val tall = if (big) 84.dp else 66.dp
     val spoken = parts.joinToString(", ") { "${it.first} ${it.second}" }
-    Row(modifier.clearAndSetSemantics { contentDescription = spoken }.fillMaxWidth().height(tall).clip(RoundedCornerShape(if (big) 24.dp else 19.dp)).background(Ink.fill)) {
+    Row(modifier.clearAndSetSemantics { contentDescription = spoken }.fillMaxWidth().height(tall).clip(RoundedCornerShape(if (big) 24.dp else 19.dp)).background(Ink.fill).lit(if (big) 24.dp else 19.dp)) {
         parts.forEachIndexed { i, (name, value) ->
             val first = i == 0
             // Room by what there is to write, so "B2" and "C-08" both breathe.

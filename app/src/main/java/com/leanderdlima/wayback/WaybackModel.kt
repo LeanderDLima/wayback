@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -149,6 +149,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     var aboveCar by mutableStateOf<Climb?>(null); private set
     val heightKnown get() = ground != null && ground?.spot == active?.id
     var sinceOpening by mutableStateOf<Climb?>(null); private set
+    /** You were on another floor than the car, and now you are not. */
+    var levelled by mutableStateOf(false); private set
+    private var strayed = false
     private var estimator = Estimator()
     private var lastUse = 0L
     private var awaySince = 0L
@@ -202,9 +205,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun tune() {
         val capturing = capture?.running == true
         when (here.place) {
-            Place.MAIN, Place.INSTRUMENTS -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
+            Place.MAIN, Place.INSTRUMENTS, Place.READINGS -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE -> { positions.stop(); compass.start() }
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> { positions.stop(); compass.start() }
         }
         refresh()
     }
@@ -239,12 +242,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     private fun climb() {
         val p = barometer.hpa
-        if (p.isNaN()) { aboveCar = null; sinceOpening = null; return }
+        if (p.isNaN()) { aboveCar = null; sinceOpening = null; levelled = false; return }
         val c = capture
         // The height of the car is the height of the phone while it is being parked.
         if (c != null && c.steps < CapturePolicy.WALKED_OFF && ground?.spot != c.spotId && elapsedNow - c.startedAt < 20_000) { ground = Prefs.Ground(c.spotId, p, wallNow); prefs.ground = ground }
         if (opened == null) opened = p to elapsedNow
         aboveCar = ground?.takeIf { it.spot == active?.id }?.let { Climb.between(it.hpa, p, wallNow - it.at) }
+        // Air this fresh can tell one floor from the next. Later the weather could be fooling it, so it says nothing.
+        aboveCar.let { if (it == null || it.error > 2.5) { strayed = false; levelled = false } else if (it.telling) { strayed = true; levelled = false } else if (strayed && kotlin.math.abs(it.metres) < 1.3) levelled = true }
         sinceOpening = opened?.let { Climb.between(it.first, p, elapsedNow - it.second) }
     }
 
@@ -496,6 +501,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     private fun apply(s: Settings) {
         com.leanderdlima.wayback.ui.Ink.tint(s.accent.argb)
+        com.leanderdlima.wayback.ui.Touch.fit(getApplication())
         com.leanderdlima.wayback.ui.Touch.feel = s.feel
         compass.respond(s.response.cutoff, s.response.beta)
     }

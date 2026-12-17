@@ -5,8 +5,7 @@ Follow one arrow when you come back.
 
 **[Website](https://leanderdlima.github.io/wayback/)** · [What's new](CHANGELOG.md) · [Report a bug](../../issues)
 
-> The first release isn't out yet. Until then you can [build it yourself](#build-it), or sign in to GitHub and
-> take the APKs from the newest green run under [Actions](../../actions/workflows/build.yml).
+**[Download WAYBACK.apk](https://github.com/LeanderDLima/wayback/releases/latest/download/WAYBACK.apk)**, or see [every release](https://github.com/LeanderDLima/wayback/releases).
 
 <p align="center">
   <img src="docs/return.png" width="24%" alt="Way back: 124 metres, 28 degrees right, a white arrow lit red by the car, and the parking record">
@@ -62,6 +61,7 @@ permission ever appears.
 | Location | To save your spot and point back to it. Only while the app is open, or while a guiding notification you switched on is showing. |
 | Notifications | Optional. Reminder, parked notification, "Parked here?" and lock screen guidance. |
 | Nearby devices | Optional. To notice when a car you linked disconnects. Nothing is scanned for. |
+| Vibration | For touch feedback. Android grants it by itself. |
 | Run at startup | To put your reminder back after a restart. |
 
 Photos are taken by your phone's own camera app and kept in WAYBACK's private folder, so there is no camera
