@@ -22,6 +22,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Signing key (only if the KEYSTORE_B64 secret is set)
+        id: key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -29,9 +30,9 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > wayback.jks
             printf 'storeFile=wayback.jks\nstorePassword=%s\nkeyAlias=wayback\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > key.properties
+            echo "permanent=yes" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            echo "::error::A release needs the permanent key. Add the KEYSTORE_B64 and KEYSTORE_PASSWORD secrets first."
-            exit 1
+            echo "::warning::No permanent key yet, so this run only tests and builds. It does not publish anything."
           else
             echo "No key yet, so this build is signed with a throwaway one."
           fi
@@ -78,7 +79,10 @@ jobs:
           name: WAYBACK-apks
           path: "*.apk"
 
+      # Only ever with the permanent key, and never over a release that was made by hand.
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.key.outputs.permanent == 'yes'
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" WAYBACK.apk WAYBACK-DEV.apk --title "WAYBACK ${GITHUB_REF_NAME#v}" --notes "WAYBACK.apk is the app. WAYBACK-DEV.apk is the test version. It installs beside it and keeps its own data."
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then echo "$GITHUB_REF_NAME is already released."; exit 0; fi
+          gh release create "$GITHUB_REF_NAME" WAYBACK.apk WAYBACK-DEV.apk --title "WAYBACK ${GITHUB_REF_NAME#v}" --notes "WAYBACK.apk is the app. WAYBACK-DEV.apk is the test version. It installs beside it and keeps its own data."
