@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0
+
+The first release since 1.1.0. Everything under 1.3.0 and 1.2.0 below is in it.
+
 ## 1.3.0
 
 - **The car is a real thing now.** The car on the red tile is cut from solid, with sides, a rounded edge and its own shadow, and it leans with the tile as you tilt the phone. Before, it was a flat picture.
