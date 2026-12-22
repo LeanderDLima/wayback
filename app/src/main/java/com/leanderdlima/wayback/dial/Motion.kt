@@ -21,7 +21,9 @@ import com.leanderdlima.wayback.core.Geo
 import com.leanderdlima.wayback.core.GpsState
 import com.leanderdlima.wayback.core.Guide
 import com.leanderdlima.wayback.core.Spring
+import com.leanderdlima.wayback.data.Bend
 import com.leanderdlima.wayback.data.Finish
+import com.leanderdlima.wayback.data.Glint
 import com.leanderdlima.wayback.data.Movement
 import com.leanderdlima.wayback.data.North
 import com.leanderdlima.wayback.data.SunLight
@@ -78,6 +80,7 @@ class Look {
     var dim = 1f
     /** Chosen in settings: what the arrow is made of, and how much the light spills. */
     var finish = Finish.CERAMIC; var shine = 1f
+    var bend = Bend.USUAL; var tip = 1f; var polish = Glint.USUAL.polish
     /** Switching on, 0 to 1. The arrow does not wait for it. */
     var boot = 0f
     /** You are there, 0 to 1. The compass steps back and the ring closes. */
@@ -199,7 +202,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
             l.leanX = .10f * kotlin.math.sin(t * .9f) * lively; l.leanY = .07f * kotlin.math.sin(t * .7f) * lively
             l.upX = .22f * kotlin.math.sin(t * .9f); l.upY = .34f + .16f * kotlin.math.sin(t * .5f); l.upZ = kotlin.math.sqrt(1 - l.upX * l.upX - l.upY * l.upY)
             l.bubbleX = l.upX; l.bubbleY = l.upY; l.level = if (calm) 0f else 1f
-            l.finish = vm.settings.finish; l.shine = vm.settings.shine.amount
+            l.finish = vm.settings.finish; l.shine = vm.settings.shine.amount; l.bend = vm.settings.bend; l.tip = vm.settings.tip.amount; l.polish = vm.settings.glint.polish
             tilt = Attitude.tilt(l.upX, l.upY, l.upZ).roundToInt(); course = l.heading.roundToInt() % 360
             revision++
             if (calm) { kotlinx.coroutines.delay(250); last = 0L }
@@ -217,7 +220,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         val calm = still
         var moving = false
         clock += dt
-        l.finish = vm.settings.finish; l.shine = vm.settings.shine.amount
+        l.finish = vm.settings.finish; l.shine = vm.settings.shine.amount; l.bend = vm.settings.bend; l.tip = vm.settings.tip.amount; l.polish = vm.settings.glint.polish
         if (calm) l.boot = 1f else if (l.boot < 1f) { l.boot = (l.boot + dt / .55f).coerceAtMost(1f); moving = true }
 
         // ---- direction: exact, quick, never springy ----

@@ -39,9 +39,14 @@ enum class Extra(val label: String, val about: String) {
 }
 /** How the dial answers your hand: at once and a little lively, or slower and calmer. */
 enum class Response(val cutoff: Float, val beta: Float) { QUICK(4.2f, .5f), BALANCED(2.6f, .35f), STEADY(1.2f, .2f) }
-/** The whole screen in dim red, which leaves your eyes used to the dark. */
-enum class Night { OFF, DARK, ON }
 enum class TorchButton { DARK, ALWAYS, NEVER }
+
+/** Advanced. How much the arrow gives as it turns. Usual keeps ceramic firm and lets the others swing. */
+enum class Bend { FIRM, USUAL, LOOSE }
+/** Advanced. How far the arrow and tile tip as the phone does. */
+enum class Tip(val amount: Float) { NONE(0f), USUAL(1f), MORE(1.5f) }
+/** Advanced. How tight the glint on metal is. */
+enum class Glint(val polish: Float) { SOFT(.35f), USUAL(.65f), SHARP(.85f) }
 
 /** The light on the compass before you park. */
 enum class SunLight { WHITE, YELLOW, OFF }
@@ -79,7 +84,11 @@ data class Settings(
     val torch: TorchButton = TorchButton.DARK,
     /** Keep showing the distance in a notification after leaving the app on the way back. */
     val guideAway: Boolean = false,
-    val night: Night = Night.OFF,
+    val bend: Bend = Bend.USUAL,
+    val tip: Tip = Tip.USUAL,
+    val glint: Glint = Glint.USUAL,
+    /** The longest the lock screen goes on guiding. */
+    val guideMin: Int = 20,
     /** Written after every price. */
     val currency: String = usualCurrency(),
 )
@@ -103,7 +112,7 @@ class Prefs(context: Context) {
         clicks = read("dial_clicks", if (p.getBoolean("clicks", true)) Clicks.ALL else Clicks.OFF), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
         feel = read("feel", Feel.STRONG) /* FULL, the old name for the top, lands here too */, response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
         extras = p.getString("extras", null)?.split(',')?.mapNotNull { n -> Extra.entries.firstOrNull { it.name == n } }?.take(Extra.MOST) ?: Settings().extras,
-        showCode = p.getBoolean("show_code", true), night = read("night", Night.OFF), currency = p.getString("currency", null) ?: usualCurrency(),
+        showCode = p.getBoolean("show_code", true), bend = read("bend", Bend.USUAL), tip = read("tip", Tip.USUAL), glint = read("glint", Glint.USUAL), guideMin = p.getInt("guide_min", 20), currency = p.getString("currency", null) ?: usualCurrency(),
     )
 
     /** Plenty of phones outside America are set to US English, so the time zone has to agree before we use feet. */
@@ -119,7 +128,8 @@ class Prefs(context: Context) {
         .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
         .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("sun", s.sun.name).putString("detail", s.detail.name)
         .putString("dial_clicks", s.clicks.name).putString("extras", s.extras.joinToString(",") { it.name }).putBoolean("show_code", s.showCode).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
-        .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway).putString("night", s.night.name).putString("currency", s.currency)
+        .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway).putString("currency", s.currency)
+        .putString("bend", s.bend.name).putString("tip", s.tip.name).putString("glint", s.glint.name).putInt("guide_min", s.guideMin)
         .apply()
 
     /** What goes into an export. The two that need Android's permission stay behind, and so does everything about you. */
@@ -136,7 +146,7 @@ class Prefs(context: Context) {
     }.apply()
 
     private companion object {
-        val PACKED = setOf("accent", "units", "north", "movement", "touch_guide", "finish", "shine", "sun", "detail", "dial_clicks", "extras", "show_code", "arrive_m", "awake_min", "feel", "response", "torch", "night", "currency")
+        val PACKED = setOf("accent", "units", "north", "movement", "touch_guide", "finish", "shine", "sun", "detail", "dial_clicks", "extras", "show_code", "arrive_m", "awake_min", "feel", "response", "torch", "currency", "bend", "tip", "glint", "guide_min")
     }
 
     /** Whether the system permission dialog has been shown, so we know when it will not show again. */
@@ -177,6 +187,11 @@ class Prefs(context: Context) {
     var away: Pair<Long, Int>?
         get() = p.getLong("away_spot", 0).takeIf { it > 0 }?.let { it to p.getInt("away_m", 0) }
         set(v) = p.edit().putLong("away_spot", v?.first ?: 0).putInt("away_m", v?.second ?: 0).apply()
+
+    /** Which "parking ends" button was pressed: the end it set, and its minutes. So it can stay lit. */
+    var endPick: Pair<Long, Int>?
+        get() = p.getLong("end_at", 0).takeIf { it > 0 }?.let { it to p.getInt("end_min", 0) }
+        set(v) = p.edit().putLong("end_at", v?.first ?: 0).putInt("end_min", v?.second ?: 0).apply()
 
     /** The live notification has been offered once. */
     var offered: Boolean

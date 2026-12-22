@@ -238,7 +238,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
         // The light sensor only runs for the things that ask it.
         val s = settings
-        if (s.torch == com.leanderdlima.wayback.data.TorchButton.DARK && active != null || s.night == com.leanderdlima.wayback.data.Night.DARK || here.place == Place.READINGS ||
+        if (s.torch == com.leanderdlima.wayback.data.TorchButton.DARK && active != null || here.place == Place.READINGS ||
             s.detail == com.leanderdlima.wayback.data.Detail.FULL && com.leanderdlima.wayback.data.Extra.LIGHT in s.extras) dusk.start() else dusk.stop()
         refresh()
     }
@@ -504,6 +504,10 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun useVehicle(id: Long, vehicle: Long?) { prefs.lastVehicle = vehicle ?: 0; spot(id)?.let { save(it.copy(vehicle = vehicle)) } }
     fun useSite(id: Long, site: Long?) { spot(id)?.let { save(it.copy(site = site)) } }
     fun remind(id: Long, at: Long?) { spot(id)?.let { save(it.copy(remindAt = at)) } }
+
+    fun remindIn(id: Long, min: Int) { val at = System.currentTimeMillis() + min * 60_000L; prefs.endPick = at to min; remind(id, at) }
+    /** The minutes picked for this end time, or null if it was not set with those buttons. */
+    fun endPick(s: Spot): Int? = prefs.endPick?.takeIf { it.first == s.remindAt }?.second
 
     /** Moves the point by hand. What GPS said stays in the record. */
     fun movePoint(id: Long, lat: Double, lon: Double) {

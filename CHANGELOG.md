@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Advanced settings.** Your dial: arrow bend, how far it tips, how sharp the metal glints. Getting back: how long the lock screen keeps guiding.
+- **Metal throws the light back.** It stays silver when you face the car, with red only where it catches the light, and it glints harder than ceramic.
+- **Another try at the Now Bar.** The notification now also asks Samsung's way. Not yet confirmed on a phone.
+- **The ceramic arrow is firmer.** It bends and rolls about a third as much.
+- **Night red is gone.**
+- **The parking time you pick stays lit**, not only "Off".
+- **The car on the red tile holds stiller.** It tilts about a third as far as it did.
+- **The first-open card is a parking ticket**, WB-000, that says what each permission is for.
+- **Asks about notifications when it first asks for location**, so reminders are ready before you need them.
+- **Says why the live notification is missing.** Settings, Parking tells you when Android is blocking it, and takes you to the switch. On Samsung it names the developer option the Now Bar may need.
+
 ## 2.1.0
 
 - **Pick your sun.** The light on the compass can be white, a warm yellow, or off. Settings, Your dial, Sun, and the preview shows you.

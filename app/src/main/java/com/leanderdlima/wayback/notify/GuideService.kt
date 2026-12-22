@@ -22,7 +22,7 @@ import kotlin.math.sqrt
 
 /**
  * Distance and level on the lock screen, for walking back with the phone put away. Off unless asked for. It starts
- * only from the open app, always shows itself, and ends by itself: on arrival, or after twenty minutes.
+ * only from the open app, always shows itself, and ends by itself: on arrival, or after the time you set.
  *
  * Distance and compass point only. With the screen off nobody is holding an arrow, so none is promised.
  */
@@ -48,7 +48,7 @@ class GuideService : Service() {
         if (!ok) { stopSelf(); return START_NOT_STICKY }
         if (source == null) source = FixSource(this).also { it.onRaw = ::onFix; it.listen(4_000) }
         main.removeCallbacksAndMessages(null)
-        main.postDelayed({ end() }, LONGEST_MS)
+        main.postDelayed({ end() }, Prefs(this).load().guideMin * 60_000L)
         main.postDelayed(::watchdog, 15_000)
         return START_NOT_STICKY
     }
@@ -84,7 +84,6 @@ class GuideService : Service() {
 
     companion object {
         const val STOP = "com.leanderdlima.wayback.STOP_GUIDE"
-        private const val LONGEST_MS = 20 * 60_000L
         private val WAYS = listOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
         fun start(c: Context) { if (Watch.allowed(c)) runCatching { c.startForegroundService(Intent(c, GuideService::class.java)) } }
         fun stop(c: Context) { runCatching { c.stopService(Intent(c, GuideService::class.java)) } }

@@ -56,7 +56,6 @@ import com.leanderdlima.wayback.ui.PhotoPage
 import com.leanderdlima.wayback.ui.RecordPage
 import com.leanderdlima.wayback.ui.SettingsPage
 import com.leanderdlima.wayback.ui.Sheet
-import com.leanderdlima.wayback.ui.nightRed
 import com.leanderdlima.wayback.ui.signs
 
 class MainActivity : ComponentActivity() {
@@ -137,6 +136,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.askedLocation = true
         vm.permissionChanged()
+        vm.watch()
         pending[0]?.invoke()
         pending[0] = null
     }
@@ -149,7 +149,9 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
     fun request(then: (() -> Unit)?) {
         vm.welcomed()
         pending[0] = then
-        ask.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
+        // The first time, notifications are asked for in the same go. Android shows one question after the other.
+        val first = !vm.askedLocation && Build.VERSION.SDK_INT >= 33
+        ask.launch(listOfNotNull(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, android.Manifest.permission.POST_NOTIFICATIONS.takeIf { first }).toTypedArray())
     }
     val allow = { if (canAsk()) request(null) else openSettings() }
     // Asks once, at the moment it makes sense. If refused, the record is still made, with notes only.
@@ -167,10 +169,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
 
     val sheet = remember { Animatable(if (vm.trail.size > 1) 1f else 0f) }
     CompositionLocalProvider(LocalStill provides motion.still) {
-        val red = when (vm.settings.night) { com.leanderdlima.wayback.data.Night.OFF -> false; com.leanderdlima.wayback.data.Night.DARK -> vm.dusk.dark; com.leanderdlima.wayback.data.Night.ON -> true }
-        // Red alone is not enough at full brightness. The phone's own setting comes back when this ends.
-        LaunchedEffect(red) { (context as? android.app.Activity)?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = if (red) .14f else -1f } } }
-        Box(Modifier.fillMaxSize().nightRed(red).background(Color.Black)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
             // The one screen. Under a sheet it steps back and goes out of focus, like a lens pulling to the front.
             Box(
                 // Covered means covered: a screen reader should not wander behind the sheet.

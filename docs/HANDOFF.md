@@ -26,4 +26,4 @@ For picking WAYBACK up in a new chat. Read this first, then only the files the t
 
 **Left out on purpose.** Sign scanning (the good offline text readers are closed source or many times the size of the app) and a watch app (a separate project).
 
-**Not yet confirmed on a real phone.** Live Update in the Now Bar, haptic strength, glass light, barometer floors, car Bluetooth, widget, night red brightness.
+**Not yet confirmed on a real phone.** Live Update in the Now Bar, haptic strength, glass light, barometer floors, car Bluetooth, widget.

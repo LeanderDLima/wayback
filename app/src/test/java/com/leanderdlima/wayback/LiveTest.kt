@@ -26,7 +26,7 @@ class LiveTest {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val s = Store(app).use { st -> st.insertActive(Spot(created = System.currentTimeMillis() - 8_000_000, lat = 25.2, lon = 55.3, accuracy = 5f, garage = Garage(level = "B2", zone = "C", row = "14", pillar = "C-08", slot = "142"))) }
         val w = com.leanderdlima.wayback.notify.Watch
-        val plain = w.parked(app, s); assertTrue(plain.extras.getBoolean("android.requestPromotedOngoing")); assertEquals("B2", plain.shortCriticalText); assertEquals("Parked at B2 C 14 C-08 142", plain.extras.getCharSequence("android.title").toString())
+        val plain = w.parked(app, s); assertTrue(plain.hasPromotableCharacteristics()); assertTrue(plain.extras.getBoolean("android.requestPromotedOngoing")); assertEquals("B2", plain.shortCriticalText); assertEquals("Parked at B2 C 14 C-08 142", plain.extras.getCharSequence("android.title").toString())
         val timed = w.parked(app, s.copy(remindAt = System.currentTimeMillis() + 3_600_000)); assertTrue(timed.extras.getBoolean("android.chronometerCountDown")); assertEquals("android.app.Notification\$ProgressStyle", timed.extras.getString("android.template")); assertNotNull(timed.getLargeIcon())
         val away = w.guiding(app, s, "124 m north", "GPS ±5 m", 30, 154); assertEquals("124 m", away.shortCriticalText)
         Prefs(app).away = s.id to 900; assertEquals(15, w.walk(app, s)); assertEquals(20 * 60_000L, w.lead(app, s))

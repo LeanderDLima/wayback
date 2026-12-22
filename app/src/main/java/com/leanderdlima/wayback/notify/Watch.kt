@@ -131,7 +131,9 @@ object Watch {
             .setProgressTrackerIcon(Pictures.arrow(c)).setProgressEndIcon(Pictures.car(c))
     }
 
-    private fun live(n: Notification.Builder) = n.addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+    private fun live(n: Notification.Builder) = n.addExtras(android.os.Bundle().apply { putBoolean("android.requestPromotedOngoing", true)
+        // One UI may ignore the request above from apps it has not listed. Other developers report this key gets past that.
+        putBoolean("android.ongoingActivityNoti.automation", true) })
 
     fun fireReminder(c: Context, s: Spot) {
         channels(c)

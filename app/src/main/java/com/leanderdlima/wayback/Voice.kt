@@ -236,6 +236,19 @@ object Voice {
         else -> "Looking for satellites. Add the level meanwhile."
     }
 
+    /** The first-open card, written like a parking ticket: what is asked for, and on what terms. */
+    val ticket = listOf(
+        "Location" to "Only while you're using it",
+        "Notifications" to "About your car. Nothing else",
+        "Internet" to "None. We never asked",
+    )
+    const val TICKET_PS = "P.S. We can't see where you park. We made sure."
+
+    /** Why the live notification may not be showing. */
+    const val LIVE_BLOCKED = "Android is blocking WAYBACK's notifications."
+    const val LIVE_OFF = "Android has Live Updates switched off for WAYBACK, so it stays an ordinary notification."
+    const val LIVE_SAMSUNG = "Not in the Now Bar? In Android's settings, look under Notifications, Advanced settings, Live notifications, and allow WAYBACK."
+
     fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."
     const val HISTORY_EMPTY = "Nothing here. Suspiciously clean."
     const val ERASED = "Everything erased. We never met."

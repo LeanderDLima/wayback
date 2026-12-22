@@ -252,9 +252,9 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
         if (spot.active) {
             Say("Parking ends" + (spot.remindAt?.let { " at ${stamp(it).takeLast(5)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
             val times = listOf("Off" to 0L, "30 min" to 30L, "1 h" to 60L, "2 h" to 120L, "3 h" to 180L, "4 h" to 240L, "6 h" to 360L, "8 h" to 480L)
-            Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else "", "Reminder") { pick ->
+            Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else times.firstOrNull { it.second == vm.endPick(spot)?.toLong() }?.first.orEmpty(), "Reminder") { pick ->
                 val min = times.firstOrNull { it.first == pick }?.second ?: 0
-                if (min == 0L) vm.remind(id, null) else onNotify { vm.remind(id, java.lang.System.currentTimeMillis() + min * 60_000) }
+                if (min == 0L) vm.remind(id, null) else onNotify { vm.remindIn(id, min.toInt()) }
             }
             Hint("Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed.", Modifier.padding(top = 8.dp))
         }
@@ -506,7 +506,7 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Readings", if (s.detail == Detail.FULL) "${s.extras.size} under the distance" else "Off") { vm.open(Place.READINGS) }
             LinkRow("Touch", s.feel.name.named()) { vm.open(Place.TOUCH) }
             LinkRow("Places", "${vm.pins.size} saved") { vm.open(Place.PLACES) }
-            LinkRow("Getting back", "Lock screen, night red") { vm.open(Place.BACK) }
+            LinkRow("Getting back", "Lock screen, arriving, torch") { vm.open(Place.BACK) }
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
@@ -543,17 +543,28 @@ fun BackPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
             val near = listOf(8, 12, 20)
             Pick("Count as arrived within", if (s.units == Units.METRIC) near.map { "$it m" } else listOf("25 ft", "40 ft", "65 ft"), near.indexOf(s.arriveM)) { vm.configure(s.copy(arriveM = near[it])) }
         }
-        Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after 20 minutes.") {
+        Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after ${s.guideMin} minutes.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Keep guiding"), if (s.guideAway) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(guideAway = true)) } else vm.configure(s.copy(guideAway = false)) }) }
         }
-        Group("Night red", "The whole screen in dim red, so your eyes stay used to the dark.") { Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "When dark", "On"), s.night.ordinal, { vm.configure(s.copy(night = com.leanderdlima.wayback.data.Night.entries[it])) }) } }
         Group("Screen and torch") {
             val awake = listOf(0, 1, 5, 15)
             Pick("Keep the screen on after you last moved", listOf("Off", "1 min", "5 min", "15 min"), awake.indexOf(s.awakeMin)) { vm.configure(s.copy(awakeMin = awake[it])) }
             if (vm.torch.fitted) { Split(); Pick("Torch button", listOf("When dark", "Always", "Never"), s.torch.ordinal) { vm.configure(s.copy(torch = TorchButton.entries[it])) } }
         }
+        Advanced {
+            val long = listOf(20, 40, 60)
+            Pick("Stop lock screen guiding after", long.map { "$it min" }, long.indexOf(s.guideMin)) { vm.configure(s.copy(guideMin = long[it])) }
+        }
         Spacer(Modifier.height(30.dp))
     }
+}
+
+/** The finer knobs, folded away at the foot of their menu. */
+@Composable
+private fun Advanced(content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Group { LinkRow("Advanced", if (open) "Hide" else "Show", last = true) { open = !open } }
+    if (open) Group(content = content)
 }
 
 @Composable
@@ -570,8 +581,28 @@ fun ParkingPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
                 Segments(listOf("Off", "Live notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
             }
         }
+        if (s.parkedNotice) LiveCheck(vm)
         Spacer(Modifier.height(30.dp))
     }
+}
+
+/** What stands between the parked notification and the lock screen, said out loud, with the way to fix it. */
+@Composable
+private fun LiveCheck(vm: WaybackModel) {
+    val context = LocalContext.current
+    vm.wallNow // looked at again every second, so coming back from Android's settings shows at once
+    val allowed = com.leanderdlima.wayback.notify.Watch.allowed(context)
+    val promoted = android.os.Build.VERSION.SDK_INT < 36 || context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications()
+    // Just allowed: put the notification up now rather than at the next change.
+    LaunchedEffect(allowed, promoted) { if (allowed) vm.watch() }
+    fun openSettings(action: String) {
+        fun go(i: Intent) = runCatching { context.startActivity(i) }.isSuccess
+        if (!go(Intent(action).putExtra(System.EXTRA_APP_PACKAGE, context.packageName)))
+            go(Intent(System.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }
+    if (!allowed) Group(note = Voice.LIVE_BLOCKED) { LinkRow("Allow notifications", last = true) { openSettings(System.ACTION_APP_NOTIFICATION_SETTINGS) } }
+    else if (!promoted && android.os.Build.VERSION.SDK_INT >= 36) Group(note = Voice.LIVE_OFF) { LinkRow("Allow Live Updates", last = true) { openSettings(System.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS) } }
+    else if (android.os.Build.VERSION.SDK_INT >= 36 && android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)) Hint(Voice.LIVE_SAMSUNG, Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -724,8 +755,15 @@ fun DialPage(vm: WaybackModel) {
             Split()
             LinkRow("Pick the readings", last = true) { vm.open(Place.READINGS) }
         }
+        Advanced {
+            Pick("Arrow bend", listOf("Firm", "Usual", "Loose"), s.bend.ordinal) { vm.configure(s.copy(bend = com.leanderdlima.wayback.data.Bend.entries[it])) }
+            Split()
+            Pick("Tip with the phone", listOf("None", "Usual", "More"), s.tip.ordinal) { vm.configure(s.copy(tip = com.leanderdlima.wayback.data.Tip.entries[it])) }
+            Split()
+            Pick("Metal glint", listOf("Soft", "Usual", "Sharp"), s.glint.ordinal) { vm.configure(s.copy(glint = com.leanderdlima.wayback.data.Glint.entries[it])) }
+        }
         val plain = com.leanderdlima.wayback.data.Settings()
-        val usual = s.copy(accent = plain.accent, finish = plain.finish, shine = plain.shine, sun = plain.sun, movement = plain.movement)
+        val usual = s.copy(accent = plain.accent, finish = plain.finish, shine = plain.shine, sun = plain.sun, movement = plain.movement, bend = plain.bend, tip = plain.tip, glint = plain.glint)
         if (s != usual) Pill("Back to the usual look", { vm.configure(usual) }, Modifier.fillMaxWidth().padding(top = 20.dp), height = 46.dp)
         Spacer(Modifier.height(20.dp))
     }

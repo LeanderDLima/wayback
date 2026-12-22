@@ -464,7 +464,6 @@ class AppTest {
         ui.runOnUiThread { vm.setRate(s, 10.0); vm.configure(vm.settings.copy(currency = "AED")) }; pass(300); assertEquals("about 30 AED", vm.cost(vm.active!!))
         shot("108-price"); ui.runOnUiThread { vm.open(Place.NOTES, s.id) }; pass(600); reveal("What it costs"); shot("109-money")
         ui.runOnUiThread { vm.home(); vm.battery = 7 }; pass(900); sees("7% battery left. Remember this:"); shot("110-low"); tap("Got it"); assertEquals(s.id, vm.lowSeen); ui.runOnUiThread { vm.battery = null }
-        ui.runOnUiThread { vm.configure(vm.settings.copy(night = com.leanderdlima.wayback.data.Night.ON)) }; pass(600); shot("111-night"); ui.runOnUiThread { vm.configure(vm.settings.copy(night = com.leanderdlima.wayback.data.Night.OFF)) }
         fun card(n: String, x: com.leanderdlima.wayback.data.Spot, g: String?, c: String?) = java.io.File("build/shots/$n.png").apply { parentFile!!.mkdirs() }.outputStream().use { com.leanderdlima.wayback.notify.Pictures.card(app, x, g, c).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         card("112-card", s.copy(foundAt = s.created + 8_000_000), "Dubai Mall", "about 30 AED"); card("113-card-bare", s.copy(garage = Garage(level = "P3")), null, null)
         ui.runOnUiThread { vm.found() }; pass(200); assertTrue(vm.notice!!, vm.notice!!.contains("Parking came to about 30 AED"))
