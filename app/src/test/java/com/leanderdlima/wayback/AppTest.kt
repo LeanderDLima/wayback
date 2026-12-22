@@ -123,6 +123,8 @@ class AppTest {
 
     private fun shot(name: String) = ui.onRoot().captureRoboImage("build/shots/$name.png")
     private fun tap(text: String) { ui.onNodeWithText(text).performClick(); pass(600) }
+    /** Presses it by name, for things that may be only half on screen. */
+    private fun act(text: String) { press(hasText(text) and hasClickAction()); pass(500) }
     private fun reads(text: String) = says(text)
     private fun says(text: String) = ui.onAllNodesWithContentDescription(text, substring = true).onFirst().assertExists()
     private fun sees(text: String, part: Boolean = false) = ui.onAllNodesWithText(text, substring = part).onFirst().assertExists()
@@ -248,14 +250,14 @@ class AppTest {
 
     @Test fun `advanced settings open in view, are kept, and go back to usual`() {
         find(head = 12f, east = 80.0); ui.runOnUiThread { vm.open(Place.DIAL) }; pass(1200)
-        reveal("Advanced"); ui.onNodeWithText("Arrow bend").assertDoesNotExist(); tap("Advanced"); pass(900); shot("130-advanced")
+        reveal("Advanced"); ui.onNodeWithText("Arrow bend").assertDoesNotExist(); act("Advanced"); pass(900); shot("130-advanced"); sees("Arrow bend")
         val bottom = ui.onRoot().fetchSemanticsNode().size.height
         assertTrue("opened below the edge", ui.onNodeWithText("Arrow bend").fetchSemanticsNode().boundsInRoot.let { it.height > 10 && it.bottom <= bottom })
         ui.onNodeWithText("Metal glint").assertDoesNotExist()
         ui.runOnUiThread { vm.configure(vm.settings.copy(finish = Finish.METAL)) }; pass(400); sees("Metal glint")
-        reveal("Firm"); tap("Firm"); assertEquals(Bend.FIRM, Prefs(app).load().bend)
-        reveal("Back to the usual look"); tap("Back to the usual look"); assertEquals(Bend.USUAL, Prefs(app).load().bend); assertEquals(Finish.CERAMIC, vm.settings.finish)
-        ui.runOnUiThread { vm.home(); vm.open(Place.BACK) }; pass(1000); reveal("Advanced"); tap("Advanced"); pass(600); reveal("40 min"); tap("40 min"); assertEquals(40, Prefs(app).load().guideMin)
+        reveal("Firm"); act("Firm"); assertEquals(Bend.FIRM, Prefs(app).load().bend)
+        reveal("Back to the usual look"); act("Back to the usual look"); assertEquals(Bend.USUAL, Prefs(app).load().bend); assertEquals(Finish.CERAMIC, vm.settings.finish)
+        ui.runOnUiThread { vm.home(); vm.open(Place.BACK) }; pass(1000); reveal("Advanced"); act("Advanced"); pass(600); reveal("40 min"); act("40 min"); assertEquals(40, Prefs(app).load().guideMin)
     }
 
     @Test fun `the parking time picked stays lit, and the live notification says how it is doing`() {

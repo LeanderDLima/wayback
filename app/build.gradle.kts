@@ -68,6 +68,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } // so a failure on GitHub says why
     if (!project.hasProperty("live")) exclude("**/LiveTest*")
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
 }
