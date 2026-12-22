@@ -92,6 +92,9 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         }
     }
 
+    /** Just records, with no garages or cars of their own. */
+    fun merge(spots: List<Spot>): Int = merge(Archive.Contents(spots, emptyList(), emptyList()))
+
     // ---- garages and vehicles ----
 
     fun sites(): List<Site> = readableDatabase.rawQuery("SELECT * FROM site ORDER BY name COLLATE NOCASE", null).use { c ->
