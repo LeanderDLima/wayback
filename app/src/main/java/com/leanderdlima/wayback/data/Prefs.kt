@@ -43,6 +43,9 @@ enum class Response(val cutoff: Float, val beta: Float) { QUICK(4.2f, .5f), BALA
 enum class Night { OFF, DARK, ON }
 enum class TorchButton { DARK, ALWAYS, NEVER }
 
+/** The light on the compass before you park. */
+enum class SunLight { WHITE, YELLOW, OFF }
+
 /** What the arrow is made of. */
 enum class Finish { CERAMIC, METAL, COLOUR }
 enum class Shine(val amount: Float) { OFF(0f), SOFT(.55f), FULL(1f) }
@@ -60,6 +63,7 @@ data class Settings(
     val parkedNotice: Boolean = false,
     val finish: Finish = Finish.CERAMIC,
     val shine: Shine = Shine.FULL,
+    val sun: SunLight = SunLight.WHITE,
     val detail: Detail = Detail.STANDARD,
     /** A tick as the dial passes north, east, south and west. */
     val clicks: Clicks = Clicks.ALL,
@@ -95,7 +99,7 @@ class Prefs(context: Context) {
         movement = read("movement", Movement.SMOOTH),
         touchGuide = p.getBoolean("touch_guide", false),
         parkedNotice = p.getBoolean("parked_notice", false),
-        finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), detail = read("detail", Detail.STANDARD),
+        finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), sun = read("sun", SunLight.WHITE), detail = read("detail", Detail.STANDARD),
         clicks = read("dial_clicks", if (p.getBoolean("clicks", true)) Clicks.ALL else Clicks.OFF), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
         feel = read("feel", Feel.STRONG) /* FULL, the old name for the top, lands here too */, response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
         extras = p.getString("extras", null)?.split(',')?.mapNotNull { n -> Extra.entries.firstOrNull { it.name == n } }?.take(Extra.MOST) ?: Settings().extras,
@@ -113,10 +117,27 @@ class Prefs(context: Context) {
         .putString("accent", s.accent.name)
         .putString("units", s.units.name).putString("north", s.north.name)
         .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
-        .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("detail", s.detail.name)
+        .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("sun", s.sun.name).putString("detail", s.detail.name)
         .putString("dial_clicks", s.clicks.name).putString("extras", s.extras.joinToString(",") { it.name }).putBoolean("show_code", s.showCode).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
         .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway).putString("night", s.night.name).putString("currency", s.currency)
         .apply()
+
+    /** What goes into an export. The two that need Android's permission stay behind, and so does everything about you. */
+    fun pack(): Map<String, String> = p.all.filterKeys { it in PACKED }.mapValues { it.value.toString() }
+
+    /** Settings from an export. A value this version does not know falls back to the usual one when it is read. */
+    fun unpack(from: Map<String, String>) = p.edit().also { e ->
+        for ((k, v) in from) if (k in PACKED) when (k) {
+            "touch_guide", "show_code" -> v.toBooleanStrictOrNull()?.let { e.putBoolean(k, it) }
+            "arrive_m" -> v.toIntOrNull()?.takeIf { it in listOf(8, 12, 20) }?.let { e.putInt(k, it) }
+            "awake_min" -> v.toIntOrNull()?.takeIf { it in listOf(0, 1, 5, 15) }?.let { e.putInt(k, it) }
+            else -> e.putString(k, v.take(200))
+        }
+    }.apply()
+
+    private companion object {
+        val PACKED = setOf("accent", "units", "north", "movement", "touch_guide", "finish", "shine", "sun", "detail", "dial_clicks", "extras", "show_code", "arrive_m", "awake_min", "feel", "response", "torch", "night", "currency")
+    }
 
     /** Whether the system permission dialog has been shown, so we know when it will not show again. */
     var askedLocation: Boolean
@@ -146,6 +167,11 @@ class Prefs(context: Context) {
     var ground: Ground?
         get() = p.getLong("ground_spot", 0).takeIf { it > 0 }?.let { Ground(it, p.getFloat("ground_hpa", 0f), p.getLong("ground_at", 0)) }
         set(v) = p.edit().putLong("ground_spot", v?.spot ?: 0).putFloat("ground_hpa", v?.hpa ?: 0f).putLong("ground_at", v?.at ?: 0).apply()
+
+    /** Air pressure over the last day. */
+    var air: List<com.leanderdlima.wayback.core.Air.Sample>
+        get() = com.leanderdlima.wayback.core.Air.read(p.getString("air", "").orEmpty())
+        set(v) = p.edit().putString("air", com.leanderdlima.wayback.core.Air.write(v)).apply()
 
     /** How far from the car the app last saw you, in metres, for "about 6 min away". */
     var away: Pair<Long, Int>?

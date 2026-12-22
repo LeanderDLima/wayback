@@ -30,6 +30,8 @@ object Ink {
     val unsure = Color(0xFFFFB340)   // the position can't be trusted
     val fault = Color(0xFF8FB8FF)    // a sensor is the problem
     val good = Color(0xFF4ADE80)     // you are there
+    /** The sun, for those who want it warm. Deeper than the yellow a car can be. */
+    val sun = Color(0xFFFFC145)
     /** Things you cannot undo, and things typed wrong. */
     val alarm = Color(0xFFFF6961)
     val danger = Color(0xFFFF2D2A)

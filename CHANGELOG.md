@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+- **Pick your sun.** The light on the compass can be white, a warm yellow, or off. Settings, Your dial, Sun, and the preview shows you.
+- **Every reading has its own picture.** Pressure is a bar with a notch at the usual value, satellites are a dome of dots, magnetism is a needle that steel pushes aside, the sun sits at its real height over the horizon, and so on for all thirteen. Red in them still only means your car.
+- **Is the weather turning?** Tap the dial for a trace of the air pressure over the last 24 hours, and whether it is rising, steady or falling. It only measures while the app is open, and says nothing if you changed height.
+- **Tap the readings to change them**, right on the main screen.
+- **Find in the log.** Type a level, a garage or a month.
+- **An export remembers your settings**, and an import brings them back.
+- **Back to the usual look** undoes everything you changed about the dial.
+- **Easier on the battery.** The light sensor only runs when something uses it, and the compass rests while you are in settings with no car parked.
+- The sun no longer sits on the word under the dial when it is behind you.
+- The pressure reading now updates every second.
+
 ## 2.0.0
 
 The first release since 1.1.0. Everything under 1.3.0 and 1.2.0 below is in it.

@@ -157,7 +157,7 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     val rays = l.beacon * l.sun
     if (rays > .05f) for (i in 0 until 8) {
         val t = i * Math.PI / 4 + a; val d = Offset(sin(t).toFloat(), -cos(t).toFloat())
-        drawLine(Color.White.copy(alpha = .8f * rays), at + d * 7.5.dp.toPx(), at + d * (7.5f + 3f * rays).dp.toPx(), 1.5.dp.toPx(), StrokeCap.Round)
+        drawLine(l.tint.copy(alpha = .8f * rays), at + d * 7.5.dp.toPx(), at + d * (7.5f + 3f * rays).dp.toPx(), 1.5.dp.toPx(), StrokeCap.Round)
     }
 }
 

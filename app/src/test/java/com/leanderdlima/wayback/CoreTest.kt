@@ -368,4 +368,13 @@ class PlaceTest {
         org.junit.Assert.assertEquals(0.0, c.now(h, 10.0, 120)!!, 0.0); org.junit.Assert.assertEquals(10.0, c.now(2 * h + 60_000, 10.0, 120)!!, 0.0); org.junit.Assert.assertNull(c.now(h, null, null))
         org.junit.Assert.assertEquals("7.50 AED", c.text(7.5, "AED")); org.junit.Assert.assertEquals(7.5, c.parse("7,5")!!, 0.0)
     }
+
+    @Test fun `air trend knows weather from hills`() {
+        val h = 3_600_000L; val t = 100 * h
+        fun two(d: Float, up: Float? = 0f) = listOf(Air.Sample(t - 3 * h, 1012f, 10f), Air.Sample(t, 1012f + d, up?.plus(10f)))
+        assertEquals(Air.Way.FALLING, Air.trend(two(-3f), t)!!.way); assertEquals(Air.Way.RISING, Air.trend(two(3f), t)!!.way); assertEquals(Air.Way.STEADY, Air.trend(two(-1.5f), t)!!.way)
+        assertNull("a hill", Air.trend(two(-12f, 100f), t)); assertNull("height unknown", Air.trend(two(-3f, null), t)); assertNull("old news", Air.trend(two(-3f), t + h))
+        assertEquals("one every ten minutes", 2, Air.add(two(0f), Air.Sample(t + 60_000, 1000f)).size); assertEquals("a day at most", 1, Air.add(two(0f), Air.Sample(t + 30 * h, 1000f)).size)
+        assertEquals(two(1f, null), Air.read(Air.write(two(1f, null)))); assertTrue(Air.read("").isEmpty())
+    }
 }

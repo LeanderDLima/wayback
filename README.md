@@ -30,6 +30,7 @@ Follow one arrow when you come back.
 
 **Not only the car**
 - Save places, like a hotel, a tent or a gate, and point the arrow at them. White light instead of red, and the car stays on record.
+- The sun on the compass in white or yellow, or no sun at all. Every sensor reading has its own small gauge.
 - Show a place as a QR code. A friend's camera picks it up with no signal at all.
 
 **When you park**

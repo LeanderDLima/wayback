@@ -24,7 +24,9 @@ import com.leanderdlima.wayback.core.Spring
 import com.leanderdlima.wayback.data.Finish
 import com.leanderdlima.wayback.data.Movement
 import com.leanderdlima.wayback.data.North
+import com.leanderdlima.wayback.data.SunLight
 import com.leanderdlima.wayback.ui.Ink
+import androidx.compose.ui.graphics.lerp as mix
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -169,6 +171,9 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         }
     }
 
+    private var sunUntil = 0L
+    fun showSun() { sunUntil = System.nanoTime() + 5_000_000_000L }
+
     /** The instrument on display in settings: turning in an unseen hand, with everything you picked applied. */
     private suspend fun perform() {
         val l = look
@@ -181,6 +186,11 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
             fun at(t: Float) = 24f + 46f * kotlin.math.sin(t * .62f) + 9f * kotlin.math.sin(t * 1.7f)
             val v = (at(t + .02f) - at(t - .02f)) / .04f
             l.heading = Geo.norm360(at(t)); l.angle = Geo.norm360(52f - at(t)); l.lamp = l.angle; l.tint = Ink.accent
+            // Just picked how the sun looks: the lamp plays the sun for a moment, then goes back to being the car.
+            val sunny = System.nanoTime() < sunUntil
+            val bright = if (sunny && vm.settings.sun == SunLight.OFF) 0f else 1f
+            l.light = .8f * bright; l.beacon = bright; l.reach = bright; l.sun = if (sunny) 1f else 0f
+            if (sunny) l.tint = if (vm.settings.sun == SunLight.YELLOW) Ink.sun else Color.White
             val off = abs(Geo.delta(0f, l.angle))
             val lively = if (calm || quiet) 0f else 1f
             l.lock = (1f - (off - 5f) / 5f).coerceIn(0f, 1f); aligned = off < 7f
@@ -246,7 +256,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
 
         if (l.hasHeading && abs(Geo.delta(wind * 45f, l.heading)) > 25f) wind = Math.floorMod((l.heading / 45f).roundToInt(), 8)
         if (held != null) l.wayAngle = Geo.norm360(held - shown)
-        val sun = vm.sun?.takeIf { compass && l.hasHeading && it.height > -.8f }
+        val sun = vm.sun?.takeIf { compass && vm.settings.sun != SunLight.OFF && l.hasHeading && it.height > -.8f }
         if (sun != null) l.lamp = Geo.norm360(sun.bearing - shown) else if (!compass) l.lamp = l.angle
 
         g?.distance?.let { d ->
@@ -320,8 +330,8 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         l.reach = reach.go(if (pointing && !g.arrived || sun != null) 1f else 0f)
         l.beacon = beacon.go(if (pointing && !g.arrived || sun != null) 1f else 0f)
         l.car = car.go(if (vm.active == null && c == null || pin) 0f else 1f).coerceIn(0f, 1f)
-        l.tint = if (l.car > .999f) Ink.accent else androidx.compose.ui.graphics.lerp(Color.White, Ink.accent, l.car)
         l.sun = day.go(if (sun != null) 1f else 0f)
+        l.tint = if (l.car > .999f) Ink.accent else mix(if (vm.settings.sun == SunLight.YELLOW) mix(Color.White, Ink.sun, l.sun.coerceIn(0f, 1f)) else Color.White, Ink.accent, l.car)
         l.way = way.go(if (held != null) 1f else 0f)
         val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (vm.active == null && !compass) vm.fix?.accuracy else null
         l.halo = halo.go(acc?.let { .30f + .52f * kotlin.math.sqrt(it.coerceIn(0f, 60f) / 60f) } ?: 0f)

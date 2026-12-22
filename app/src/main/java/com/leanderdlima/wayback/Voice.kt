@@ -1,5 +1,6 @@
 package com.leanderdlima.wayback
 
+import com.leanderdlima.wayback.core.Air
 import com.leanderdlima.wayback.core.CompassState
 import com.leanderdlima.wayback.core.Confidence
 import com.leanderdlima.wayback.core.GpsState
@@ -164,7 +165,7 @@ object Voice {
         var name = x.label
         val value: String? = when (x) {
             Extra.HEIGHT -> if (vm.aboveCar != null) { name = "Car's height"; vm.aboveCar!!.let { if (!it.telling) "Level" else "${span(it, vm.settings.units)} ${if (it.metres > 0) "down" else "up"}" } } else vm.sinceOpening?.let { name = "Since opening";  if (!it.telling) whole(0.0) else "${if (it.metres > 0) "+" else "-"}${span(it, vm.settings.units)}" }
-            Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { String.format(java.util.Locale.US, "%.1f hPa", it) }
+            Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { vm.airTrend?.way?.let { w -> if (w == Air.Way.FALLING) name = "Falling" else if (w == Air.Way.RISING) name = "Rising" }; String.format(java.util.Locale.US, "%.1f hPa", it) }
             Extra.SATELLITES -> vm.sats?.let { "${it.first} of ${it.second}" }
             Extra.SIGNAL -> vm.sky?.let { "${it.strength} dB" }
             Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { facing(vm.onDial(it).toInt()) }
@@ -179,6 +180,15 @@ object Voice {
         }
         return name to (value ?: "–")
     }
+
+    /** What the air has been doing, and what that usually means. It is a hint, not a forecast. */
+    fun air(t: Air.Trend?): Pair<String, String> = when (t?.way) {
+        null -> "Not known yet" to "It needs two looks a few hours apart, at the same height. It only measures while WAYBACK is open."
+        Air.Way.STEADY -> "Steady" to "No change worth mentioning."
+        Air.Way.FALLING -> "Falling" to "Down ${change(t)}. Wind or rain often follows."
+        Air.Way.RISING -> "Rising" to "Up ${change(t)}. That usually means it's settling."
+    }
+    private fun change(t: Air.Trend) = String.format(java.util.Locale.US, "%.1f hPa in %d hours", kotlin.math.abs(t.change), Math.round(t.hours))
 
     /** Why a reading can never show on this phone, or null when it can. */
     fun missing(vm: WaybackModel, x: Extra): String? = when (x) {

@@ -365,7 +365,8 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
             vm.notice ?: if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned, vm.settings.units) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
         }
     }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    // The light on the ring hangs a little below the dial, and needs room when it stands behind you.
+    Column(Modifier.fillMaxWidth().padding(top = if (size > 80) 10.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val signs = vm.active?.takeIf { mode == Mode.RETURN }?.garage?.signs().orEmpty()
         val there = mode == Mode.RETURN && g?.arrived == true
         if (there && signs.isNotEmpty()) {
@@ -387,21 +388,23 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
                 Say(it, Modifier.fillMaxWidth().padding(horizontal = 18.dp), size = 14, color = Ink.soft, align = TextAlign.Center, lines = 3)
             }
         }
-        if (vm.settings.detail == com.leanderdlima.wayback.data.Detail.FULL && vm.settings.extras.isNotEmpty() && !there) Extras(vm, Modifier.padding(top = 10.dp))
+        if (vm.settings.detail == com.leanderdlima.wayback.data.Detail.FULL && vm.settings.extras.isNotEmpty() && !there) Extras(vm, pictures = size > 80, Modifier.padding(top = 10.dp))
     }
 }
 
 /** The readings you picked, side by side. Each keeps its place when it has nothing to say, so nothing jumps. */
 @Composable
-private fun Extras(vm: WaybackModel, modifier: Modifier) {
+private fun Extras(vm: WaybackModel, pictures: Boolean, modifier: Modifier) {
+    vm.elapsedNow // the barometer is a plain field, so look again each second
     val k = LocalDensity.current.fontScale.let { it.coerceAtMost(1.2f) / it }
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.SpaceEvenly) {
+    Row(modifier.fillMaxWidth().press(label = "Choose the readings", depth = .98f) { vm.open(Place.READINGS) }.padding(horizontal = 4.dp), Arrangement.SpaceEvenly) {
         // Two of them are about the car. Without one, others stand in.
         val picked = if (vm.active != null) vm.settings.extras else vm.settings.extras.map { when (it) { Extra.BEARING -> Extra.DUSK; Extra.WALK -> Extra.ALTITUDE; else -> it } }.distinct()
         picked.forEach { x ->
             val (name, value) = Voice.extra(vm, x)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
                 fun androidx.compose.ui.text.TextStyle.fit() = copy(fontSize = fontSize * k)
+                if (pictures) Gauge(vm, x, Modifier.padding(bottom = 6.dp))
                 BasicText(value, style = sans(14, 600, if (value == "–") Ink.faint else Ink.white).fit(), softWrap = false, maxLines = 1)
                 BasicText(name, style = sans(11, 500, Ink.faint).fit(), softWrap = false, maxLines = 1)
             }

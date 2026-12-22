@@ -19,8 +19,10 @@ class Dusk(context: Context) : SensorEventListener {
     /** Rounded, and only changed when it is clearly different, so a flickering lamp does not redraw the screen. */
     var lux by mutableStateOf<Int?>(null); private set
 
-    fun start() { sensor?.let { sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
-    fun stop() { sm.unregisterListener(this); since = 0; lux = null }
+    private var running = false
+
+    fun start() { if (!running) sensor?.let { running = true; sm.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) } }
+    fun stop() { if (!running) return; running = false; sm.unregisterListener(this); since = 0; lux = null }
 
     override fun onSensorChanged(e: SensorEvent) {
         val lux = e.values[0]

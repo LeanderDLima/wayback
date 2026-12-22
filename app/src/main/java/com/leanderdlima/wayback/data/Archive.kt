@@ -5,8 +5,9 @@ import org.json.JSONObject
 
 /** Export and import as readable JSON. Your records are yours. */
 object Archive {
-    fun write(spots: List<Spot>, sites: List<Site> = emptyList(), vehicles: List<Vehicle> = emptyList(), pins: List<Pin> = emptyList()): String = JSONObject()
+    fun write(spots: List<Spot>, sites: List<Site> = emptyList(), vehicles: List<Vehicle> = emptyList(), pins: List<Pin> = emptyList(), settings: Map<String, String> = emptyMap()): String = JSONObject()
         .put("app", "WAYBACK").put("format", 1)
+        .put("settings", JSONObject(settings))
         .put("records", JSONArray(spots.map { s ->
             JSONObject()
                 .put("created", s.created).putOpt("lat", s.lat).putOpt("lon", s.lon)
@@ -27,7 +28,7 @@ object Archive {
         .put("vehicles", JSONArray(vehicles.map { JSONObject().put("name", it.name).put("plate", it.plate).putOpt("heightCm", it.heightCm) }))
         .toString(2)
 
-    data class Contents(val spots: List<Spot>, val sites: List<Site>, val vehicles: List<Vehicle>, val pins: List<Pin> = emptyList())
+    data class Contents(val spots: List<Spot>, val sites: List<Site>, val vehicles: List<Vehicle>, val pins: List<Pin> = emptyList(), val settings: Map<String, String> = emptyMap())
 
     /** Throws [IllegalArgumentException] if this is not a WAYBACK file. */
     fun read(text: String): Contents {
@@ -51,6 +52,7 @@ object Archive {
                 val lon = it.num("lon")?.takeIf { v -> v in -180.0..180.0 } ?: return@mapNotNull null
                 Pin(0, it.optString("name").take(Limits.NAME), lat, lon, it.num("accuracy")?.toFloat()?.coerceIn(0f, 100_000f), it.optLong("created"))
             },
+            root.optJSONObject("settings")?.let { o -> o.keys().asSequence().associateWith { k -> o.optString(k) } }.orEmpty(),
         )
     }
 

@@ -209,6 +209,39 @@ class AppTest {
         tap("Park"); pass(400); assertNotNull(vm.active)
     }
 
+    @Test fun `the sun can be white, yellow or off, and every reading has its picture`() {
+        // Tests run on the real clock, so stand wherever it is ten in the morning right now.
+        val carLat = 10.0; val carLon = ((10 - System.currentTimeMillis() / 3_600_000.0 % 24) * 15 + 540).mod(360.0) - 180
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(310f, ms = 500) }; pressure(1009f, 4)
+        assertTrue("${vm.sun}", vm.sun!!.height > 10)
+        for (x in SunLight.entries) { ui.runOnUiThread { vm.configure(vm.settings.copy(sun = x, detail = Detail.FULL)) }; gps(carLat, carLon); face(310f); shot("66-sun-${x.name.lowercase()}") }
+        ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.YELLOW, extras = listOf(Extra.SUN, Extra.DUSK, Extra.ALTITUDE, Extra.AGE))) }; gps(carLat, carLon); face(310f); shot("67-readings")
+        val at = vm.positions.javaClass; fun play(name: String, v: Any) { val f = at.getDeclaredField(name); f.isAccessible = true; kotlinx.coroutines.flow.MutableStateFlow::class.java.getMethod("setValue", Any::class.java).invoke(f.get(vm.positions), v) }
+        play("_sats", 21 to 38); play("_sky", com.leanderdlima.wayback.sensor.Sky(36, true))
+        shadowOf(lm).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply { latitude = carLat; longitude = carLon; accuracy = 4.6f; speed = 1.4f; altitude = 420.0; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }); pass(300)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(extras = listOf(Extra.SATELLITES, Extra.SIGNAL, Extra.SPEED, Extra.ALTITUDE))) }; face(310f); pass(600); shot("67-readings-gps")
+        ui.runOnUiThread { vm.configure(vm.settings.copy(extras = listOf(Extra.SUN, Extra.DUSK, Extra.ALTITUDE, Extra.AGE))) }
+        assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
+        ui.runOnUiThread { vm.open(Place.READINGS) }; pass(900); shot("68-readings-page"); reveal("Sunset"); shot("69-readings-page-2")
+        val kept = Prefs(app).pack(); ui.runOnUiThread { vm.eraseEverything() }; pass(200); assertEquals(SunLight.WHITE, vm.settings.sun)
+        Prefs(app).unpack(Archive.read(Archive.write(emptyList(), settings = kept)).settings); assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
+    }
+
+    @Test fun `the air is remembered and its trend is told`() {
+        allow(); val now = System.currentTimeMillis()
+        Prefs(app).air = (0..60).filter { it !in 22..34 }.map { Air.Sample(now - (61 - it) * 15 * 60_000L, 1014f - (it - 40).coerceAtLeast(0) * .25f + (it % 3) * .1f, 12f) }
+        launch(); vm.positions; shadowOf(lm).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply { latitude = carLat; longitude = carLon; accuracy = 4f; altitude = 14.0; time = now; elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }); pressure(1009f, 4); face(20f)
+        assertEquals(Air.Way.FALLING, vm.airTrend!!.way); assertTrue(Prefs(app).air.last().hpa == 1009f)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(detail = Detail.FULL)) }; pass(400); sees("Falling"); ui.runOnUiThread { vm.open(Place.INSTRUMENTS) }; pass(700); reveal("Trend"); shot("91-air")
+    }
+
+    @Test fun `readings about the car, and finding a record`() {
+        find(head = 12f, east = 80.0); pressure(1009f, 3)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(detail = Detail.FULL, extras = listOf(Extra.BEARING, Extra.WALK, Extra.FIELD, Extra.PRESSURE))) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(12f); shot("89-readings-car")
+        ui.runOnUiThread { vm.open(Place.LOG) }; pass(700); ui.onNodeWithContentDescription("Find").performTextInput("B2 c-08"); pass(400); shot("89-find"); ui.onNodeWithText("Clear the log").assertDoesNotExist()
+        ui.runOnUiThread { vm.home(); vm.open(Place.DIAL) }; pass(1200); ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.YELLOW)) }; pass(300); reveal("Back to the usual look"); shot("89-dial-sun")
+    }
+
     @Test fun `first time, it says why it wants location`() {
         launch(); sees("Allow location"); shot("64-welcome"); ui.onNodeWithText("Not now").performClick(); pass(400)
         assertFalse(vm.welcome); face(90f); sees("East"); shot("65-no-location"); assertTrue(Prefs(app).welcomed); assertFalse("Park can still ask", vm.askedLocation)

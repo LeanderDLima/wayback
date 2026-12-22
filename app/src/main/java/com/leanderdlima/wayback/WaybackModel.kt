@@ -158,6 +158,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     var aboveCar by mutableStateOf<Climb?>(null); private set
     val heightKnown get() = ground != null && ground?.spot == active?.id
     var sinceOpening by mutableStateOf<Climb?>(null); private set
+    /** Air pressure over the last day, as far as the app was open, and what it is doing. */
+    var air by mutableStateOf(prefs.air); private set
+    val airTrend by derivedStateOf { com.leanderdlima.wayback.core.Air.trend(air, wallNow) }
     /** You were on another floor than the car, and now you are not. */
     var levelled by mutableStateOf(false); private set
     private var strayed = false
@@ -194,7 +197,6 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         awaySince = 0
         barometer.start()
         torch.start()
-        dusk.start()
         tune()
         ticker?.cancel()
         ticker = viewModelScope.launch {
@@ -228,8 +230,16 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN, Place.INSTRUMENTS, Place.READINGS -> { positions.listen(if (capturing || aim != null || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE, Place.PLACES, Place.PLACE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> { positions.stop(); compass.start() }
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> {
+                positions.stop()
+                // Steps still count on the way back. With nowhere to go, nobody needs the compass behind a sheet of settings.
+                if (here.place == Place.PHONE || active != null || aim != null || capture != null) compass.start() else compass.stop()
+            }
         }
+        // The light sensor only runs for the things that ask it.
+        val s = settings
+        if (s.torch == com.leanderdlima.wayback.data.TorchButton.DARK && active != null || s.night == com.leanderdlima.wayback.data.Night.DARK || here.place == Place.READINGS ||
+            s.detail == com.leanderdlima.wayback.data.Detail.FULL && com.leanderdlima.wayback.data.Extra.LIGHT in s.extras) dusk.start() else dusk.stop()
         refresh()
     }
 
@@ -322,6 +332,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun climb() {
         val p = barometer.hpa
         if (p.isNaN()) { aboveCar = null; sinceOpening = null; levelled = false; return }
+        com.leanderdlima.wayback.core.Air.add(air, com.leanderdlima.wayback.core.Air.Sample(wallNow, p, realFix?.takeIf { gps == GpsState.LIVE }?.altitude?.toFloat())).let { if (it !== air) { air = it; prefs.air = it } }
         val c = capture
         // The height of the car is the height of the phone while it is being parked.
         if (c != null && c.steps < CapturePolicy.WALKED_OFF && ground?.spot != c.spotId && elapsedNow - c.startedAt < 20_000) { ground = Prefs.Ground(c.spotId, p, wallNow); prefs.ground = ground }
@@ -573,7 +584,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun deleteVehicle(id: Long) { store.deleteVehicle(id); vehicles = store.vehicles() }
 
     fun eraseEverything() {
-        store.eraseEverything(); prefs.erase(); ground = null
+        store.eraseEverything(); prefs.erase(); ground = null; air = emptyList()
         aim = null; offered = null; pins = emptyList()
         capture = null
         positions.clear()
@@ -597,7 +608,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         return settings.guideAway && aim == null && s.hasPosition && capture == null && System.currentTimeMillis() - s.created > 5 * 60_000 && !g.arrived && (g.distance ?: 1e9) < 5_000 && (gps == GpsState.LIVE || gps == GpsState.WEAK)
     }
 
-    fun configure(s: Settings) { settings = s; apply(s); prefs.save(s); watch(); wake.trySend(Unit) }
+    fun configure(s: Settings) { settings = s; apply(s); prefs.save(s); watch(); if (foreground) tune(); wake.trySend(Unit) }
 
     private fun save(s: Spot) { store.update(s); reload() }
 
@@ -616,9 +627,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     var fileResult by mutableStateOf<String?>(null); private set
 
     fun export(to: Uri) = file { resolver ->
-        val text = Archive.write(spots, sites, vehicles, pins)
+        val text = Archive.write(spots, sites, vehicles, pins, prefs.pack())
         (resolver.openOutputStream(to, "wt") ?: error("no stream")).use { it.write(text.toByteArray()) }
-        "Exported ${spots.size} records."
+        "Exported ${spots.size} records and your settings."
     }
 
     fun import(from: Uri) = file { resolver ->
@@ -631,10 +642,11 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         c.vehicles.filter { (it.name to it.plate) !in cars }.forEach { store.save(it) }
         val spotsKnown = pins.map { Triple(it.name, it.lat, it.lon) }.toSet()
         c.pins.filter { Triple(it.name, it.lat, it.lon) !in spotsKnown }.forEach { store.save(it) }
+        if (c.settings.isNotEmpty()) { prefs.unpack(c.settings); withContext(Dispatchers.Main) { configure(prefs.load()) } }
         if (added == 0) "No new records in that file." else "Imported $added records."
     }
 
-    private fun file(work: (android.content.ContentResolver) -> String) {
+    private fun file(work: suspend (android.content.ContentResolver) -> String) {
         viewModelScope.launch {
             fileResult = withContext(Dispatchers.IO) {
                 runCatching { work(getApplication<Application>().contentResolver) }.getOrElse {

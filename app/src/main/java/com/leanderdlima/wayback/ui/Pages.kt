@@ -122,11 +122,21 @@ fun LogPage(vm: WaybackModel) {
         Say(Voice.HISTORY_EMPTY, size = 22, weight = 600)
         Say("Each place you park lands here, newest first. You can point the arrow back at any of them.", Modifier.padding(top = 8.dp), color = Ink.soft)
     }
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(vm.spots, key = { it.id }) { s -> LogRow(s, Modifier.animateItem()) { vm.open(Place.RECORD, s.id) } }
+    var find by rememberSaveable { mutableStateOf("") }
+    val shown = remember(vm.spots, vm.sites, find) {
+        val words = find.trim().split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) vm.spots else vm.spots.filter { s ->
+            val all = listOf(s.serial, s.garage.entries().joinToString(" ") { it.second }, s.garage.notes, vm.sites.firstOrNull { it.id == s.site }?.name.orEmpty(), stamp(s.created, long = true)).joinToString(" ")
+            words.all { all.contains(it, ignoreCase = true) }
         }
-        if (vm.spots.any { !it.active }) HoldPill("Clear the log", vm::clearHistory, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).navigationBarsPadding(), danger = true)
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        if (vm.spots.size > 8) Entry("Find", find, "A level, a garage, a month", Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp), caps = false, max = Limits.NAME) { find = it }
+        if (shown.isEmpty()) Say("Nothing like that in the log.", Modifier.padding(horizontal = 22.dp, vertical = 12.dp), color = Ink.soft)
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(shown, key = { it.id }) { s -> LogRow(s, Modifier.animateItem()) { vm.open(Place.RECORD, s.id) } }
+        }
+        if (find.isBlank() && vm.spots.any { !it.active }) HoldPill("Clear the log", vm::clearHistory, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).navigationBarsPadding(), danger = true)
     }
 }
 
@@ -500,7 +510,7 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
-        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file that also shows where you parked. Photos are not included.") {
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file with your settings in it. It also shows where you parked. Photos are not included.") {
             if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json") } }
             LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) } }
         }
@@ -612,6 +622,7 @@ fun ReadingsPage(vm: WaybackModel) {
     val s = vm.settings
     val view = androidx.compose.ui.platform.LocalView.current
     val on = s.detail == Detail.FULL
+    vm.elapsedNow // live, once a second
     Page {
         Group(note = if (on) "Pick up to ${Extra.MOST}. A fifth takes the place of the first." else "Pick one to switch them on.") {
             Extra.entries.forEachIndexed { i, x ->
@@ -625,6 +636,7 @@ fun ReadingsPage(vm: WaybackModel) {
                     }.semantics { selected = picked }.padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (gone == null) Gauge(vm, x, Modifier.padding(end = 14.dp))
                     Column(Modifier.weight(1f)) {
                         Say(x.label, weight = 600, color = if (gone == null) Ink.white else Ink.faint)
                         Say(gone ?: x.about, size = 13, color = Ink.faint)
@@ -700,6 +712,9 @@ fun DialPage(vm: WaybackModel) {
         }
         Group("Arrow") { Box(Modifier.padding(12.dp)) { Segments(listOf("Ceramic", "Metal", "Colour"), s.finish.ordinal, { vm.configure(s.copy(finish = Finish.entries[it])) }) } }
         Group("Glow") { Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Soft", "Full"), s.shine.ordinal, { vm.configure(s.copy(shine = Shine.entries[it])) }) } }
+        Group("Sun", "Before you park, the light on the dial is where the sun is, so you can check the compass against the sky. Off leaves a plain compass.") {
+            Box(Modifier.padding(12.dp)) { Segments(listOf("White", "Yellow", "Off"), s.sun.ordinal, { vm.configure(s.copy(sun = com.leanderdlima.wayback.data.SunLight.entries[it])); motion.showSun() }) }
+        }
         Group("Motion", "Calm keeps the arrow flat and steady. Still shows eight fixed directions with nothing moving, and switches on by itself if Android's animations are off.") {
             val order = listOf(Movement.SMOOTH, Movement.CALM, Movement.STILL)
             Box(Modifier.padding(12.dp)) { Segments(listOf("Full", "Calm", "Still"), order.indexOf(s.movement), { vm.configure(s.copy(movement = order[it])) }) }
@@ -709,6 +724,9 @@ fun DialPage(vm: WaybackModel) {
             Split()
             LinkRow("Pick the readings", last = true) { vm.open(Place.READINGS) }
         }
+        val plain = com.leanderdlima.wayback.data.Settings()
+        val usual = s.copy(accent = plain.accent, finish = plain.finish, shine = plain.shine, sun = plain.sun, movement = plain.movement)
+        if (s != usual) Pill("Back to the usual look", { vm.configure(usual) }, Modifier.fillMaxWidth().padding(top = 20.dp), height = 46.dp)
         Spacer(Modifier.height(20.dp))
     }
     BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -766,6 +784,9 @@ fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
             if (vm.active != null) Fact("Your car", if (vm.heightKnown) say(vm.aboveCar, "below you", "above you") else "Not measured")
             Fact("Since you opened this", say(vm.sinceOpening, "up", "down"))
             Fact("Air pressure", if (vm.barometer.hpa.isNaN()) "Not known" else String.format(Locale.US, "%.2f hPa", vm.barometer.hpa), last = true)
+        }
+        if (vm.barometer.fitted) Voice.air(vm.airTrend).let { (what, why) ->
+            Group("Air, last 24 hours", why) { AirTrace(vm.air, vm.wallNow, Modifier.fillMaxWidth().height(96.dp).padding(16.dp)); Split(); Fact("Trend", what, last = true) }
         }
         Group("Direction", "The gyroscope moves the arrow. Magnetic north keeps correcting it, unless steel is pulling the field out of shape.") {
             val c = vm.compass
