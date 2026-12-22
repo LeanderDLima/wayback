@@ -38,9 +38,6 @@ object Cost {
         return if (paid <= 0) 0.0 else ceil(paid / 3_600_000.0) * rate
     }
 
-    /** When the next hour starts to count. */
-    fun next(created: Long, freeMin: Int?, now: Long): Long { val from = created + (freeMin ?: 0) * 60_000L; return if (now < from) from + 1000 else from + ((now - from) / 3_600_000 + 1) * 3_600_000 + 1000 }
-
     fun text(v: Double, currency: String): String = "${if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.2f", v)} $currency"
 
     fun parse(t: String): Double? = t.replace(',', '.').trim().toDoubleOrNull()?.takeIf { it > 0 && it < 100_000 }

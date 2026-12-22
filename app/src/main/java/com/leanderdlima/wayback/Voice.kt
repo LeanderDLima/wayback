@@ -247,16 +247,8 @@ object Voice {
     )
     const val TICKET_PS = "P.S. We can't see where you park. We made sure."
 
-    /** Why the live notification may not be showing. */
-    const val LIVE_BLOCKED = "Android is blocking WAYBACK's notifications."
-    const val LIVE_OFF = "Android has Live Updates switched off for WAYBACK, so it stays an ordinary notification."
-    fun live(standing: Boolean?, parked: Boolean) = when {
-        !parked -> "It appears once you've parked."
-        standing == null -> "It isn't showing. Switch it off and on again here."
-        standing -> "It's showing now, as a Live Update."
-        else -> "It's showing now, as an ordinary notification."
-    }
-    const val LIVE_SAMSUNG = "Not in the Now Bar? In Android's settings, look under Notifications, Advanced settings, Live notifications, and allow WAYBACK."
+    const val REMINDER = "Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed."
+    const val REMINDER_BLOCKED = "Android is blocking WAYBACK's notifications, so this reminder can't reach you. Allow them in Android's settings."
 
     fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."
     const val HISTORY_EMPTY = "Nothing here. Suspiciously clean."

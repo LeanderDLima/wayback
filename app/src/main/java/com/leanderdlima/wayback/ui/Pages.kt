@@ -263,7 +263,7 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
                 val min = times.firstOrNull { it.first == pick }?.second ?: 0
                 if (min == 0L) vm.remind(id, null) else onNotify { vm.remindIn(id, min.toInt()) }
             }
-            Hint("Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed.", Modifier.padding(top = 8.dp))
+            Hint(if (spot.remindAt == null || com.leanderdlima.wayback.notify.Watch.allowed(LocalContext.current)) Voice.REMINDER else Voice.REMINDER_BLOCKED, Modifier.padding(top = 8.dp))
         }
         Money(vm, spot)
         Group("Position", if (spot.refined) "Moved by hand. The GPS reading is kept in the record." else null) {
@@ -588,43 +588,13 @@ private fun Advanced(note: String? = null, content: @Composable ColumnScope.() -
 
 @Composable
 fun ParkingPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
-    val s = vm.settings
     Page {
         Vehicles(vm, onNotify)
         Group("Garages") {
             vm.sites.forEach { g -> LinkRow(g.name, g.clearanceCm?.let { Clearance.metres(it).calm() }.orEmpty()) { vm.open(Place.GARAGE, g.id) } }
             LinkRow("Add a garage", last = true) { vm.open(Place.GARAGE) }
         }
-        Group("While parked", "Your level and the time, live on the lock screen, in the status bar and in Samsung's Now Bar on Android 16. Nothing runs in the background for it.") {
-            Box(Modifier.padding(12.dp)) {
-                Segments(listOf("Off", "Live notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
-            }
-        }
-        if (s.parkedNotice) LiveCheck(vm)
         Spacer(Modifier.height(30.dp))
-    }
-}
-
-/** What stands between the parked notification and the lock screen, said out loud, with the way to fix it. */
-@Composable
-private fun LiveCheck(vm: WaybackModel) {
-    val context = LocalContext.current
-    vm.wallNow // looked at again every second, so coming back from Android's settings shows at once
-    val allowed = com.leanderdlima.wayback.notify.Watch.parkedAllowed(context)
-    val promoted = android.os.Build.VERSION.SDK_INT < 36 || context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications()
-    // Just allowed: put the notification up now rather than at the next change.
-    LaunchedEffect(allowed, promoted) { if (allowed) vm.watch() }
-    fun openSettings(action: String) {
-        fun go(i: Intent) = runCatching { context.startActivity(i) }.isSuccess
-        if (!go(Intent(action).putExtra(System.EXTRA_APP_PACKAGE, context.packageName)))
-            go(Intent(System.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-    }
-    if (!allowed) Group(note = Voice.LIVE_BLOCKED) { LinkRow("Allow notifications", last = true) { openSettings(System.ACTION_APP_NOTIFICATION_SETTINGS) } }
-    else if (!promoted && android.os.Build.VERSION.SDK_INT >= 36) Group(note = Voice.LIVE_OFF) { LinkRow("Allow Live Updates", last = true) { openSettings(System.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS) } }
-    else {
-        val parked = vm.active != null
-        Hint(Voice.live(com.leanderdlima.wayback.notify.Watch.standing(context), parked), Modifier.padding(top = 8.dp))
-        if (parked && android.os.Build.VERSION.SDK_INT >= 36 && android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)) Hint(Voice.LIVE_SAMSUNG, Modifier.padding(top = 6.dp))
     }
 }
 

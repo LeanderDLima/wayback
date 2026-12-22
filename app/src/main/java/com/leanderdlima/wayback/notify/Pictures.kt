@@ -10,20 +10,18 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.Icon
 import com.leanderdlima.wayback.R
 import com.leanderdlima.wayback.core.Readout
 import com.leanderdlima.wayback.data.Cost
 import com.leanderdlima.wayback.data.Prefs
 import com.leanderdlima.wayback.data.Spot
-import com.leanderdlima.wayback.dial.CarShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Everything WAYBACK draws outside its own window: the pictures in notifications, and the park card. */
+/** What WAYBACK draws outside its own window: the park card. */
 object Pictures {
     private fun sans(c: Context, weight: Int, size: Float, colour: Int, align: Paint.Align = Paint.Align.LEFT) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = runCatching { c.resources.getFont(R.font.inter_tight) }.getOrDefault(Typeface.DEFAULT); fontVariationSettings = "'wght' $weight"
@@ -33,36 +31,6 @@ object Pictures {
     private fun fill(colour: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colour }
     private fun bitmap(w: Int, h: Int = w, draw: Canvas.() -> Unit) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).draw() }
     private fun red(c: Context) = Prefs(c).load().accent.argb.toInt()
-    private fun on(tint: Int) = if (android.graphics.Color.luminance(tint) > .42f) 0xFF000000.toInt() else -1
-
-    /** The white level tile, as on the wall and in the app. Without a level, the red tile with the car. */
-    fun tile(c: Context, level: String?): Icon = Icon.createWithBitmap(bitmap(192) {
-        val short = level?.takeIf { it.length <= 5 }
-        if (short == null) return@bitmap carTile(c, 96f, 96f, 96f)
-        drawRoundRect(0f, 0f, 192f, 192f, 50f, 50f, fill(-1))
-        val p = sans(c, 700, 108f, 0xFF000000.toInt(), Paint.Align.CENTER)
-        while (p.measureText(short) > 164f) p.textSize -= 4f
-        drawText(short, 96f, 96f + p.textSize * .355f, p)
-    })
-
-    private fun Canvas.carTile(c: Context, x: Float, y: Float, r: Float) {
-        val tint = red(c)
-        drawRoundRect(x - r, y - r, x + r, y + r, r * .52f, r * .52f, fill(tint))
-        save(); translate(x, y + r * .04f); scale(r * 1.62f, r * 1.62f); drawPath(CarShape.path, fill(on(tint))); restore()
-    }
-
-    fun car(c: Context): Icon = Icon.createWithBitmap(bitmap(96) { carTile(c, 48f, 48f, 46f) })
-
-    /** Pointing along the bar, towards the car. */
-    fun arrow(c: Context): Icon = Icon.createWithBitmap(bitmap(96) { drawCircle(48f, 48f, 47f, fill(0xFF000000.toInt())); arrow(48f, 48f, 34f, 90f) })
-
-    private fun Canvas.arrow(x: Float, y: Float, u: Float, angle: Float) {
-        val whole = Path().apply { moveTo(0f, -1f); lineTo(.80f, .78f); quadTo(.86f, .98f, .66f, .90f); lineTo(0f, .56f); lineTo(-.66f, .90f); quadTo(-.86f, .98f, -.80f, .78f); close() }
-        save(); translate(x, y); rotate(angle); scale(u, u)
-        drawPath(whole, fill(0xFFF4F4F7.toInt()))
-        save(); clipRect(0f, -2f, 2f, 2f); drawPath(whole, fill(0xFFB4B4BC.toInt())); restore()
-        restore()
-    }
 
     /**
      * The park card: a ticket out of the machine, printed by WAYBACK. Level, place and time, and no position, so it

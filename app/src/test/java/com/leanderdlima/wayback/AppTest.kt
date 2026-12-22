@@ -260,23 +260,12 @@ class AppTest {
         ui.runOnUiThread { vm.home(); vm.open(Place.BACK) }; pass(1000); reveal("Advanced"); act("Advanced"); pass(600); reveal("40 min"); act("40 min"); assertEquals(40, Prefs(app).load().guideMin)
     }
 
-    @Test fun `the parking time picked stays lit, and the live notification says how it is doing`() {
+    @Test fun `the parking time picked stays lit`() {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         find(head = 12f, east = 80.0); val id = vm.active!!.id
         ui.runOnUiThread { vm.open(Place.NOTES, id) }; pass(900); chip("Reminder 2 h"); pass(300)
         assertEquals(120, vm.endPick(vm.active!!)); assertTrue(ui.onNodeWithContentDescription("Reminder 2 h").fetchSemanticsNode().config[SemanticsProperties.Selected])
         chip("Reminder 2 h"); pass(300); assertNull("pressed again, it is off", vm.active!!.remindAt)
-        ui.runOnUiThread { vm.home(); vm.configure(vm.settings.copy(parkedNotice = true)); vm.open(Place.PARKING) }; pass(1200)
-        reveal("It's showing now, as an ordinary notification."); shot("131-live-check")
-    }
-
-    @Test fun `the live notification is offered for three cars, until it is on`() {
-        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); allow(); launch(); gps(carLat, carLon)
-        repeat(3) { i -> ui.runOnUiThread { vm.park() }; pass(400); assertTrue("car $i", vm.offerLive); ui.runOnUiThread { vm.settle(); vm.found() }; pass(300) }
-        ui.runOnUiThread { vm.park() }; pass(400); assertFalse("three times is enough", vm.offerLive)
-        Prefs(app).offers = 0; scenario.close(); launch(); ui.runOnUiThread { vm.settle(); vm.found(); vm.park() }; pass(500); assertTrue(vm.offerLive)
-        act("Show it on your lock screen"); assertTrue(Prefs(app).load().parkedNotice); assertFalse("it is on, so the offer goes", vm.offerLive)
-        assertEquals(false, com.leanderdlima.wayback.notify.Watch.standing(app))
     }
 
     @Test fun `first time, it says why it wants location`() {
@@ -332,16 +321,21 @@ class AppTest {
         find(); pass(3000); val motion = vm.wake; assertTrue(motion.isEmpty)
     }
 
-    @Test fun `reminder and parked notice survive a restart`() {
+    @Test fun `the reminder survives a restart, and nothing else is shown while parked`() {
         allow(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); seed(); launch()
-        ui.runOnUiThread { vm.configure(vm.settings.copy(parkedNotice = true)); vm.remind(vm.active!!.id, System.currentTimeMillis() + 3_600_000) }
+        ui.runOnUiThread { vm.remind(vm.active!!.id, System.currentTimeMillis() + 3_600_000) }
         val nm = app.getSystemService(android.app.NotificationManager::class.java); val alarms = app.getSystemService(android.app.AlarmManager::class.java)
-        assertNotNull(shadowOf(nm).getNotification(1)); assertNotNull(shadowOf(alarms).nextScheduledAlarm)
+        assertEquals("parked, and quiet", 0, nm.activeNotifications.size); assertNotNull(shadowOf(alarms).nextScheduledAlarm)
         nm.cancelAll(); shadowOf(alarms).scheduledAlarms.clear()
         com.leanderdlima.wayback.notify.WatchReceiver().onReceive(app, android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED))
-        assertNotNull("notice after restart", shadowOf(nm).getNotification(1)); assertNotNull("alarm after restart", shadowOf(alarms).nextScheduledAlarm)
+        assertNotNull("alarm after restart", shadowOf(alarms).nextScheduledAlarm)
         com.leanderdlima.wayback.notify.WatchReceiver().onReceive(app, android.content.Intent(com.leanderdlima.wayback.notify.Watch.REMIND)); assertNotNull(shadowOf(nm).getNotification(2))
-        ui.runOnUiThread { vm.found() }; assertNull(shadowOf(nm).getNotification(1)); assertNull(shadowOf(nm).getNotification(2))
+        ui.runOnUiThread { vm.found() }; assertNull(shadowOf(nm).getNotification(2))
+    }
+
+    @Test fun `you are told in time to walk back`() {
+        allow(); seed(); launch(); val s = vm.active!!; val w = com.leanderdlima.wayback.notify.Watch
+        Prefs(app).away = s.id to 900; assertEquals(15, w.walk(app, s)); assertEquals(20 * 60_000L, w.lead(app, s))
     }
 
     @Test fun `codes, moving the point, garages`() {

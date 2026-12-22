@@ -267,11 +267,6 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun cost(s: Spot): String? { val (r, free) = rate(s); return com.leanderdlima.wayback.notify.Pictures.cost((s.foundAt ?: wallNow) - s.created, r, free, settings.currency) }
     fun setRate(s: Spot, rate: Double?) { val site = sites.firstOrNull { it.id == s.site }; if (site != null) { saveSite(site.copy(rate = rate)); watch() } else save(s.copy(rate = rate)) }
 
-    /** The live notification is offered for the first few cars, while it is off or Android blocks it. One missed button is not a no. */
-    private var offers by mutableStateOf(prefs.offers)
-    private var noticeUp by mutableStateOf(settings.parkedNotice && Watch.allowed(app))
-    val offerLive get() = offers < 3 && !noticeUp
-
     private fun charge() {
         val i = getApplication<Application>().registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
         val pct = i.getIntExtra("level", -1) * 100 / i.getIntExtra("scale", 100).coerceAtLeast(1)
@@ -497,7 +492,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** The driver is done at the car. From here the instrument points back. */
-    fun settle() { if (capture != null && offerLive) { offers++; prefs.offers = offers }; byCar = false; endCapture(); capture = null; notice = null; home() }
+    fun settle() { byCar = false; endCapture(); capture = null; notice = null; home() }
 
     // ---- the record ----
 
@@ -623,7 +618,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         refresh(); watch()
     }
 
-    fun watch() { noticeUp = settings.parkedNotice && Watch.allowed(getApplication()); Watch.sync(getApplication(), active, settings.parkedNotice) }
+    fun watch() = Watch.sync(getApplication(), active)
 
     /** Lets the DEV app put test records straight into the store. */
     fun edit(block: (Store) -> Unit) { block(store); reload() }

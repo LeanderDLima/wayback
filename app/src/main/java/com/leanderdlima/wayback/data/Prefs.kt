@@ -64,8 +64,6 @@ data class Settings(
     val movement: Movement = Movement.SMOOTH,
     /** Ticks that quicken as you turn towards the car, for walking without looking. */
     val touchGuide: Boolean = false,
-    /** Show a notification for as long as the car is parked. Off until asked for. */
-    val parkedNotice: Boolean = false,
     val finish: Finish = Finish.CERAMIC,
     val shine: Shine = Shine.FULL,
     val sun: SunLight = SunLight.WHITE,
@@ -107,7 +105,6 @@ class Prefs(context: Context) {
         north = read("north", North.TRUE),
         movement = read("movement", Movement.SMOOTH),
         touchGuide = p.getBoolean("touch_guide", false),
-        parkedNotice = p.getBoolean("parked_notice", false),
         finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), sun = read("sun", SunLight.WHITE), detail = read("detail", Detail.STANDARD),
         clicks = read("dial_clicks", if (p.getBoolean("clicks", true)) Clicks.ALL else Clicks.OFF), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
         feel = read("feel", Feel.STRONG) /* FULL, the old name for the top, lands here too */, response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
@@ -125,14 +122,14 @@ class Prefs(context: Context) {
     fun save(s: Settings) = p.edit()
         .putString("accent", s.accent.name)
         .putString("units", s.units.name).putString("north", s.north.name)
-        .putString("movement", s.movement.name).putBoolean("parked_notice", s.parkedNotice).putBoolean("touch_guide", s.touchGuide)
+        .putString("movement", s.movement.name).putBoolean("touch_guide", s.touchGuide)
         .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("sun", s.sun.name).putString("detail", s.detail.name)
         .putString("dial_clicks", s.clicks.name).putString("extras", s.extras.joinToString(",") { it.name }).putBoolean("show_code", s.showCode).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
         .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway).putString("currency", s.currency)
         .putString("bend", s.bend.name).putString("tip", s.tip.name).putString("glint", s.glint.name).putInt("guide_min", s.guideMin)
         .apply()
 
-    /** What goes into an export. The two that need Android's permission stay behind, and so does everything about you. */
+    /** What goes into an export. The one that needs Android's permission stays behind, and so does everything about you. */
     fun pack(): Map<String, String> = p.all.filterKeys { it in PACKED }.mapValues { it.value.toString() }
 
     /** Settings from an export. A value this version does not know falls back to the usual one when it is read. */
@@ -193,11 +190,6 @@ class Prefs(context: Context) {
     var endPick: Pair<Long, Int>?
         get() = p.getLong("end_at", 0).takeIf { it > 0 }?.let { it to p.getInt("end_min", 0) }
         set(v) = p.edit().putLong("end_at", v?.first ?: 0).putInt("end_min", v?.second ?: 0).apply()
-
-    /** How many cars were parked with the live notification on offer. A new name, so everyone is asked again. */
-    var offers: Int
-        get() = p.getInt("live_offers", 0)
-        set(v) = p.edit().putInt("live_offers", v).apply()
 
     data class Ground(val spot: Long, val hpa: Float, val at: Long)
 

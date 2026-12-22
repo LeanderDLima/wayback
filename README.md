@@ -40,7 +40,6 @@ Follow one arrow when you come back.
 - Link your car's Bluetooth and it asks "Parked here?" when you switch the car off. It only asks.
 - Remembers the garages you use, and warns you when your car is too tall for one.
 - Price per hour, once per garage, for a running total. And where you parked there last time.
-- A live notification with your level or the time left. A Live Update on Android 16, so it shows in Samsung's Now Bar.
 - Set when your parking ends and you're told while there's still time to walk back.
 
 **When you come back**
@@ -75,7 +74,7 @@ permission ever appears.
 | It asks for | Why |
 | --- | --- |
 | Location | To save your spot and point back to it. Only while the app is open, or while a guiding notification you switched on is showing. |
-| Notifications | Optional. Reminder, parked notification, "Parked here?" and lock screen guidance. |
+| Notifications | Optional. Reminder, "Parked here?" and lock screen guidance. |
 | Nearby devices | Optional. To notice when a car you linked disconnects. Nothing is scanned for. |
 | Vibration | For touch feedback. Android grants it by itself. |
 | Run at startup | To put your reminder back after a restart. |
