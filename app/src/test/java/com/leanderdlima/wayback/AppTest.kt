@@ -322,7 +322,7 @@ class AppTest {
         val b = android.graphics.Bitmap.createBitmap(2400, 1800, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFF8A8F98.toInt()); drawRect(800f, 0f, 1500f, 1800f, android.graphics.Paint().apply { color = 0xFFE9C420.toInt() }); drawText("B2 C-08", 860f, 900f, android.graphics.Paint().apply { textSize = 170f }) }
         java.io.File(dir, "draft.jpg").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
         ui.runOnUiThread { vm.photoTaken() }; repeat(20) { if (vm.active!!.photo == null) { Thread.sleep(100); pass(50) } }
-        val name = vm.active!!.photo!!; assertTrue(java.io.File(dir, name).exists()); assertFalse(java.io.File(dir, "draft.jpg").exists()); repeat(5) { Thread.sleep(60); pass(100) }; shot("45-photo")
+        val name = vm.active!!.photo!!; assertTrue(java.io.File(dir, name).exists()); assertFalse(java.io.File(dir, "draft.jpg").exists()); repeat(5) { Thread.sleep(60); pass(100) }; shot("45-photo"); ui.runOnUiThread { vm.home() }; pass(600); repeat(12) { gps(carLat, carLon); pass(900) }; repeat(6) { Thread.sleep(60); pass(500) }; assertTrue(vm.guidance!!.arrived); ui.onNodeWithContentDescription("Back to the dial").assertExists(); shot("46-photo-arrived"); ui.onNodeWithContentDescription("Back to the dial").performClick(); pass(600); ui.onNodeWithContentDescription("Back to the dial").assertDoesNotExist()
         ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
     }
 
@@ -402,6 +402,38 @@ class AppTest {
             v.measure(android.view.View.MeasureSpec.makeMeasureSpec((w * d).toInt(), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec((122 * d).toInt(), android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
             val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b)); java.io.File("build/shots/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         seed(); val s = store().all().first { it.active }; pic("95-widget", s, 340); pic("96-widget-small", s, 160); pic("97-widget-empty", null, 340)
+    }
+
+    @Test fun `the car is a solid thing`() {
+        find(head = 12f, dist = 3.0, east = 0.0); pass(2500); assertTrue(vm.guidance!!.arrived); shot("100-car-flat")
+        face(12f, tilt = 24f, ms = 250); shot("101-car-tilted")
+    }
+
+    @Test fun `places never touch the car`() {
+        find(head = 12f, east = 80.0); val car = vm.active!!.id
+        menu("Places"); pass(900); shot("102-places-empty"); ui.onNodeWithContentDescription("Name Hotel").performClick(); pass(200); tap("Save this place"); sees("Hotel"); assertEquals(1, vm.pins.size)
+        gps(vm.fix!!.lat - metresNorth(200.0), vm.fix!!.lon); gps(vm.fix!!.lat, vm.fix!!.lon); gps(vm.pins[0].lat - metresNorth(200.0), vm.pins[0].lon); shot("103-places")
+        ui.runOnUiThread { vm.open(Place.PLACE, vm.pins[0].id) }; pass(900); shot("104-place"); tap("Point me there"); face(20f); gps(vm.pins[0].lat - metresNorth(200.0), vm.pins[0].lon); face(20f)
+        assertEquals(Place.MAIN, vm.here.place); assertEquals("Hotel", vm.aim!!.name); assertEquals("car untouched", car, vm.active!!.id); assertTrue("${vm.guidance!!.distance}", vm.guidance!!.distance!! in 150.0..230.0); sees("20° left"); shot("105-to-place")
+        repeat(4) { gps(vm.pins[0].lat, vm.pins[0].lon); pass(900) }; sees("You're probably there"); shot("106-at-place")
+        tap("Back to my car"); assertNull(vm.aim); assertEquals(car, vm.active!!.id)
+    }
+
+    @Test fun `a shared place is shown before it is used`() {
+        allow(); launch(); gps(carLat, carLon); ui.runOnUiThread { vm.receive("geo:25.21000,55.28000?q=25.21000,55.28000(Meet+here)") }; pass(900)
+        assertNull(vm.aim); assertEquals(0, vm.pins.size); sees("Somebody shared a place with you"); shot("107-shared"); tap("Point me there"); assertEquals("Meet here", vm.aim!!.name); assertNull("no car was made", vm.active)
+        ui.runOnUiThread { vm.receive("geo:nonsense") }; pass(300); assertEquals("There was no place in that link.", vm.notice)
+    }
+
+    @Test fun `price, history and the last picture`() {
+        find(head = 12f, east = 80.0); val s = vm.active!!
+        ui.runOnUiThread { vm.setRate(s, 10.0); vm.configure(vm.settings.copy(currency = "AED")) }; pass(300); assertEquals("about 30 AED", vm.cost(vm.active!!))
+        shot("108-price"); ui.runOnUiThread { vm.open(Place.NOTES, s.id) }; pass(600); reveal("What it costs"); shot("109-money")
+        ui.runOnUiThread { vm.home(); vm.battery = 7 }; pass(900); sees("7% battery left. Remember this:"); shot("110-low"); tap("Got it"); assertEquals(s.id, vm.lowSeen); ui.runOnUiThread { vm.battery = null }
+        ui.runOnUiThread { vm.configure(vm.settings.copy(night = com.leanderdlima.wayback.data.Night.ON)) }; pass(600); shot("111-night"); ui.runOnUiThread { vm.configure(vm.settings.copy(night = com.leanderdlima.wayback.data.Night.OFF)) }
+        fun card(n: String, x: com.leanderdlima.wayback.data.Spot, g: String?, c: String?) = java.io.File("build/shots/$n.png").outputStream().use { com.leanderdlima.wayback.notify.Pictures.card(app, x, g, c).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        card("112-card", s.copy(foundAt = s.created + 8_000_000), "Dubai Mall", "about 30 AED"); card("113-card-bare", s.copy(garage = Garage(level = "P3")), null, null)
+        ui.runOnUiThread { vm.found() }; pass(200); assertTrue(vm.notice!!, vm.notice!!.contains("Parking came to about 30 AED"))
     }
 
     @Test fun `still mode`() {

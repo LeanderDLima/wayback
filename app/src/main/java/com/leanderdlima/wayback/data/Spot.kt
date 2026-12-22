@@ -22,6 +22,9 @@ data class Garage(
         "PILLAR" to pillar, "SLOT" to slot, "ENTRANCE" to entrance,
     ).filter { it.second.isNotBlank() }
 
+    /** What to look for on the wall, shortest first: "B2 C 14". */
+    fun wall(): String = entries().filter { it.first != "ENTRANCE" }.joinToString(" ") { it.second }
+
     fun short(): String = entries().filter { it.first != "ENTRANCE" }.joinToString(" · ") { it.second }
 
     companion object { val EMPTY = Garage() }
@@ -55,6 +58,8 @@ data class Spot(
     val garage: Garage = Garage.EMPTY,
     val foundAt: Long? = null,
     val active: Boolean = false,
+    /** Price of an hour, when it belongs to no saved garage. */
+    val rate: Double? = null,
 ) {
     val serial get() = "WB-" + id.toString().padStart(3, '0')
     val hasPosition get() = lat != null && lon != null
@@ -80,6 +85,9 @@ data class Site(
     val notes: String = "",
     val lat: Double? = null,
     val lon: Double? = null,
+    /** What an hour costs, and how many minutes are free. */
+    val rate: Double? = null,
+    val freeMin: Int? = null,
 ) {
     fun levelList() = split(levels)
     fun doorList() = split(doors)
@@ -113,6 +121,12 @@ object Clearance {
         val cm = if (n < 10) Math.round(n * 100) else Math.round(n)
         return cm.toInt().takeIf { it in 100..600 }
     }
+}
+
+/** Where you parked before, at this garage or within a short walk of it. */
+fun List<Spot>.before(s: Spot): List<Spot> = filter {
+    it.id != s.id && it.created < s.created && it.source != Source.CODE &&
+        (s.site != null && it.site == s.site || it.hasPosition && s.hasPosition && Geo.distance(it.lat!!, it.lon!!, s.lat!!, s.lon!!) < 250)
 }
 
 /** Offers earlier garage entries back, so the usual mall takes one tap. */

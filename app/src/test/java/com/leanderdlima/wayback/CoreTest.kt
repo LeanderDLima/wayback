@@ -343,3 +343,29 @@ class SunTest {
         org.junit.Assert.assertEquals(90f, rise.bearing, 1.5f); org.junit.Assert.assertEquals(0f, rise.height, 3f)
     }
 }
+
+class PlaceTest {
+    @org.junit.Test fun `a QR code comes back as the same place`() {
+        val pin = com.leanderdlima.wayback.data.Pin(name = "Mum's tent", lat = 25.197197, lon = 55.274376)
+        // Read back with a real decoder, the way another phone would.
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(pin.geo(), com.google.zxing.BarcodeFormat.QR_CODE, 300, 300)
+        val px = IntArray(300 * 300) { if (m[it % 300, it / 300]) 0xFF000000.toInt() else -1 }
+        val text = com.google.zxing.qrcode.QRCodeReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(300, 300, px)))).text
+        val back = com.leanderdlima.wayback.data.Pin.from(text)!!
+        org.junit.Assert.assertEquals("Mum's tent", back.name); org.junit.Assert.assertEquals(pin.lat, back.lat, 1e-6); org.junit.Assert.assertEquals(pin.lon, back.lon, 1e-6)
+    }
+
+    @org.junit.Test fun `links from other apps`() {
+        val from = com.leanderdlima.wayback.data.Pin.Companion::from
+        from("geo:0,0?q=25.2,55.3(Gate%204)")!!.let { org.junit.Assert.assertEquals(25.2, it.lat, 1e-9); org.junit.Assert.assertEquals("Gate 4", it.name) }
+        org.junit.Assert.assertEquals(-33.8, from("geo:-33.8,151.2;u=35")!!.lat, 1e-9)
+        for (bad in listOf("geo:0,0?q=pizza", "geo:95,10", "https://x.y", "geo:")) org.junit.Assert.assertNull(bad, from(bad))
+    }
+
+    @org.junit.Test fun `every started hour counts`() {
+        val c = com.leanderdlima.wayback.data.Cost; val h = 3_600_000L
+        org.junit.Assert.assertEquals(10.0, c.now(5 * 60_000, 10.0, null)!!, 0.0); org.junit.Assert.assertEquals(30.0, c.now(2 * h + 1, 10.0, null)!!, 0.0)
+        org.junit.Assert.assertEquals(0.0, c.now(h, 10.0, 120)!!, 0.0); org.junit.Assert.assertEquals(10.0, c.now(2 * h + 60_000, 10.0, 120)!!, 0.0); org.junit.Assert.assertNull(c.now(h, null, null))
+        org.junit.Assert.assertEquals("7.50 AED", c.text(7.5, "AED")); org.junit.Assert.assertEquals(7.5, c.parse("7,5")!!, 0.0)
+    }
+}

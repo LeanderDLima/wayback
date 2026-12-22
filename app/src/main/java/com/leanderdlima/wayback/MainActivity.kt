@@ -56,6 +56,8 @@ import com.leanderdlima.wayback.ui.PhotoPage
 import com.leanderdlima.wayback.ui.RecordPage
 import com.leanderdlima.wayback.ui.SettingsPage
 import com.leanderdlima.wayback.ui.Sheet
+import com.leanderdlima.wayback.ui.nightRed
+import com.leanderdlima.wayback.ui.signs
 
 class MainActivity : ComponentActivity() {
     val vm: WaybackModel by viewModels()
@@ -65,7 +67,7 @@ class MainActivity : ComponentActivity() {
         act(intent)
     }
 
-    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); LOG -> { vm.home(); vm.open(Place.LOG) }; PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); else -> Unit }
+    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); LOG -> { vm.home(); vm.open(Place.LOG) }; PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); Intent.ACTION_VIEW -> vm.receive(i.dataString.orEmpty()); else -> Unit }
 
     companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK"; const val LOG = "com.leanderdlima.wayback.LOG"; const val PARKED_HERE = "com.leanderdlima.wayback.PARKED_HERE"; const val FOUND = "com.leanderdlima.wayback.FOUND" }
 
@@ -165,7 +167,10 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
 
     val sheet = remember { Animatable(if (vm.trail.size > 1) 1f else 0f) }
     CompositionLocalProvider(LocalStill provides motion.still) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val red = when (vm.settings.night) { com.leanderdlima.wayback.data.Night.OFF -> false; com.leanderdlima.wayback.data.Night.DARK -> vm.dusk.dark; com.leanderdlima.wayback.data.Night.ON -> true }
+        // Red alone is not enough at full brightness. The phone's own setting comes back when this ends.
+        LaunchedEffect(red) { (context as? android.app.Activity)?.window?.let { w -> w.attributes = w.attributes.also { it.screenBrightness = if (red) .14f else -1f } } }
+        Box(Modifier.fillMaxSize().nightRed(red).background(Color.Black)) {
             // The one screen. Under a sheet it steps back and goes out of focus, like a lens pulling to the front.
             Box(
                 // Covered means covered: a screen reader should not wander behind the sheet.
@@ -177,7 +182,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     val r = 30.dp.toPx() * p
                     renderEffect = if (Build.VERSION.SDK_INT >= 31 && r > 1f) BlurEffect(r, r, TileMode.Clamp) else null
                 },
-            ) { MainScreen(vm, motion, park, allow, shoot) }
+            ) { MainScreen(vm, motion, park, allow, shoot, notify) }
             Sheet(vm, sheet) { stop ->
                 when (stop.place) {
                     Place.MAIN -> Unit
@@ -191,6 +196,8 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.PARKING -> ParkingPage(vm, notify)
                     Place.PHONE -> PhonePage(vm, allow)
                     Place.DIAL -> DialPage(vm)
+                    Place.PLACES -> com.leanderdlima.wayback.ui.PlacesPage(vm)
+                    Place.PLACE -> com.leanderdlima.wayback.ui.PlacePage(vm, stop.id)
                     Place.READINGS -> com.leanderdlima.wayback.ui.ReadingsPage(vm)
                     Place.TOUCH -> com.leanderdlima.wayback.ui.TouchPage(vm)
                     Place.INSTRUMENTS -> InstrumentsPage(vm, motion)
@@ -198,6 +205,8 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.GARAGE -> GaragePage(vm, stop.id)
                 }
             }
+            val low = vm.battery; val car = vm.active
+            if (low != null && car != null && vm.capture == null && car.garage.signs().isNotEmpty() && vm.lowSeen != car.id) com.leanderdlima.wayback.ui.LowBattery(low, car) { vm.lowSeen = car.id }
             if (vm.welcome && vm.trail.size == 1) com.leanderdlima.wayback.ui.Welcome({ request(null) }, vm::welcomed)
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { Rig.Bench(vm, motion) }
         }

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0
+
+- **The car is a real thing now.** The car on the red tile is cut from solid, with sides, a rounded edge and its own shadow, and it leans with the tile as you tilt the phone. Before, it was a flat picture.
+- **Places.** Save a hotel, a tent or a gate and point the arrow there. The light turns white, so you never mix it up with the car, and your parked car stays as it is.
+- **Find each other with no signal.** Show a place as a QR code. A friend's camera opens it in WAYBACK or any map app. A shared place is shown to you first and never moves the arrow by itself.
+- **Live notification.** On Android 16 the parked notification is a Live Update, for the lock screen, the status bar and Samsung's Now Bar: your level, or the time left with the arrow running along a bar to the car. It is offered once when you park.
+- **Leave in time.** With a parking end set, you are told while there is still time to walk back, using how far away you last were. Then again when it ends.
+- **What it costs.** Enter a garage's price per hour once and see the running total. Free minutes too.
+- **Your photo on arrival.** Once the ring has closed, the picture of the pillar takes the dial's place.
+- **Park card.** Share a record as a ticket. It leaves out where the car is.
+- **Last time here.** Parking somewhere you have parked before shows where you were, and each garage keeps its history.
+- **Night red.** The whole screen in dim red, always or only in the dark.
+- **Low battery.** At 12 percent or less, your level and slot fill the screen once.
+- Places and prices are part of the export.
+
 ## 1.2.0
 
 - **It's a compass until you park.** With no car saved, the arrow points north and the big number is the way you're facing.

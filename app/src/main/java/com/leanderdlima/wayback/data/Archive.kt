@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Export and import as readable JSON. Your records are yours. */
 object Archive {
-    fun write(spots: List<Spot>, sites: List<Site> = emptyList(), vehicles: List<Vehicle> = emptyList()): String = JSONObject()
+    fun write(spots: List<Spot>, sites: List<Site> = emptyList(), vehicles: List<Vehicle> = emptyList(), pins: List<Pin> = emptyList()): String = JSONObject()
         .put("app", "WAYBACK").put("format", 1)
         .put("records", JSONArray(spots.map { s ->
             JSONObject()
@@ -13,7 +13,7 @@ object Archive {
                 .putOpt("accuracy", s.accuracy?.toDouble()).putOpt("altitude", s.altitude)
                 .putOpt("fixTime", s.fixTime).put("source", s.source.name).put("mock", s.mock)
                 .putOpt("heading", s.heading?.toDouble()).putOpt("foundAt", s.foundAt)
-                .putOpt("plusCode", s.code).put("readings", s.readings)
+                .putOpt("rate", s.rate).putOpt("plusCode", s.code).put("readings", s.readings)
                 .putOpt("sensorLat", s.sensorLat).putOpt("sensorLon", s.sensorLon)
                 .put("level", s.garage.level).put("zone", s.garage.zone).put("row", s.garage.row)
                 .put("pillar", s.garage.pillar).put("slot", s.garage.slot)
@@ -21,12 +21,13 @@ object Archive {
         }))
         .put("garages", JSONArray(sites.map {
             JSONObject().put("name", it.name).put("levels", it.levels).put("entrances", it.doors)
-                .putOpt("clearanceCm", it.clearanceCm).put("notes", it.notes).putOpt("lat", it.lat).putOpt("lon", it.lon)
+                .putOpt("clearanceCm", it.clearanceCm).put("notes", it.notes).putOpt("lat", it.lat).putOpt("lon", it.lon).putOpt("rate", it.rate).putOpt("freeMin", it.freeMin)
         }))
+        .put("places", JSONArray(pins.map { JSONObject().put("name", it.name).put("lat", it.lat).put("lon", it.lon).putOpt("accuracy", it.accuracy?.toDouble()).put("created", it.created) }))
         .put("vehicles", JSONArray(vehicles.map { JSONObject().put("name", it.name).put("plate", it.plate).putOpt("heightCm", it.heightCm) }))
         .toString(2)
 
-    data class Contents(val spots: List<Spot>, val sites: List<Site>, val vehicles: List<Vehicle>)
+    data class Contents(val spots: List<Spot>, val sites: List<Site>, val vehicles: List<Vehicle>, val pins: List<Pin> = emptyList())
 
     /** Throws [IllegalArgumentException] if this is not a WAYBACK file. */
     fun read(text: String): Contents {
@@ -40,10 +41,15 @@ object Archive {
                 val lon = it.num("lon")?.takeIf { v -> v in -180.0..180.0 }
                 Site(0, it.optString("name").take(Limits.NAME), it.optString("levels").take(Limits.NOTES), it.optString("entrances").take(Limits.NOTES),
                     it.num("clearanceCm")?.toInt()?.takeIf { h -> h in 100..600 }, it.optString("notes").take(Limits.NOTES),
-                    lat.takeIf { lon != null }, lon.takeIf { lat != null })
+                    lat.takeIf { lon != null }, lon.takeIf { lat != null }, it.num("rate")?.takeIf { r -> r > 0 && r < 100_000 }, it.num("freeMin")?.toInt()?.takeIf { m -> m in 1..1440 })
             },
             each("vehicles").filter { it.optString("name").isNotBlank() }.map {
                 Vehicle(0, it.optString("name").take(Limits.NAME), it.optString("plate").take(Limits.FIELD), it.num("heightCm")?.toInt()?.takeIf { h -> h in 100..600 })
+            },
+            each("places").mapNotNull {
+                val lat = it.num("lat")?.takeIf { v -> v in -90.0..90.0 } ?: return@mapNotNull null
+                val lon = it.num("lon")?.takeIf { v -> v in -180.0..180.0 } ?: return@mapNotNull null
+                Pin(0, it.optString("name").take(Limits.NAME), lat, lon, it.num("accuracy")?.toFloat()?.coerceIn(0f, 100_000f), it.optLong("created"))
             },
         )
     }
@@ -62,7 +68,7 @@ object Archive {
             fixTime = num("fixTime")?.toLong(),
             source = if (placed) runCatching { Source.valueOf(optString("source")) }.getOrDefault(Source.GPS) else Source.NONE,
             mock = optBoolean("mock"), readings = optInt("readings"),
-            sensorLat = num("sensorLat"), sensorLon = num("sensorLon"), heading = num("heading")?.toFloat(), foundAt = num("foundAt")?.toLong(),
+            sensorLat = num("sensorLat"), sensorLon = num("sensorLon"), heading = num("heading")?.toFloat(), foundAt = num("foundAt")?.toLong(), rate = num("rate")?.takeIf { it > 0 && it < 100_000 },
             garage = Garage(
                 text("level"), text("zone"), text("row"), text("pillar"), text("slot"),
                 text("entrance"), text("notes", Limits.NOTES),

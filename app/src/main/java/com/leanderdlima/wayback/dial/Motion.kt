@@ -39,6 +39,8 @@ class Look {
     var lamp = 0f
     /** 1 when the light is the car's, 0 when it is the sun's. And the colour that gives. */
     var car = 1f; var tint = Ink.accent
+    /** The light is the sun and not something to walk to. */
+    var sun = 0f
     /** A course held on the compass: how much of its mark shows, and where. */
     var way = 0f; var wayAngle = 0f
     /** How far the arrow's tail is behind its tip, degrees. */
@@ -136,6 +138,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
     private val halo = Spring(9f, .85f)
     private val car = Spring(7f, 1f, if (vm.active != null || show) 1f else 0f)
     private val way = Spring(14f, .7f)
+    private val day = Spring(9f, 1f)
     private var clock = 0f
     private var waveAt = 10f
     private var phase: Capture.Phase? = null
@@ -222,7 +225,8 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
 
         val pointing = g?.bearing != null && c == null
         // Nothing parked: it is a compass. The arrow shows north, or the course you hold.
-        val compass = vm.active == null && c == null && (l.hasHeading || vm.heading.state == CompassState.WAITING)
+        val pin = vm.aim != null && c == null
+        val compass = vm.active == null && c == null && !pin && (l.hasHeading || vm.heading.state == CompassState.WAITING)
         val held = if (compass) vm.way else null
         val goal = if (pointing) g.bearing else if (compass) held ?: offset else null
         if (goal != null) {
@@ -280,12 +284,12 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         val conf = g?.confidence
         val showArrow = pointing && !g.arrived && conf != Confidence.NONE
         val near = if (showArrow && g.distance != null) (1f - ((g.distance.toFloat() - 14f) / 36f)).coerceIn(0f, 1f) else 0f
-        val showTile = c != null || (vm.active != null && !showArrow && !(pointing && conf == Confidence.NONE && !g.arrived))
+        val showTile = c != null || (vm.active != null && !pin && !showArrow && !(pointing && conf == Confidence.NONE && !g.arrived))
         l.arrow = arrow.go(if (showArrow) 1f - near else if (compass) 1f else 0f)
         l.drop = drop.go(if (showArrow) near else 0f)
         l.tile = tile.go(if (showTile) 1f else 0f)
         l.dot = dot.go(if (!showArrow && !showTile && !compass) 1f else 0f)
-        l.lock = lock.go(if (aligned && !compass || showTile && c == null && g?.arrived == true) 1f else if (c != null) 1f else 0f)
+        l.lock = lock.go(if (aligned && !compass && !pin || showTile && c == null && g?.arrived == true) 1f else if (c != null) 1f else 0f)
         l.size = size.go(when { showArrow || compass -> if (aligned) 1.07f else 1f; g?.arrived == true -> 1.1f; else -> .86f })
         l.push = push.go(0f)
         if (dt > 0f) {
@@ -315,8 +319,9 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         l.home = home.go(if (g?.arrived == true && c == null) 1f else 0f)
         l.reach = reach.go(if (pointing && !g.arrived || sun != null) 1f else 0f)
         l.beacon = beacon.go(if (pointing && !g.arrived || sun != null) 1f else 0f)
-        l.car = car.go(if (vm.active == null && c == null) 0f else 1f).coerceIn(0f, 1f)
+        l.car = car.go(if (vm.active == null && c == null || pin) 0f else 1f).coerceIn(0f, 1f)
         l.tint = if (l.car > .999f) Ink.accent else androidx.compose.ui.graphics.lerp(Color.White, Ink.accent, l.car)
+        l.sun = day.go(if (sun != null) 1f else 0f)
         l.way = way.go(if (held != null) 1f else 0f)
         val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (vm.active == null && !compass) vm.fix?.accuracy else null
         l.halo = halo.go(acc?.let { .30f + .52f * kotlin.math.sqrt(it.coerceIn(0f, 60f) / 60f) } ?: 0f)

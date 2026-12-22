@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Plain SQLite. It survives restarts, dead batteries and being ignored for a year. */
-class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 3) {
+class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -20,19 +20,21 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
                 site INTEGER, vehicle INTEGER, remind_at INTEGER, photo TEXT,
                 level TEXT NOT NULL, zone TEXT NOT NULL, bay_row TEXT NOT NULL, pillar TEXT NOT NULL,
                 slot TEXT NOT NULL, entrance TEXT NOT NULL, notes TEXT NOT NULL,
-                found_at INTEGER, active INTEGER NOT NULL)"""
+                found_at INTEGER, active INTEGER NOT NULL, rate REAL)"""
         )
-        db.execSQL("CREATE TABLE site(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, levels TEXT NOT NULL, doors TEXT NOT NULL, clearance INTEGER, notes TEXT NOT NULL, lat REAL, lon REAL)")
+        db.execSQL("CREATE TABLE site(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, levels TEXT NOT NULL, doors TEXT NOT NULL, clearance INTEGER, notes TEXT NOT NULL, lat REAL, lon REAL, rate REAL, free INTEGER)")
+        db.execSQL(PINS)
         db.execSQL("CREATE TABLE vehicle(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, plate TEXT NOT NULL, height INTEGER, bt TEXT, bt_name TEXT)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        fun add(table: String, column: String) {
+        fun add(table: String, column: String, type: String = "TEXT") {
             val there = db.rawQuery("SELECT * FROM $table LIMIT 0", null).use { column in it.columnNames }
-            if (!there) db.execSQL("ALTER TABLE $table ADD COLUMN $column TEXT")
+            if (!there) db.execSQL("ALTER TABLE $table ADD COLUMN $column $type")
         }
         if (old < 2) add("spot", "photo")
         if (old < 3) { add("vehicle", "bt"); add("vehicle", "bt_name") }
+        if (old < 4) { add("spot", "rate", "REAL"); add("site", "rate", "REAL"); add("site", "free", "INTEGER"); db.execSQL(PINS) }
     }
 
     fun all(): List<Spot> =
@@ -66,7 +68,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
     }
 
     fun eraseEverything() = tx { db ->
-        for (t in listOf("spot", "site", "vehicle")) db.delete(t, null, null)
+        for (t in listOf("spot", "site", "vehicle", "pin")) db.delete(t, null, null)
         db.execSQL("DELETE FROM sqlite_sequence")
     }
 
@@ -86,17 +88,24 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         buildList {
             while (c.moveToNext()) add(
                 Site(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), if (c.isNull(4)) null else c.getInt(4), c.getString(5),
-                    if (c.isNull(6)) null else c.getDouble(6), if (c.isNull(7)) null else c.getDouble(7))
+                    if (c.isNull(6)) null else c.getDouble(6), if (c.isNull(7)) null else c.getDouble(7), if (c.isNull(8)) null else c.getDouble(8), if (c.isNull(9)) null else c.getInt(9))
             )
         }
     }
 
     fun save(s: Site): Long = put("site", s.id, ContentValues().also {
         it.put("name", s.name); it.put("levels", s.levels); it.put("doors", s.doors); it.put("clearance", s.clearanceCm)
-        it.put("notes", s.notes); it.put("lat", s.lat); it.put("lon", s.lon)
+        it.put("notes", s.notes); it.put("lat", s.lat); it.put("lon", s.lon); it.put("rate", s.rate); it.put("free", s.freeMin)
     })
 
     fun deleteSite(id: Long) { writableDatabase.delete("site", "id = ?", arrayOf(id.toString())) }
+
+    fun pins(): List<Pin> = readableDatabase.rawQuery("SELECT id, name, lat, lon, accuracy, created FROM pin ORDER BY created DESC, id DESC", null).use { c ->
+        buildList { while (c.moveToNext()) add(Pin(c.getLong(0), c.getString(1), c.getDouble(2), c.getDouble(3), if (c.isNull(4)) null else c.getFloat(4), c.getLong(5))) }
+    }
+
+    fun save(p: Pin): Long = put("pin", p.id, ContentValues().also { it.put("name", p.name); it.put("lat", p.lat); it.put("lon", p.lon); it.put("accuracy", p.accuracy); it.put("created", p.created) })
+    fun deletePin(id: Long) { writableDatabase.delete("pin", "id = ?", arrayOf(id.toString())) }
 
     fun vehicles(): List<Vehicle> = readableDatabase.rawQuery("SELECT * FROM vehicle ORDER BY id", null).use { c ->
         buildList { while (c.moveToNext()) add(Vehicle(c.getLong(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getInt(3), c.getString(4), c.getString(5))) }
@@ -132,7 +141,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         it.put("level", garage.level); it.put("zone", garage.zone); it.put("bay_row", garage.row)
         it.put("pillar", garage.pillar); it.put("slot", garage.slot); it.put("entrance", garage.entrance)
         it.put("notes", garage.notes)
-        it.put("found_at", foundAt); it.put("active", if (active) 1 else 0)
+        it.put("found_at", foundAt); it.put("active", if (active) 1 else 0); it.put("rate", rate)
     }
 
     private fun Cursor.spot(): Spot {
@@ -149,7 +158,11 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
             readings = getInt(i("readings")), sensorLat = dbl("sensor_lat"), sensorLon = dbl("sensor_lon"),
             site = lng("site"), vehicle = lng("vehicle"), remindAt = lng("remind_at"), photo = str("photo").ifEmpty { null },
             garage = Garage(str("level"), str("zone"), str("bay_row"), str("pillar"), str("slot"), str("entrance"), str("notes")),
-            foundAt = lng("found_at"), active = getInt(i("active")) == 1,
+            foundAt = lng("found_at"), active = getInt(i("active")) == 1, rate = dbl("rate"),
         )
+    }
+
+    private companion object {
+        const val PINS = "CREATE TABLE IF NOT EXISTS pin(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, accuracy REAL, created INTEGER NOT NULL)"
     }
 }

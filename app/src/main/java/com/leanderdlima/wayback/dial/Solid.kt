@@ -142,6 +142,20 @@ class Solid {
         }
     }
 
+    private val from = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
+    private val to = FloatArray(8)
+
+    /** How a flat sheet lying [h] above the glass inside this solid looks from here: leaned, turned and in perspective with it. */
+    fun sheet(p: Pose, h: Float, cx: Float, cy: Float, unit: Float, out: android.graphics.Matrix) {
+        form(p)
+        for (i in 0 until 4) {
+            val a = from[2 * i]; val b = from[2 * i + 1]
+            val depth = 5.2f / (5.2f - (rot[6] * a + rot[7] * b + rot[8] * h)) * unit
+            to[2 * i] = cx + (rot[0] * a + rot[1] * b + rot[2] * h) * depth; to[2 * i + 1] = cy + (rot[3] * a + rot[4] * b + rot[5] * h) * depth
+        }
+        out.setPolyToPoly(from, 0, to, 0, 4)
+    }
+
     /**
      * The shadow the car's light throws on the glass: every point of the solid followed along its ray until it
      * lands. So it starts under the arrow, points away from the car, and stretches as the arrow lifts and banks.

@@ -93,7 +93,7 @@ private fun Ring(motion: Motion, detail: Detail) {
                 val on = ((l.boot * 1.35f - abs(a) / 180f) / .35f).coerceIn(0f, 1f)
                 if (on <= 0f) continue
                 val off = abs(Geo.delta(l.lamp, a))
-                val car = if (l.beacon * l.car > .01f) exp(-(off / width) * (off / width)) * l.beacon * l.car else 0f
+                val car = if (l.beacon * (1 - l.sun) > .01f) exp(-(off / width) * (off / width)) * l.beacon * (1 - l.sun) else 0f
                 // The lamp also simply lights the marks near it, less with the square of the distance.
                 val chord = 2 * sin(Math.toRadians(off / 2.0)).toFloat()
                 val lit = l.light * l.beacon * (1 - l.haze * .5f) * lambert(chord * chord / .30f)
@@ -144,9 +144,9 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     if (l.beacon < .02f) return
     val q = r + 15.dp.toPx()
     val sweep = Geo.delta(0f, l.lamp)
-    val clear = (1 - l.haze * .7f * l.car) * l.beacon
-    if (abs(sweep) > 4f && l.car > .02f) drawArc(
-        Ink.accent.copy(alpha = .55f * clear * l.car), -90f, sweep, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round),
+    val clear = (1 - l.haze * .7f * (1 - l.sun)) * l.beacon
+    if (abs(sweep) > 4f && l.sun < .98f) drawArc(
+        l.tint.copy(alpha = .55f * clear * (1 - l.sun)), -90f, sweep, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round),
     )
     val a = Math.toRadians(l.lamp.toDouble())
     val at = Offset(c.x + sin(a).toFloat() * q, c.y - cos(a).toFloat() * q)
@@ -154,7 +154,7 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     drawCircle(Brush.radialGradient(listOf(l.tint.copy(alpha = .75f * clear * (.35f + .65f * l.shine)), Color.Transparent), at, glow), glow, at)
     drawCircle(lerp(l.tint, Color.White, .85f * (1 - l.haze)), 4.5.dp.toPx() * l.beacon, at)
     // The sun wears rays, so nobody takes it for a car.
-    val rays = l.beacon * (1 - l.car)
+    val rays = l.beacon * l.sun
     if (rays > .05f) for (i in 0 until 8) {
         val t = i * Math.PI / 4 + a; val d = Offset(sin(t).toFloat(), -cos(t).toFloat())
         drawLine(Color.White.copy(alpha = .8f * rays), at + d * 7.5.dp.toPx(), at + d * (7.5f + 3f * rays).dp.toPx(), 1.5.dp.toPx(), StrokeCap.Round)
@@ -177,8 +177,8 @@ private fun DrawScope.closed(l: Look, c: Offset, r: Float) {
     val q = r + 15.dp.toPx()
     val box = Offset(c.x - q, c.y - q); val span = Size(q * 2, q * 2)
     val half = 180f * l.home.coerceIn(0f, 1f)
-    drawArc(Ink.accent.copy(alpha = .22f * l.home), -90f - half, half * 2, false, box, span, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
-    drawArc(Ink.accent, -90f - half, half * 2, false, box, span, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+    drawArc(l.tint.copy(alpha = .22f * l.home), -90f - half, half * 2, false, box, span, style = Stroke(9.dp.toPx(), cap = StrokeCap.Round))
+    drawArc(l.tint, -90f - half, half * 2, false, box, span, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
 }
 
 /** Straight ahead. Fixed to the phone. */
@@ -191,6 +191,7 @@ private fun DrawScope.mark(l: Look, c: Offset, r: Float) {
 @Composable
 private fun Centre(motion: Motion) {
     val solid = remember { Solid() }
+    val stand = remember { Stand() }
     val pose = remember { Solid.Pose() }
     val glass = remember { Path() }
     val room = remember { Room() }
@@ -286,7 +287,7 @@ private fun Centre(motion: Motion) {
             // Triangles have rough edges. Cutting along the outline gives a clean one.
             drawPath(rim, Color.White, blendMode = BlendMode.DstIn)
         } else drawPath(solid.draw(null, pose, c.x, c.y, unit), Color(pose.mr, pose.mg, pose.mb))
-        if (l.tile > .35f) car(c + Offset(sin(pose.leanX), -sin(pose.leanY)) * (unit * .2f), unit * ((l.tile - .35f) / .65f).coerceIn(0f, 1.1f))
+        if (l.tile > .35f) car(solid, pose, c, unit, ((l.tile - .35f) / .65f).coerceIn(0f, 1.1f), stand)
     }
 }
 
@@ -310,20 +311,39 @@ private fun fill(p: Solid.Pose, l: Look) {
 /** The car tile always stands upright and only an arrow has a direction, so it straightens up as it changes. */
 private fun upright(l: Look): Float = Geo.delta(0f, l.angle) * (1f - (l.tile + l.dot).coerceIn(0f, 1f))
 
-/** A car from the front, cut out of the tile. */
-private fun DrawScope.car(c: Offset, u: Float) {
-    if (u <= 1f) return
-    val w = Ink.onAccent
-    val roof = Path().apply {
-        moveTo(c.x - u * .30f, c.y - u * .02f)
-        lineTo(c.x - u * .215f, c.y - u * .235f); quadraticTo(c.x - u * .19f, c.y - u * .30f, c.x - u * .12f, c.y - u * .30f)
-        lineTo(c.x + u * .12f, c.y - u * .30f); quadraticTo(c.x + u * .19f, c.y - u * .30f, c.x + u * .215f, c.y - u * .235f)
-        lineTo(c.x + u * .30f, c.y - u * .02f)
+/** What drawing the car needs again every frame. */
+private class Stand { val m = android.graphics.Matrix(); val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); val rim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE } }
+
+/**
+ * The car on the tile, as a thing with a thickness: cut from solid, standing on the pillow, leaning with it in the
+ * same perspective. Its sides are drawn as thin sheets from the bottom up, so you see round it as the phone tilts.
+ */
+private fun DrawScope.car(solid: Solid, pose: Solid.Pose, c: Offset, unit: Float, grown: Float, s: Stand) {
+    if (unit * grown <= 1f) return
+    val k = drawContext.canvas.nativeCanvas
+    val face = Ink.onAccent; val dark = face.red < .5f
+    val key = pose.room.key
+    // The overhead lamp, seen from the car's top: how much of it lands there, and which way the shadow falls.
+    val top = (.80f + .20f * (key[2] + .35f * (key[0] * sin(pose.leanX) - key[1] * sin(pose.leanY)))).coerceIn(.72f, 1f)
+    fun grey(v: Float) = (if (dark) (v * 58).toInt() else (v * 255).toInt().coerceIn(0, 255)).let { android.graphics.Color.rgb(it, it, it) }
+    fun at(h: Float, scale: Float, dx: Float = 0f, dy: Float = 0f) { solid.sheet(pose, h, c.x, c.y, unit, s.m); s.m.preTranslate(dx, dy); s.m.preScale(scale * grown, scale * grown) }
+    // Its shadow on the pillow, soft because the lamp is not a point.
+    s.paint.shader = null
+    for (i in 0 until 5) { at(FOOT - .005f, 1.02f + i * .022f, -key[0] * (.02f + i * .008f), -key[1] * (.02f + i * .008f) + .012f); s.paint.color = 0x16000000; k.save(); k.concat(s.m); k.drawPath(CarShape.path, s.paint); k.restore() }
+    for (i in 0..SHEETS) {
+        val t = i / SHEETS.toFloat()
+        // The upper edge is rounded off, and catches more light the more it faces up.
+        val round = ((t - .72f) / .28f).coerceIn(0f, 1f)
+        at(FOOT + THICK * t, 1f - .030f * round * round)
+        s.paint.color = grey(if (t < .72f) .40f + .22f * t else .56f + (top - .56f) * round)
+        k.save(); k.concat(s.m); k.drawPath(CarShape.path, s.paint); k.restore()
     }
-    drawPath(roof, w, style = Stroke(u * .075f, cap = StrokeCap.Round))
-    drawRoundRect(w, Offset(c.x - u * .37f, c.y - u * .05f), Size(u * .74f, u * .27f), androidx.compose.ui.geometry.CornerRadius(u * .10f))
-    for (s in listOf(-1f, 1f)) {
-        drawRoundRect(w, Offset(c.x + s * u * .265f - u * .06f, c.y + u * .14f), Size(u * .12f, u * .17f), androidx.compose.ui.geometry.CornerRadius(u * .04f))
-        drawCircle(Ink.accent, u * .045f, Offset(c.x + s * u * .235f, c.y + u * .085f))
-    }
+    // The top face: brighter towards the lamp, with a thin glint along the edge it comes over.
+    val gx = key[0] * .5f; val gy = key[1] * .5f
+    s.paint.shader = android.graphics.LinearGradient(gx, gy, -gx, -gy, grey(1f), grey(top * .86f), android.graphics.Shader.TileMode.CLAMP)
+    s.rim.strokeWidth = .012f; s.rim.shader = android.graphics.LinearGradient(gx, gy, -gx, -gy, if (dark) 0x8CFFFFFF.toInt() else -1, 0, android.graphics.Shader.TileMode.CLAMP)
+    k.save(); k.concat(s.m); k.drawPath(CarShape.path, s.paint); k.drawPath(CarShape.path, s.rim); k.restore()
 }
+private const val SHEETS = 14
+private const val FOOT = .185f
+private const val THICK = .125f

@@ -169,9 +169,11 @@ fun RecordPage(vm: WaybackModel, id: Long) {
             CodeText(s.code!!, s.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 12.dp), 26)
             CodeKeys(s.lat!!, s.lon!!, s.error, s, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
         }
+        val context = LocalContext.current
+        Group("Park card", "A picture of this record to post or send. It leaves out where the car is.") { LinkRow("Share the card", last = true) { shareCard(context, vm, s) } }
         Group("When") {
             Fact("Parked", stamp(s.created, long = true), last = s.foundAt == null)
-            if (s.foundAt != null) { Fact("Found", stamp(s.foundAt, long = true)); Fact("Stayed", Readout.age(s.foundAt - s.created).calm(), last = true) }
+            if (s.foundAt != null) { Fact("Found", stamp(s.foundAt, long = true)); vm.cost(s)?.let { Fact("Cost", it) }; Fact("Stayed", Readout.age(s.foundAt - s.created).calm(), last = true) }
         }
         Group("Where") {
             vm.sites.firstOrNull { it.id == s.site }?.let { Fact("Garage", it.name) }
@@ -244,8 +246,9 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
                 val min = times.firstOrNull { it.first == pick }?.second ?: 0
                 if (min == 0L) vm.remind(id, null) else onNotify { vm.remind(id, java.lang.System.currentTimeMillis() + min * 60_000) }
             }
-            Hint("Counted from now. You get a notification even if WAYBACK is closed. Android may deliver it a few minutes late.", Modifier.padding(top = 8.dp))
+            Hint("Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed.", Modifier.padding(top = 8.dp))
         }
+        Money(vm, spot)
         Group("Position", if (spot.refined) "Moved by hand. The GPS reading is kept in the record." else null) {
             if (spot.hasPosition) {
                 CodeText(spot.code!!, spot.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 13.dp), 19)
@@ -254,6 +257,20 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
             } else Fact("Coordinates", "None", last = true)
         }
         if (spot.active) HoldPill("Take the position again", { vm.retake(id); vm.home() }, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold, standing at the car", height = 48.dp)
+    }
+}
+
+/** The price of an hour, once. With a saved garage it belongs to the garage, so next time it is already there. */
+@Composable
+private fun Money(vm: WaybackModel, spot: Spot) {
+    val site = vm.sites.firstOrNull { it.id == spot.site }
+    var price by remember(spot.id, site?.id) { mutableStateOf(vm.rate(spot).first?.let { com.leanderdlima.wayback.data.Cost.text(it, "").trim() }.orEmpty()) }
+    var money by remember { mutableStateOf(vm.settings.currency) }
+    Group("What it costs", (vm.cost(spot)?.let { "${it.replaceFirstChar { c -> c.uppercase() }} so far. " } ?: "") + if (site != null) "Kept with ${site.name}, for next time too. Every hour you start counts." else "Every hour you start counts. Save the garage and it's remembered for next time.") {
+        Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
+            Entry("Per hour", price, "10", Modifier.weight(1f), max = 8) { price = it; vm.setRate(spot, com.leanderdlima.wayback.data.Cost.parse(it)) }
+            Entry("Currency", money, "AED", Modifier.weight(1f), max = 6) { money = it; vm.configure(vm.settings.copy(currency = it.trim())) }
+        }
     }
 }
 
@@ -277,10 +294,12 @@ fun GaragePage(vm: WaybackModel, id: Long) {
     var s by remember(id) {
         mutableStateOf(vm.sites.firstOrNull { it.id == id } ?: Site(name = "", levels = from?.garage?.level.orEmpty(), doors = from?.garage?.entrance.orEmpty(), lat = from?.lat, lon = from?.lon))
     }
+    var price by remember(id) { mutableStateOf(s.rate?.let { com.leanderdlima.wayback.data.Cost.text(it, "").trim() }.orEmpty()) }
+    var free by remember(id) { mutableStateOf(s.freeMin?.toString().orEmpty()) }
     var height by remember(id) { mutableStateOf(s.clearanceCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty()) }
     Page(foot = {
         Pill("Save garage", {
-            val key = vm.saveSite(s.copy(name = s.name.trim(), clearanceCm = Clearance.parse(height)))
+            val key = vm.saveSite(s.copy(name = s.name.trim(), clearanceCm = Clearance.parse(height), rate = com.leanderdlima.wayback.data.Cost.parse(price), freeMin = free.trim().toIntOrNull()?.takeIf { it in 1..1440 }))
             if (from != null) vm.useSite(from.id, key)
             vm.back()
         }, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp, enabled = s.name.isNotBlank())
@@ -291,9 +310,15 @@ fun GaragePage(vm: WaybackModel, id: Long) {
             Entry("Entrances", s.doors, "Cinema, Fashion Avenue", caps = false, max = 120) { s = s.copy(doors = it) }
             Entry("Height limit in metres", height, "2.10", max = 6) { height = it }
             if (height.isNotBlank() && Clearance.parse(height) == null) Say("That isn't a height.", size = 14, color = Ink.alarm)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Entry("${vm.settings.currency} per hour".trim(), price, "10", Modifier.weight(1f), caps = false, max = 8) { price = it }
+                Entry("Free minutes", free, "0", Modifier.weight(1f), max = 4) { free = it }
+            }
             Entry("Notes", s.notes, "Validate the ticket at the desk", notes = true) { s = s.copy(notes = it) }
             Hint(if (s.lat != null) "Recognised within 400 m of ${Readout.lat(s.lat!!)}, ${Readout.lon(s.lon!!)}." else "No position yet, so you pick it by hand.")
             vm.fix?.let { f -> if (s.lat == null) Pill("It's where I am now", { s = s.copy(lat = f.lat, lon = f.lon) }, Modifier.fillMaxWidth(), height = 46.dp) }
+            val visits = if (s.id == 0L) emptyList() else vm.spots.filter { it.site == s.id }.take(8)
+            if (visits.isNotEmpty()) Group("Where you parked here") { visits.forEachIndexed { i, v -> LinkRow(v.garage.wall().ifEmpty { v.serial }, stamp(v.created), last = i == visits.lastIndex) { vm.open(Place.RECORD, v.id) } } }
             if (s.id != 0L) HoldPill("Delete garage", { vm.deleteSite(s.id); vm.back() }, Modifier.fillMaxWidth(), height = 46.dp, danger = true)
         }
     }
@@ -301,8 +326,8 @@ fun GaragePage(vm: WaybackModel, id: Long) {
 
 // ---- Plus Codes ----
 
-private fun message(lat: Double, lon: Double, accuracy: Float?, spot: Spot?) = buildString {
-    appendLine(if (spot != null) "The car is here." else "I am here.")
+private fun message(lat: Double, lon: Double, accuracy: Float?, spot: Spot?, name: String?) = buildString {
+    appendLine(if (spot != null) "The car is here." else if (name != null) "$name is here." else "I am here.")
     spot?.garage?.entries()?.takeIf { it.isNotEmpty() }?.let { e -> appendLine(e.joinToString(", ") { "${it.first.named()} ${it.second}" }) }
     spot?.garage?.notes?.takeIf { it.isNotBlank() }?.let { appendLine(it) }
     append("Plus Code ${PlusCode.encode(lat, lon)}")
@@ -313,7 +338,7 @@ private fun message(lat: Double, lon: Double, accuracy: Float?, spot: Spot?) = b
 
 /** Copy, share, and the hand-over to a map app for walking directions. All through Android, none over the network. */
 @Composable
-fun CodeKeys(lat: Double, lon: Double, accuracy: Float?, spot: Spot?, modifier: Modifier = Modifier) {
+fun CodeKeys(lat: Double, lon: Double, accuracy: Float?, spot: Spot?, modifier: Modifier = Modifier, name: String? = null) {
     val c = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { kotlinx.coroutines.delay(1500); copied = false } }
@@ -322,14 +347,15 @@ fun CodeKeys(lat: Double, lon: Double, accuracy: Float?, spot: Spot?, modifier: 
             c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Plus Code", PlusCode.encode(lat, lon)))
             copied = true
         }, Modifier.weight(1f), height = 44.dp)
-        Pill("Share", { runCatching { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message(lat, lon, accuracy, spot)), null)) } }, Modifier.weight(1f), height = 44.dp)
+        Pill("Share", { runCatching { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message(lat, lon, accuracy, spot, name)), null)) } }, Modifier.weight(1f), height = 44.dp)
         Pill("Map", { openMap(c, lat, lon) }, Modifier.weight(1f), height = 44.dp)
     }
 }
 
 private fun openMap(c: Context, lat: Double, lon: Double) {
     val at = String.format(Locale.US, "%.6f,%.6f", lat, lon)
-    runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at"))) }
+    // WAYBACK opens these links too now, and would only hand it back to itself.
+    runCatching { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at")), null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(c, com.leanderdlima.wayback.MainActivity::class.java)))) }
 }
 
 @Composable
@@ -351,6 +377,7 @@ fun CodePage(vm: WaybackModel, id: Long) {
                 Say("${Readout.lat(lat)}   ${Readout.lon(lon)}", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 14.dp), size = 14, color = Ink.soft)
                 CodeKeys(lat, lon, acc, spot, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
             }
+            Scan(com.leanderdlima.wayback.data.Pin(name = if (spot != null) "Car " + spot.garage.wall() else "Meet here", lat = lat, lon = lon))
         } else Say("No position yet.", Modifier.padding(top = 20.dp, start = 4.dp), color = Ink.soft)
         Spacer(Modifier.height(22.dp))
         Entry("Go to a Plus Code", typed, "7HQQ5733+6C or 5733+6C", max = 60) { typed = it }
@@ -468,7 +495,8 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Your dial", s.accent.name.named()) { vm.open(Place.DIAL) }
             LinkRow("Readings", if (s.detail == Detail.FULL) "${s.extras.size} under the distance" else "Off") { vm.open(Place.READINGS) }
             LinkRow("Touch", s.feel.name.named()) { vm.open(Place.TOUCH) }
-            LinkRow("Getting back", "Arrival, lock screen, torch") { vm.open(Place.BACK) }
+            LinkRow("Places", "${vm.pins.size} saved") { vm.open(Place.PLACES) }
+            LinkRow("Getting back", "Lock screen, night red") { vm.open(Place.BACK) }
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
@@ -508,6 +536,7 @@ fun BackPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
         Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after 20 minutes.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Keep guiding"), if (s.guideAway) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(guideAway = true)) } else vm.configure(s.copy(guideAway = false)) }) }
         }
+        Group("Night red", "The whole screen in dim red, so your eyes stay used to the dark.") { Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "When dark", "On"), s.night.ordinal, { vm.configure(s.copy(night = com.leanderdlima.wayback.data.Night.entries[it])) }) } }
         Group("Screen and torch") {
             val awake = listOf(0, 1, 5, 15)
             Pick("Keep the screen on after you last moved", listOf("Off", "1 min", "5 min", "15 min"), awake.indexOf(s.awakeMin)) { vm.configure(s.copy(awakeMin = awake[it])) }
@@ -526,9 +555,9 @@ fun ParkingPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
             vm.sites.forEach { g -> LinkRow(g.name, g.clearanceCm?.let { Clearance.metres(it).calm() }.orEmpty()) { vm.open(Place.GARAGE, g.id) } }
             LinkRow("Add a garage", last = true) { vm.open(Place.GARAGE) }
         }
-        Group("While parked", "Shows your level and how long you've been parked. Nothing runs in the background for it.") {
+        Group("While parked", "Your level and the time, live on the lock screen, in the status bar and in Samsung's Now Bar on Android 16. Nothing runs in the background for it.") {
             Box(Modifier.padding(12.dp)) {
-                Segments(listOf("Quiet", "Notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
+                Segments(listOf("Off", "Live notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
             }
         }
         Spacer(Modifier.height(30.dp))

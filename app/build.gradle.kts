@@ -68,6 +68,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 tasks.withType<Test>().configureEach {
     maxHeapSize = "2g"
+    if (!project.hasProperty("live")) exclude("**/LiveTest*")
     systemProperty("robolectric.pixelCopyRenderMode", "hardware")
 }
 
@@ -77,6 +78,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.activity:activity-compose:1.12.4")
     implementation("androidx.core:core:1.17.0")
+    implementation("com.google.zxing:core:3.5.3") // draws QR codes, and only that: nothing is scanned here
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
 

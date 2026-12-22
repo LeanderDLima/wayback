@@ -28,24 +28,33 @@ Follow one arrow when you come back.
 - The light is white and stands where the sun really is, so you can check the compass against the sky.
 - Hold course keeps a direction for you, and tells you the way back from it.
 
+**Not only the car**
+- Save places, like a hotel, a tent or a gate, and point the arrow at them. White light instead of red, and the car stays on record.
+- Show a place as a QR code. A friend's camera picks it up with no signal at all.
+
 **When you park**
 - One press, from the app, the widget, a Quick Settings tile or a long press on the icon.
 - Saved at once, then sharpened for up to 15 seconds. It stops when you walk off.
 - Level, zone, row, pillar, slot, entrance, notes and a photo. All optional.
 - Link your car's Bluetooth and it asks "Parked here?" when you switch the car off. It only asks.
 - Remembers the garages you use, and warns you when your car is too tall for one.
+- Price per hour, once per garage, for a running total. And where you parked there last time.
+- A live notification with your level or the time left. A Live Update on Android 16, so it shows in Samsung's Now Bar.
+- Set when your parking ends and you're told while there's still time to walk back.
 
 **When you come back**
 - The gyroscope moves the arrow, and magnetic north keeps correcting it. Steel nearby is noticed and ignored.
 - Counts your steps when GPS drops out, says so, and gives up before it turns into guessing.
 - With a barometer, says how far above or below you the car is, for about 40 minutes after parking.
 - Guide by touch: ticks quicken as you turn towards the car, so you can keep your eyes up.
-- A torch button that appears when it gets dark.
+- A torch button that appears when it gets dark, and a dim red screen if you want one.
+- Your photo of the pillar, big, once you arrive.
+- Nearly out of battery? Your level and slot fill the screen.
 - If you switch it on, distance and level on the lock screen until you arrive.
 
 **The rest**
 - Nine colours, three kinds of arrow, and a dial that can stay completely still.
-- A parking log you can export and import. Plus Codes to share a spot.
+- A parking log you can export and import. Plus Codes to share a spot, and a park card to post.
 - Landscape, large type and TalkBack.
 - Up to four live readings under the number: height, pressure, satellites, sun, sunset and more.
 - Tap the dial to see every reading behind the arrow.
@@ -105,7 +114,7 @@ first are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Fonts under the SIL Open Font License, see [licenses/](licenses):
+GPL-3.0, see [LICENSE](LICENSE). QR codes are drawn with [ZXing](https://github.com/zxing/zxing) (Apache 2.0). Fonts under the SIL Open Font License, see [licenses/](licenses):
 Inter Tight, Departure Mono. Plus Codes follow Google's open
 [Open Location Code](https://github.com/google/open-location-code) specification. Its test data, in
 `app/src/test/resources`, is Apache-2.0.

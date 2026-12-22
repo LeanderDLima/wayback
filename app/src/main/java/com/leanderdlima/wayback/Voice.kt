@@ -23,6 +23,22 @@ object Voice {
         else -> if ((accuracy ?: 99f) <= 6f) "Sharp position. Good to park." else "Fair position. It sharpens while you stand still."
     }
 
+    /** On the way to a place that is not the car. */
+    fun placeLine(vm: WaybackModel, g: Guidance?, aligned: Boolean): String = when {
+        g == null -> idle(vm.gps, vm.fix?.accuracy, vm.settings.units)
+        g.arrived || g.confidence == Confidence.SOLID -> guide(g, aligned, vm.settings.units)
+        g.confidence == Confidence.ROUGH -> if (g.reason == Reason.ESTIMATED) "No GPS, so it's counting your steps." else "Roughly that way."
+        else -> when (g.reason) {
+            Reason.CALIBRATE -> "Draw a slow figure eight with the phone."
+            Reason.INTERFERENCE -> "Steel or a magnetic case. Step away from it."
+            Reason.TILT -> "Hold it flatter, screen up."
+            Reason.STALE -> "Lost the satellites. This is the last direction."
+            Reason.INSIDE_MARGIN -> "Very close. GPS can't point any finer."
+            Reason.NO_COMPASS -> "Walk a few steps and GPS works out your direction."
+            else -> idle(vm.gps, vm.fix?.accuracy, vm.settings.units)
+        }
+    }
+
     val winds = listOf("North", "North east", "East", "South east", "South", "South west", "West", "North west")
 
     /** Under the heading while nothing is parked. Trouble first, then the course, then the sky. */

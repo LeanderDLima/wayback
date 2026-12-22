@@ -56,6 +56,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A place from a friend's QR code or another app. It is shown first, and only saved if you say so. -->
+            <intent-filter android:label="Point me there">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="geo" />
+            </intent-filter>
         </activity>
         <service
             android:name=".notify.ParkTile"

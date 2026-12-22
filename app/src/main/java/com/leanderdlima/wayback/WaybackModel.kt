@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH, PLACES, PLACE }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -78,6 +78,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     var spots by mutableStateOf(store.all()); private set
     var sites by mutableStateOf(store.sites()); private set
     var vehicles by mutableStateOf(store.vehicles()); private set
+    var pins by mutableStateOf(store.pins()); private set
+    /** A place the arrow points at instead of the car. The car stays on record meanwhile. */
+    var aim by mutableStateOf(saved.get<Long>("aim")?.let { id -> pins.firstOrNull { it.id == id } }); private set
+    /** A place that arrived from outside and has not been accepted yet. */
+    var offered by mutableStateOf<com.leanderdlima.wayback.data.Pin?>(null); private set
+    /** Percent, while it is low and nothing is charging it. */
+    var battery by mutableStateOf<Int?>(null)
+    var lowSeen by mutableStateOf(0L)
     val active by derivedStateOf { spots.firstOrNull { it.active } }
 
     /** Best position of the phone: real, or carried by steps when [gps] says ESTIMATED. */
@@ -117,7 +125,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun restoreTrail(): List<Stop> {
         val known = saved.get<ArrayList<String>>("trail") ?: return listOf(Stop(Place.MAIN))
         return known.map { s -> s.split(':').let { Stop(Place.valueOf(it[0]), it[1].toLong()) } }
-            .takeIf { t -> t.all { it.id == 0L || it.place == Place.GARAGE || spots.any { s -> s.id == it.id } } } ?: listOf(Stop(Place.MAIN))
+            .takeIf { t -> t.all { it.id == 0L || it.place == Place.GARAGE || it.place == Place.PLACE || spots.any { s -> s.id == it.id } } } ?: listOf(Stop(Place.MAIN))
     }
 
     private fun moveTo(next: List<Stop>, back: Boolean) {
@@ -199,6 +207,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun pause() {
         foreground = false
+        // Remembered for one thing only: telling you in time how long the walk back is.
+        val g = guidance; val s = active
+        if (s != null && aim == null && g?.distance != null && gps == GpsState.LIVE) { prefs.away = s.id to g.distance.toInt(); if (s.remindAt != null) watch() }
         awaySince = SystemClock.elapsedRealtime()
         ticker?.cancel()
         positions.stop()
@@ -215,12 +226,46 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun tune() {
         val capturing = capture?.running == true
         when (here.place) {
-            Place.MAIN, Place.INSTRUMENTS, Place.READINGS -> { positions.listen(if (capturing || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
-            Place.NOTES, Place.CODE, Place.MOVE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
+            Place.MAIN, Place.INSTRUMENTS, Place.READINGS -> { positions.listen(if (capturing || aim != null || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
+            Place.NOTES, Place.CODE, Place.MOVE, Place.PLACES, Place.PLACE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
             Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> { positions.stop(); compass.start() }
         }
         refresh()
     }
+
+    // ---- places ----
+
+    fun savePin(name: String) { val f = fix ?: return; store.save(com.leanderdlima.wayback.data.Pin(name = name, lat = f.lat, lon = f.lon, accuracy = f.accuracy, created = System.currentTimeMillis())); pins = store.pins() }
+    fun rename(p: com.leanderdlima.wayback.data.Pin, name: String) { store.save(p.copy(name = name)); pins = store.pins(); if (aim?.id == p.id) aim = pins.firstOrNull { it.id == p.id } }
+    fun deletePin(p: com.leanderdlima.wayback.data.Pin) { if (aim?.id == p.id) turnTo(null); back(); store.deletePin(p.id); pins = store.pins() }
+    fun aimAt(p: com.leanderdlima.wayback.data.Pin) { settle(); turnTo(p) }
+    fun dropAim() { turnTo(null); notice = null }
+    private fun turnTo(p: com.leanderdlima.wayback.data.Pin?) { aim = p; saved["aim"] = p?.id; guidance = null; if (foreground) tune() else refresh(); wake.trySend(Unit) }
+
+    /** A geo: link, from a QR code or another app. Shown first: a link must not be able to move the arrow by itself. */
+    fun receive(link: String) {
+        home()
+        offered = com.leanderdlima.wayback.data.Pin.from(link)
+        if (offered != null) open(Place.PLACE) else notice = "There was no place in that link."
+    }
+    fun accept(name: String) { val p = offered ?: return; val id = store.save(p.copy(name = name, created = System.currentTimeMillis())); pins = store.pins(); pins.firstOrNull { it.id == id }?.let(::aimAt) }
+
+    // ---- what it costs ----
+
+    /** The garage's price if it has one, otherwise the one typed for this record. */
+    fun rate(s: Spot): Pair<Double?, Int?> = sites.firstOrNull { it.id == s.site && it.rate != null }?.let { it.rate to it.freeMin } ?: (s.rate to null)
+    fun cost(s: Spot): String? { val (r, free) = rate(s); return com.leanderdlima.wayback.notify.Pictures.cost((s.foundAt ?: wallNow) - s.created, r, free, settings.currency) }
+    fun setRate(s: Spot, rate: Double?) { val site = sites.firstOrNull { it.id == s.site }; if (site != null) { saveSite(site.copy(rate = rate)); watch() } else save(s.copy(rate = rate)) }
+
+    /** The live notification is offered once, on the first car parked with this version. */
+    var offerLive by mutableStateOf(!prefs.offered && !settings.parkedNotice); private set
+
+    private fun charge() {
+        val i = getApplication<Application>().registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val pct = i.getIntExtra("level", -1) * 100 / i.getIntExtra("scale", 100).coerceAtLeast(1)
+        battery = pct.takeIf { it in 0..12 && i.getIntExtra("plugged", 0) == 0 }
+    }
+    private var ticks = 0
 
     fun welcomed() { prefs.welcomed = true; welcome = false }
 
@@ -255,6 +300,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         elapsedNow = SystemClock.elapsedRealtime()
         climb()
         shine()
+        if (ticks++ % 20 == 0) charge()
         // The line under the number has a job, so a remark there does not stay.
         if (notice == null) noticeAt = 0 else if (noticeAt == 0L) noticeAt = elapsedNow else if (elapsedNow - noticeAt > 10_000) notice = null
         // Catches location being switched on, or permission taken away, while we are open.
@@ -333,7 +379,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
             else HeadingSource.declination(lat, lon, alt, System.currentTimeMillis()).also { modelled = Modelled(lat, lon, now, it) }
         }
         val target = active
-        val next = if (target == null) null else Guide.compute(
+        val pin = aim
+        val next = if (pin != null) Guide.compute(pin.lat, pin.lon, pin.accuracy ?: 5f, fix, gps, compassState(), heading.errorDeg, guidance?.arrived == true, now, settings.arriveM.toDouble())
+        else if (target == null) null else Guide.compute(
             target.lat, target.lon, target.error, fix, gps, compassState(), heading.errorDeg,
             guidance?.arrived == true, now, settings.arriveM.toDouble(),
         )
@@ -375,6 +423,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         )
         notice = null
         needle = null; saved["course"] = null as Float?
+        aim = null; saved["aim"] = null as Long?; guidance = null
         estimator = Estimator()
         capture = Capture(spot.id, started, previous)
         reload()
@@ -435,7 +484,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** The driver is done at the car. From here the instrument points back. */
-    fun settle() { byCar = false; endCapture(); capture = null; notice = null; home() }
+    fun settle() { if (capture != null) { prefs.offered = true; offerLive = false }; byCar = false; endCapture(); capture = null; notice = null; home() }
 
     // ---- the record ----
 
@@ -500,7 +549,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         capture = null
         home()
         reload()
-        notice = Voice.found(now - s.created)
+        notice = Voice.found(now - s.created) + (cost(s.copy(foundAt = now))?.let { " Parking came to $it." } ?: "")
+        aim = null; saved["aim"] = null as Long?; guidance = null; refresh()
     }
 
     fun setDestination(id: Long) { capture = null; store.activate(id); home(); reload() }
@@ -524,6 +574,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun eraseEverything() {
         store.eraseEverything(); prefs.erase(); ground = null
+        aim = null; offered = null; pins = emptyList()
         capture = null
         positions.clear()
         configure(prefs.load())
@@ -543,7 +594,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Leaving the app while clearly on the way back, and not in the first minutes when you are walking away. */
     fun guidesAway(): Boolean {
         val s = active ?: return false; val g = guidance ?: return false
-        return settings.guideAway && s.hasPosition && capture == null && System.currentTimeMillis() - s.created > 5 * 60_000 && !g.arrived && (g.distance ?: 1e9) < 5_000 && (gps == GpsState.LIVE || gps == GpsState.WEAK)
+        return settings.guideAway && aim == null && s.hasPosition && capture == null && System.currentTimeMillis() - s.created > 5 * 60_000 && !g.arrived && (g.distance ?: 1e9) < 5_000 && (gps == GpsState.LIVE || gps == GpsState.WEAK)
     }
 
     fun configure(s: Settings) { settings = s; apply(s); prefs.save(s); watch(); wake.trySend(Unit) }
@@ -551,7 +602,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun save(s: Spot) { store.update(s); reload() }
 
     fun reload() {
-        spots = store.all(); sites = store.sites(); vehicles = store.vehicles()
+        spots = store.all(); sites = store.sites(); vehicles = store.vehicles(); pins = store.pins()
         refresh(); watch()
     }
 
@@ -565,7 +616,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     var fileResult by mutableStateOf<String?>(null); private set
 
     fun export(to: Uri) = file { resolver ->
-        val text = Archive.write(spots, sites, vehicles)
+        val text = Archive.write(spots, sites, vehicles, pins)
         (resolver.openOutputStream(to, "wt") ?: error("no stream")).use { it.write(text.toByteArray()) }
         "Exported ${spots.size} records."
     }
@@ -578,6 +629,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         c.sites.filter { it.name !in names }.forEach { store.save(it) }
         val cars = vehicles.map { it.name to it.plate }.toSet()
         c.vehicles.filter { (it.name to it.plate) !in cars }.forEach { store.save(it) }
+        val spotsKnown = pins.map { Triple(it.name, it.lat, it.lon) }.toSet()
+        c.pins.filter { Triple(it.name, it.lat, it.lon) !in spotsKnown }.forEach { store.save(it) }
         if (added == 0) "No new records in that file." else "Imported $added records."
     }
 
