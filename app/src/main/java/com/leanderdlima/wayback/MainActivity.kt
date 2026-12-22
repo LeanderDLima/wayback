@@ -133,10 +133,11 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
     // Android's own "remove animations" switch counts as a request too.
     motion.systemStill = remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val pending = remember { arrayOfNulls<() -> Unit>(2) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { got ->
         vm.askedLocation = true
         vm.permissionChanged()
-        vm.watch()
+        // Said yes to notifications? Then the parked one is what they are for. It can be switched off in Settings, Parking.
+        if (got[android.Manifest.permission.POST_NOTIFICATIONS] == true) vm.configure(vm.settings.copy(parkedNotice = true)) else vm.watch()
         pending[0]?.invoke()
         pending[0] = null
     }

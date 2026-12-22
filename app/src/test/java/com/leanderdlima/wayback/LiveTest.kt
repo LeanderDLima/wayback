@@ -28,7 +28,8 @@ class LiveTest {
         val w = com.leanderdlima.wayback.notify.Watch
         val plain = w.parked(app, s); assertTrue(plain.hasPromotableCharacteristics()); assertTrue(plain.extras.getBoolean("android.requestPromotedOngoing")); assertEquals("B2", plain.shortCriticalText); assertEquals("Parked at B2 C 14 C-08 142", plain.extras.getCharSequence("android.title").toString())
         val timed = w.parked(app, s.copy(remindAt = System.currentTimeMillis() + 3_600_000)); assertTrue(timed.extras.getBoolean("android.chronometerCountDown")); assertEquals("android.app.Notification\$ProgressStyle", timed.extras.getString("android.template")); assertNotNull(timed.getLargeIcon())
-        val away = w.guiding(app, s, "124 m north", "GPS ±5 m", 30, 154); assertEquals("124 m", away.shortCriticalText)
+        assertTrue(timed.hasPromotableCharacteristics())
+        val away = w.guiding(app, s, "124 m north", "GPS ±5 m", 30, 154); assertTrue(away.hasPromotableCharacteristics()); assertEquals("124 m", away.shortCriticalText)
         Prefs(app).away = s.id to 900; assertEquals(15, w.walk(app, s)); assertEquals(20 * 60_000L, w.lead(app, s))
         fun pic(n: String, i: android.graphics.drawable.Icon) = i.loadDrawable(app)!!.let { d -> val b = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888); d.setBounds(0, 0, 192, 192); d.draw(android.graphics.Canvas(b)); java.io.File("build/shots/$n.png").apply { parentFile!!.mkdirs() }.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         with(com.leanderdlima.wayback.notify.Pictures) { pic("114-tile", tile(app, "B2")); pic("115-car", car(app)); pic("116-arrow", arrow(app)); pic("117-none", tile(app, null)) }

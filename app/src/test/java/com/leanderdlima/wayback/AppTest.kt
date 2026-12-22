@@ -270,6 +270,15 @@ class AppTest {
         reveal("It's showing now, as an ordinary notification."); shot("131-live-check")
     }
 
+    @Test fun `the live notification is offered for three cars, until it is on`() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); allow(); launch(); gps(carLat, carLon)
+        repeat(3) { i -> ui.runOnUiThread { vm.park() }; pass(400); assertTrue("car $i", vm.offerLive); ui.runOnUiThread { vm.settle(); vm.found() }; pass(300) }
+        ui.runOnUiThread { vm.park() }; pass(400); assertFalse("three times is enough", vm.offerLive)
+        Prefs(app).offers = 0; scenario.close(); launch(); ui.runOnUiThread { vm.settle(); vm.found(); vm.park() }; pass(500); assertTrue(vm.offerLive)
+        act("Show it on your lock screen"); assertTrue(Prefs(app).load().parkedNotice); assertFalse("it is on, so the offer goes", vm.offerLive)
+        assertEquals(false, com.leanderdlima.wayback.notify.Watch.standing(app))
+    }
+
     @Test fun `first time, it says why it wants location`() {
         launch(); sees("Allow location"); shot("64-welcome"); ui.onNodeWithText("Not now").performClick(); pass(400)
         assertFalse(vm.welcome); face(90f); sees("East"); shot("65-no-location"); assertTrue(Prefs(app).welcomed); assertFalse("Park can still ask", vm.askedLocation)

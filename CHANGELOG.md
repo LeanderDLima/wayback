@@ -7,6 +7,7 @@
 - **The car on the red tile holds stiller.** It leans, slides and rolls about a third as far.
 - **Advanced settings**, folded away at the foot of their menu. Your dial: how much the arrow bends, how far it tips with the phone, and how sharp metal glints. Getting back: how long the lock screen keeps guiding.
 - **The first-open card is a parking ticket**, WB-000, that says what is asked for and on what terms. Notifications are asked for at the same time as location.
+- **The live notification is easier to get.** It comes on when you allow notifications at the start, and is offered for the first three cars instead of once.
 - **What happened to the live notification?** Settings, Parking says whether it is showing, and as what. If Android is blocking it, one press takes you to the switch.
 - **Another try at the Now Bar.** The notification now also asks Samsung's way. Not yet confirmed on a phone.
 - **The parking time you pick stays lit**, not only "Off".

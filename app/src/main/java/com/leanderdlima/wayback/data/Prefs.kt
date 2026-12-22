@@ -194,10 +194,10 @@ class Prefs(context: Context) {
         get() = p.getLong("end_at", 0).takeIf { it > 0 }?.let { it to p.getInt("end_min", 0) }
         set(v) = p.edit().putLong("end_at", v?.first ?: 0).putInt("end_min", v?.second ?: 0).apply()
 
-    /** The live notification has been offered once. */
-    var offered: Boolean
-        get() = p.getBoolean("offered_live", false)
-        set(v) = p.edit().putBoolean("offered_live", v).apply()
+    /** How many cars were parked with the live notification on offer. A new name, so everyone is asked again. */
+    var offers: Int
+        get() = p.getInt("live_offers", 0)
+        set(v) = p.edit().putInt("live_offers", v).apply()
 
     data class Ground(val spot: Long, val hpa: Float, val at: Long)
 
