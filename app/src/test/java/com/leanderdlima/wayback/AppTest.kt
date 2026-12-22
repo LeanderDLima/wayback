@@ -217,7 +217,8 @@ class AppTest {
         for (x in SunLight.entries) { ui.runOnUiThread { vm.configure(vm.settings.copy(sun = x, detail = Detail.FULL)) }; gps(carLat, carLon); face(310f); shot("66-sun-${x.name.lowercase()}") }
         ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.YELLOW, extras = listOf(Extra.SUN, Extra.DUSK, Extra.ALTITUDE, Extra.AGE))) }; gps(carLat, carLon); face(310f); shot("67-readings")
         val at = vm.positions.javaClass; fun play(name: String, v: Any) { val f = at.getDeclaredField(name); f.isAccessible = true; kotlinx.coroutines.flow.MutableStateFlow::class.java.getMethod("setValue", Any::class.java).invoke(f.get(vm.positions), v) }
-        play("_sats", 21 to 38); play("_sky", com.leanderdlima.wayback.sensor.Sky(36, true))
+        // The DEV app wraps the GPS in its simulator, which has no such fields.
+        if (BuildConfig.FLAVOR == "stable") { play("_sats", 21 to 38); play("_sky", com.leanderdlima.wayback.sensor.Sky(36, true)) }
         shadowOf(lm).simulateLocation(Location(LocationManager.GPS_PROVIDER).apply { latitude = carLat; longitude = carLon; accuracy = 4.6f; speed = 1.4f; altitude = 420.0; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }); pass(300)
         ui.runOnUiThread { vm.configure(vm.settings.copy(extras = listOf(Extra.SATELLITES, Extra.SIGNAL, Extra.SPEED, Extra.ALTITUDE))) }; face(310f); pass(600); shot("67-readings-gps")
         ui.runOnUiThread { vm.configure(vm.settings.copy(extras = listOf(Extra.SUN, Extra.DUSK, Extra.ALTITUDE, Extra.AGE))) }
