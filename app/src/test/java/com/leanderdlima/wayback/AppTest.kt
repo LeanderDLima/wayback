@@ -224,8 +224,11 @@ class AppTest {
         ui.runOnUiThread { vm.configure(vm.settings.copy(extras = listOf(Extra.SUN, Extra.DUSK, Extra.ALTITUDE, Extra.AGE))) }
         assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
         ui.runOnUiThread { vm.open(Place.READINGS) }; pass(900); shot("68-readings-page"); reveal("Sunset"); shot("69-readings-page-2")
-        val kept = Prefs(app).pack(); ui.runOnUiThread { vm.eraseEverything() }; pass(200); assertEquals(SunLight.WHITE, vm.settings.sun)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(guideMin = 40, bend = Bend.FIRM, tip = Tip.NONE, glint = Glint.SHARP)) }
+        val kept = Prefs(app).pack(); ui.runOnUiThread { vm.eraseEverything() }; pass(200); assertEquals(SunLight.WHITE, vm.settings.sun); assertEquals(20, vm.settings.guideMin)
         Prefs(app).unpack(Archive.read(Archive.write(emptyList(), settings = kept)).settings); assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
+        Prefs(app).load().let { assertEquals(40, it.guideMin); assertEquals(Bend.FIRM, it.bend); assertEquals(Tip.NONE, it.tip); assertEquals(Glint.SHARP, it.glint) }
+        Prefs(app).unpack(mapOf("guide_min" to "9999", "bend" to "RUBBER")); Prefs(app).load().let { assertEquals("nonsense is ignored", 40, it.guideMin); assertEquals(Bend.USUAL, it.bend) }
     }
 
     @Test fun `the air is remembered and its trend is told`() {
@@ -241,6 +244,28 @@ class AppTest {
         ui.runOnUiThread { vm.configure(vm.settings.copy(detail = Detail.FULL, extras = listOf(Extra.BEARING, Extra.WALK, Extra.FIELD, Extra.PRESSURE))) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(12f); shot("89-readings-car")
         ui.runOnUiThread { vm.open(Place.LOG) }; pass(700); ui.onNodeWithContentDescription("Find").performTextInput("B2 c-08"); pass(400); shot("89-find"); ui.onNodeWithText("Clear the log").assertDoesNotExist()
         ui.runOnUiThread { vm.home(); vm.open(Place.DIAL) }; pass(1200); ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.YELLOW)) }; pass(300); reveal("Back to the usual look"); shot("89-dial-sun")
+    }
+
+    @Test fun `advanced settings open in view, are kept, and go back to usual`() {
+        find(head = 12f, east = 80.0); ui.runOnUiThread { vm.open(Place.DIAL) }; pass(1200)
+        reveal("Advanced"); ui.onNodeWithText("Arrow bend").assertDoesNotExist(); tap("Advanced"); pass(900); shot("130-advanced")
+        val bottom = ui.onRoot().fetchSemanticsNode().size.height
+        assertTrue("opened below the edge", ui.onNodeWithText("Arrow bend").fetchSemanticsNode().boundsInRoot.let { it.height > 10 && it.bottom <= bottom })
+        ui.onNodeWithText("Metal glint").assertDoesNotExist()
+        ui.runOnUiThread { vm.configure(vm.settings.copy(finish = Finish.METAL)) }; pass(400); sees("Metal glint")
+        reveal("Firm"); tap("Firm"); assertEquals(Bend.FIRM, Prefs(app).load().bend)
+        reveal("Back to the usual look"); tap("Back to the usual look"); assertEquals(Bend.USUAL, Prefs(app).load().bend); assertEquals(Finish.CERAMIC, vm.settings.finish)
+        ui.runOnUiThread { vm.home(); vm.open(Place.BACK) }; pass(1000); reveal("Advanced"); tap("Advanced"); pass(600); reveal("40 min"); tap("40 min"); assertEquals(40, Prefs(app).load().guideMin)
+    }
+
+    @Test fun `the parking time picked stays lit, and the live notification says how it is doing`() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        find(head = 12f, east = 80.0); val id = vm.active!!.id
+        ui.runOnUiThread { vm.open(Place.NOTES, id) }; pass(900); chip("Reminder 2 h"); pass(300)
+        assertEquals(120, vm.endPick(vm.active!!)); assertTrue(ui.onNodeWithContentDescription("Reminder 2 h").fetchSemanticsNode().config[SemanticsProperties.Selected])
+        chip("Reminder 2 h"); pass(300); assertNull("pressed again, it is off", vm.active!!.remindAt)
+        ui.runOnUiThread { vm.home(); vm.configure(vm.settings.copy(parkedNotice = true)); vm.open(Place.PARKING) }; pass(1200)
+        reveal("It's showing now, as an ordinary notification."); shot("131-live-check")
     }
 
     @Test fun `first time, it says why it wants location`() {

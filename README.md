@@ -48,7 +48,7 @@ Follow one arrow when you come back.
 - Counts your steps when GPS drops out, says so, and gives up before it turns into guessing.
 - With a barometer, says how far above or below you the car is, for about 40 minutes after parking.
 - Guide by touch: ticks quicken as you turn towards the car, so you can keep your eyes up.
-- A torch button that appears when it gets dark, and a dim red screen if you want one.
+- A torch button that appears when it gets dark.
 - Your photo of the pillar, big, once you arrive.
 - Nearly out of battery? Your level and slot fill the screen.
 - If you switch it on, distance and level on the lock screen until you arrive.

@@ -36,6 +36,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -559,12 +566,24 @@ fun BackPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
     }
 }
 
-/** The finer knobs, folded away at the foot of their menu. */
+/** The finer knobs, folded away at the foot of their menu. Opening it brings them into view, since they start below the edge. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Advanced(content: @Composable ColumnScope.() -> Unit) {
+private fun Advanced(note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Group { LinkRow("Advanced", if (open) "Hide" else "Show", last = true) { open = !open } }
-    if (open) Group(content = content)
+    var pressed by remember { mutableStateOf(false) }
+    val view = remember { BringIntoViewRequester() }
+    val turn by animateFloatAsState(if (open) 90f else 0f, if (LocalStill.current) snap() else spring(.8f, 420f), label = "fold")
+    Column(Modifier.bringIntoViewRequester(view)) {
+        Group(note = note.takeIf { open }) {
+            Row(Modifier.fillMaxWidth().press(depth = .985f) { open = !open; pressed = true }.semantics { stateDescription = if (open) "Open" else "Closed" }.heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Say("Advanced", Modifier.weight(1f), weight = 500, lines = 1)
+                Glyph(Icon.NEXT, Ink.faint, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
+            }
+            if (open) { Split(); content() }
+        }
+    }
+    LaunchedEffect(open) { if (open && pressed) { withFrameNanos { }; view.bringIntoView() } }
 }
 
 @Composable
@@ -591,7 +610,7 @@ fun ParkingPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
 private fun LiveCheck(vm: WaybackModel) {
     val context = LocalContext.current
     vm.wallNow // looked at again every second, so coming back from Android's settings shows at once
-    val allowed = com.leanderdlima.wayback.notify.Watch.allowed(context)
+    val allowed = com.leanderdlima.wayback.notify.Watch.parkedAllowed(context)
     val promoted = android.os.Build.VERSION.SDK_INT < 36 || context.getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications()
     // Just allowed: put the notification up now rather than at the next change.
     LaunchedEffect(allowed, promoted) { if (allowed) vm.watch() }
@@ -602,7 +621,11 @@ private fun LiveCheck(vm: WaybackModel) {
     }
     if (!allowed) Group(note = Voice.LIVE_BLOCKED) { LinkRow("Allow notifications", last = true) { openSettings(System.ACTION_APP_NOTIFICATION_SETTINGS) } }
     else if (!promoted && android.os.Build.VERSION.SDK_INT >= 36) Group(note = Voice.LIVE_OFF) { LinkRow("Allow Live Updates", last = true) { openSettings(System.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS) } }
-    else if (android.os.Build.VERSION.SDK_INT >= 36 && android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)) Hint(Voice.LIVE_SAMSUNG, Modifier.padding(top = 8.dp))
+    else {
+        val parked = vm.active != null
+        Hint(Voice.live(com.leanderdlima.wayback.notify.Watch.standing(context), parked), Modifier.padding(top = 8.dp))
+        if (parked && android.os.Build.VERSION.SDK_INT >= 36 && android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true)) Hint(Voice.LIVE_SAMSUNG, Modifier.padding(top = 6.dp))
+    }
 }
 
 @Composable
@@ -755,12 +778,15 @@ fun DialPage(vm: WaybackModel) {
             Split()
             LinkRow("Pick the readings", last = true) { vm.open(Place.READINGS) }
         }
-        Advanced {
+        Advanced(if (s.movement == Movement.SMOOTH) null else "Bend and tip need Motion on Full.") {
             Pick("Arrow bend", listOf("Firm", "Usual", "Loose"), s.bend.ordinal) { vm.configure(s.copy(bend = com.leanderdlima.wayback.data.Bend.entries[it])) }
             Split()
             Pick("Tip with the phone", listOf("None", "Usual", "More"), s.tip.ordinal) { vm.configure(s.copy(tip = com.leanderdlima.wayback.data.Tip.entries[it])) }
-            Split()
-            Pick("Metal glint", listOf("Soft", "Usual", "Sharp"), s.glint.ordinal) { vm.configure(s.copy(glint = com.leanderdlima.wayback.data.Glint.entries[it])) }
+            // Only metal has a glint to sharpen.
+            if (s.finish == Finish.METAL) {
+                Split()
+                Pick("Metal glint", listOf("Soft", "Usual", "Sharp"), s.glint.ordinal) { vm.configure(s.copy(glint = com.leanderdlima.wayback.data.Glint.entries[it])) }
+            }
         }
         val plain = com.leanderdlima.wayback.data.Settings()
         val usual = s.copy(accent = plain.accent, finish = plain.finish, shine = plain.shine, sun = plain.sun, movement = plain.movement, bend = plain.bend, tip = plain.tip, glint = plain.glint)

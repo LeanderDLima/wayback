@@ -30,12 +30,12 @@ For picking WAYBACK up in a new chat. Read this first, then only the files the t
 
 ## Where things stand (22 December 2026)
 
-**In progress.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1), `modern` into `main`. `main` is still 2.1.0. The build had not finished when this was written, and none of it has been tried on a phone. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
+**In progress.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1), `modern` into `main`. `main` is still 2.1.0. None of it has been tried on a phone. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
 
-**In the pull request.** Advanced settings (arrow bend, tip, metal glint, how long the lock screen guides). Notifications asked with location. Parking settings says what blocks the live notification. A Samsung flag for the Now Bar. First-open card as a ticket. Firmer ceramic, calmer car tile, silver metal when facing the car. The picked parking time stays lit. Night red removed.
+**In the pull request.** Advanced settings (arrow bend, tip, metal glint, how long the lock screen guides). Notifications asked with location. Parking settings says whether the live notification is up, and as what. A Samsung flag for the Now Bar. First-open card as a ticket. Firmer ceramic, calmer car tile, metal that stays silver and mirrors the car's light. The picked parking time stays lit. Night red removed.
 
 **Waiting on Leander.**
-- Live notification does not show on an S26 Ultra, with the developer option on. Ask whether there is none at all, or one that stays out of the Now Bar.
+- Live notification does not show on an S26 Ultra, with the developer option on. Settings, Parking now says whether it is showing and as what: ask for that line.
 - Feedback on the look and feel changes.
 
 **Ideas offered, not built, not yet agreed.** A softer sun that warms near the horizon, and the real moon at night. "Dim in the dark" instead of night red. Export that keeps photos, the car and garage of each record, the reminder and the parked car. The arrow settling into the tile on arrival. Marking the way in to a garage. Lock screen guiding that carries on while you get closer. Other languages.

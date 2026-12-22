@@ -2,16 +2,15 @@
 
 ## Unreleased
 
-- **Advanced settings.** Your dial: arrow bend, how far it tips, how sharp the metal glints. Getting back: how long the lock screen keeps guiding.
-- **Metal throws the light back.** It stays silver when you face the car, with red only where it catches the light, and it glints harder than ceramic.
-- **Another try at the Now Bar.** The notification now also asks Samsung's way. Not yet confirmed on a phone.
+- **Metal looks like metal.** It stays silver and mirrors the car's light, so the red runs over its faces as you turn and tilt. Before, it was simply painted red when you faced the car.
 - **The ceramic arrow is firmer.** It bends and rolls about a third as much.
-- **Night red is gone.**
+- **The car on the red tile holds stiller.** It leans, slides and rolls about a third as far.
+- **Advanced settings**, folded away at the foot of their menu. Your dial: how much the arrow bends, how far it tips with the phone, and how sharp metal glints. Getting back: how long the lock screen keeps guiding.
+- **The first-open card is a parking ticket**, WB-000, that says what is asked for and on what terms. Notifications are asked for at the same time as location.
+- **What happened to the live notification?** Settings, Parking says whether it is showing, and as what. If Android is blocking it, one press takes you to the switch.
+- **Another try at the Now Bar.** The notification now also asks Samsung's way. Not yet confirmed on a phone.
 - **The parking time you pick stays lit**, not only "Off".
-- **The car on the red tile holds stiller.** It tilts about a third as far as it did.
-- **The first-open card is a parking ticket**, WB-000, that says what each permission is for.
-- **Asks about notifications when it first asks for location**, so reminders are ready before you need them.
-- **Says why the live notification is missing.** Settings, Parking tells you when Android is blocking it, and takes you to the switch. On Samsung it names the developer option the Now Bar may need.
+- Night red is gone.
 
 ## 2.1.0
 

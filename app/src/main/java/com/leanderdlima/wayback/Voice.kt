@@ -236,6 +236,9 @@ object Voice {
         else -> "Looking for satellites. Add the level meanwhile."
     }
 
+    const val WELCOME = "Allow your precise location and it can point you back to the car."
+    const val WELCOME_NOTIFY = " Android asks about notifications next. Those are up to you."
+
     /** The first-open card, written like a parking ticket: what is asked for, and on what terms. */
     val ticket = listOf(
         "Location" to "Only while you're using it",
@@ -247,6 +250,12 @@ object Voice {
     /** Why the live notification may not be showing. */
     const val LIVE_BLOCKED = "Android is blocking WAYBACK's notifications."
     const val LIVE_OFF = "Android has Live Updates switched off for WAYBACK, so it stays an ordinary notification."
+    fun live(standing: Boolean?, parked: Boolean) = when {
+        !parked -> "It appears once you've parked."
+        standing == null -> "It isn't showing. Switch it off and on again here."
+        standing -> "It's showing now, as a Live Update."
+        else -> "It's showing now, as an ordinary notification."
+    }
     const val LIVE_SAMSUNG = "Not in the Now Bar? In Android's settings, look under Notifications, Advanced settings, Live notifications, and allow WAYBACK."
 
     fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."

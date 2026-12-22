@@ -42,6 +42,13 @@ object Watch {
     fun allowed(c: Context) = nm(c).areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PERMISSION_GRANTED)
 
+    /** Notifications are on, but this one kind can still be switched off by itself. */
+    fun parkedAllowed(c: Context) = allowed(c) && nm(c).getNotificationChannel(PARKED)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    /** What Android made of the parked notification: null if it is not up, true if it is a Live Update, false if an ordinary one. */
+    fun standing(c: Context): Boolean? = runCatching { nm(c).activeNotifications.firstOrNull { it.id == ID_PARKED } }.getOrNull()
+        ?.let { Build.VERSION.SDK_INT >= 36 && it.notification.flags and Notification.FLAG_PROMOTED_ONGOING != 0 }
+
     /** Makes the notification and the alarm match the current record. Safe to call at any time. */
     fun sync(c: Context, spot: Spot?, notice: Boolean) {
         channels(c)

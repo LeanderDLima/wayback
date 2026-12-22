@@ -59,7 +59,9 @@ class Solid {
         /** 0 is glazed ceramic, 1 is polished metal, which has no colour of its own and mirrors the room instead. */
         var metal = 0f
         /** How polished the metal is. */
-        var polish = .65f
+        var polish = .55f
+        /** How squarely the arrow faces the lamp, 0 to 1. Metal then mirrors more of it. */
+        var facing = 0f
         var mr = 1f; var mg = 1f; var mb = 1f    // what the arrow is made of
     }
 
@@ -188,6 +190,9 @@ class Solid {
         // Polish: metal gathers the car's light into a tighter, harder glint. Glaze spreads it.
         val rough = ROUGH * (1 - p.polish * mt)
         val sr = .04f + (ar - .04f) * mt; val sg = .04f + (ag - .04f) * mt; val sb = .04f + (ab - .04f) * mt
+        // How near to the lamp a face has to be looking before it mirrors it. Polish narrows that, facing the car widens it.
+        val from = -.15f + .65f * p.polish - .22f * p.facing; val full = from + .75f - .55f * p.polish + .1f * p.facing
+        val mirrored = (.55f + .75f * p.polish) * (1f + 1.5f * p.facing) * mt; val covers = (.75f + .17f * p.facing) * mt
         for (q in 0 until k) for (i in 0 until n) {
             val v = q * n + i
             // The slope of the surface here, from its neighbours along the ring and across it.
@@ -231,13 +236,18 @@ class Solid {
             val bounce = floor(px - lx, py - ly) * p.lamp * (.10f + .30f * (1 - c)) * (1f - .5f * min(1f, pz * 2f))
             val below = if (rz < -.05f) { val go = min(3f, (pz + FLOAT) / -rz); floor(px + rx * go - lx, py + ry * go - ly) * (fr + .04f) * 1.1f * p.lamp } else 0f
 
+            // Metal mirrors the lamp itself, in place of the bit of room that was there. That is all the red it gets.
+            val seen = if (mt > 0f) step(from, full, rx * ex + ry * ey + rz * ez) else 0f
+            val red = seen * fall * mirrored
+            val room = mirror * (1f - covers * seen * min(1f, fall * 1.2f))
+
             val lit = hit * fall * .62f + bounce
             val spark = gleam * (1.5f + 1.2f * mt) + below
             val hot = gleam * .22f // a bright lamp burns towards white, in the eye and in a camera
             colour[v] = pack(
-                ar * matte * (white + lr * lit) + fr * mirror + lr * spark + hot,
-                ag * matte * (white + lg * lit) + fg * mirror + lg * spark + hot,
-                ab * matte * (white + lb * lit) + fb * mirror + lb * spark + hot,
+                ar * matte * (white + lr * lit) + fr * room + lr * (spark + sr * red) + hot,
+                ag * matte * (white + lg * lit) + fg * room + lg * (spark + sg * red) + hot,
+                ab * matte * (white + lb * lit) + fb * room + lb * (spark + sb * red) + hot,
             )
         }
     }

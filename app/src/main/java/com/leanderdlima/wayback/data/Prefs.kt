@@ -46,7 +46,7 @@ enum class Bend { FIRM, USUAL, LOOSE }
 /** Advanced. How far the arrow and tile tip as the phone does. */
 enum class Tip(val amount: Float) { NONE(0f), USUAL(1f), MORE(1.5f) }
 /** Advanced. How tight the glint on metal is. */
-enum class Glint(val polish: Float) { SOFT(.35f), USUAL(.65f), SHARP(.85f) }
+enum class Glint(val polish: Float) { SOFT(.25f), USUAL(.55f), SHARP(.85f) }
 
 /** The light on the compass before you park. */
 enum class SunLight { WHITE, YELLOW, OFF }
@@ -141,6 +141,7 @@ class Prefs(context: Context) {
             "touch_guide", "show_code" -> v.toBooleanStrictOrNull()?.let { e.putBoolean(k, it) }
             "arrive_m" -> v.toIntOrNull()?.takeIf { it in listOf(8, 12, 20) }?.let { e.putInt(k, it) }
             "awake_min" -> v.toIntOrNull()?.takeIf { it in listOf(0, 1, 5, 15) }?.let { e.putInt(k, it) }
+            "guide_min" -> v.toIntOrNull()?.takeIf { it in listOf(20, 40, 60) }?.let { e.putInt(k, it) }
             else -> e.putString(k, v.take(200))
         }
     }.apply()

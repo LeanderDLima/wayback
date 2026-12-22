@@ -81,6 +81,10 @@ class Look {
     /** Chosen in settings: what the arrow is made of, and how much the light spills. */
     var finish = Finish.CERAMIC; var shine = 1f
     var bend = Bend.USUAL; var tip = 1f; var polish = Glint.USUAL.polish
+    /** The car's tile is heavy: it moves about a third as far as an arrow does. */
+    val weight get() = 1f - .67f * tile.coerceIn(0f, 1f)
+    /** How far things follow the lean of the phone. */
+    val sway get() = weight * tip
     /** Switching on, 0 to 1. The arrow does not wait for it. */
     var boot = 0f
     /** You are there, 0 to 1. The compass steps back and the ring closes. */
