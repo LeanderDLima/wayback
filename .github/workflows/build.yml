@@ -79,10 +79,13 @@ jobs:
           name: WAYBACK-apks
           path: "*.apk"
 
-      # Only ever with the permanent key, and never over a release that was made by hand.
+      # Only ever with the permanent key, and never over files attached by hand.
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/v') && steps.key.outputs.permanent == 'yes'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then echo "$GITHUB_REF_NAME is already released."; exit 0; fi
+          if n=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets | length' 2>/dev/null); then
+            if [ "$n" = 0 ]; then gh release upload "$GITHUB_REF_NAME" WAYBACK.apk WAYBACK-DEV.apk; else echo "$GITHUB_REF_NAME already has its files."; fi
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" WAYBACK.apk WAYBACK-DEV.apk --title "WAYBACK ${GITHUB_REF_NAME#v}" --notes "WAYBACK.apk is the app. WAYBACK-DEV.apk is the test version. It installs beside it and keeps its own data."
