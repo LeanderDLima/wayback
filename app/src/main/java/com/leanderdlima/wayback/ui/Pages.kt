@@ -505,7 +505,7 @@ private fun Pick(name: String, options: List<String>, at: Int, onPick: (Int) -> 
 @Composable
 fun SettingsPage(vm: WaybackModel) {
     val s = vm.settings
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(vm::export) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::import) }
     Page {
         Group {
@@ -517,9 +517,9 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
-        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file with your settings in it. It also shows where you parked. Photos are not included.") {
-            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json") } }
-            LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) } }
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export holds everything, your photos and settings too. Anyone who has the file can see where you parked.") {
+            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") } }
+            LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream", "text/plain")) } }
         }
         HoldPill("Erase everything", vm::eraseEverything, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold to erase", danger = true)
         var taps by remember { mutableIntStateOf(0) }

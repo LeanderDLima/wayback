@@ -390,6 +390,21 @@ class AppTest {
         ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
     }
 
+    @Test fun `an export brings the photo back, and old exports still work`() {
+        allow(); launch(); val dir = java.io.File(app.filesDir, "photos").apply { mkdirs() }
+        java.io.File(dir, "7-1.jpg").outputStream().use { android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val picture = java.io.File(dir, "7-1.jpg").readBytes()
+        val s = com.leanderdlima.wayback.data.Spot(created = 1_700_000_000_000, lat = carLat, lon = carLon, photo = "7-1.jpg")
+        ui.runOnUiThread { vm.edit { it.insertActive(s) } }; pass(300)
+        val out = java.io.ByteArrayOutputStream(); assertEquals("Exported 1 record, 1 photo and your settings.", vm.exportTo(out))
+        ui.runOnUiThread { vm.eraseEverything() }; pass(300); assertTrue(vm.spots.isEmpty()); assertFalse(java.io.File(dir, "7-1.jpg").exists())
+        assertEquals("Imported 1 record and 1 photo.", vm.importFrom(out.toByteArray().inputStream())); ui.runOnUiThread { vm.reload() }; pass(300)
+        assertArrayEquals(picture, java.io.File(dir, vm.spots.single().photo!!).readBytes())
+        assertEquals("No new records in that file.", vm.importFrom(out.toByteArray().inputStream()))
+        assertEquals("Imported 1 record.", vm.importFrom(Archive.write(listOf(s.copy(created = 5, photo = null))).byteInputStream()))
+        assertThrows(IllegalArgumentException::class.java) { vm.importFrom("hello".byteInputStream()) }
+    }
+
     @Test fun `tilt is measured and the instruments open from the dial`() {
         find(head = 12f, east = 80.0); shot("80-flat")
         for (t in listOf(8f, 25f, 45f, 75f)) { face(12f, tilt = t); pass(600); ui.runOnUiThread { }; shot("81-tilt-${t.toInt()}"); assertEquals(t, com.leanderdlima.wayback.core.Attitude.tilt(vm.compass.leanX, vm.compass.leanY, vm.compass.leanZ), 1.5f) }

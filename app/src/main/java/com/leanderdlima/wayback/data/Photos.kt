@@ -46,6 +46,16 @@ class Photos(private val c: Context) {
         BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
     }.getOrNull()
 
+    fun file(name: String): File? = File(dir, name).takeIf { it.isFile }
+
+    /** Takes in a picture from an export, under a new name, so it can never replace one of yours. Null if it is no picture. */
+    fun adopt(f: File): String? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, size)
+        if (size.outWidth <= 0) return null
+        return "in-${java.util.UUID.randomUUID()}.jpg".also { f.copyTo(File(dir, it)) }
+    }
+
     /** Deletes pictures whose record is gone. */
     fun sweep(keep: Set<String>) { runCatching { dir.listFiles()?.forEach { if (it.name !in keep && it.name != "draft.jpg") it.delete() } } }
 }

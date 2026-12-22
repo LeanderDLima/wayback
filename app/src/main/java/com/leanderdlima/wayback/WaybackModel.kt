@@ -627,25 +627,31 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     var fileResult by mutableStateOf<String?>(null); private set
 
-    fun export(to: Uri) = file { resolver ->
-        val text = Archive.write(spots, sites, vehicles, pins, prefs.pack())
-        (resolver.openOutputStream(to, "wt") ?: error("no stream")).use { it.write(text.toByteArray()) }
-        "Exported ${spots.size} records and your settings."
+    fun export(to: Uri) = file { resolver -> exportTo(resolver.openOutputStream(to, "wt") ?: error("no stream")) }
+
+    fun exportTo(out: java.io.OutputStream): String {
+        val pictures = spots.mapNotNull { it.photo }.distinct().mapNotNull(photos::file)
+        val there = pictures.map { it.name }.toSet()
+        out.use { Archive.pack(it, Archive.write(spots.map { s -> if (s.photo in there) s else s.copy(photo = null) }, sites, vehicles, pins, prefs.pack()), pictures) }
+        return "Exported ${counted(spots.size, "record")}${if (pictures.isEmpty()) "" else ", ${counted(pictures.size, "photo")}"} and your settings."
     }
 
     fun import(from: Uri) = file { resolver ->
-        val text = (resolver.openInputStream(from) ?: error("no stream")).use { it.readBytes().decodeToString() }
-        val c = Archive.read(text)
-        val added = store.merge(c.spots)
-        val names = sites.map { it.name }.toSet()
-        c.sites.filter { it.name !in names }.forEach { store.save(it) }
-        val cars = vehicles.map { it.name to it.plate }.toSet()
-        c.vehicles.filter { (it.name to it.plate) !in cars }.forEach { store.save(it) }
-        val spotsKnown = pins.map { Triple(it.name, it.lat, it.lon) }.toSet()
-        c.pins.filter { Triple(it.name, it.lat, it.lon) !in spotsKnown }.forEach { store.save(it) }
-        if (c.settings.isNotEmpty()) { prefs.unpack(c.settings); withContext(Dispatchers.Main) { configure(prefs.load()) } }
-        if (added == 0) "No new records in that file." else "Imported $added records."
+        importFrom(resolver.openInputStream(from) ?: error("no stream")).also { withContext(Dispatchers.Main) { configure(prefs.load()) } }
     }
+
+    fun importFrom(source: java.io.InputStream): String {
+        val desk = java.io.File(getApplication<Application>().cacheDir, "import").apply { deleteRecursively(); mkdirs() }
+        try {
+            val c = Archive.read(source.use { Archive.unpack(it, desk) })
+            var pictures = 0
+            val added = store.merge(c) { name -> java.io.File(desk, name).takeIf { it.isFile }?.let(photos::adopt)?.also { pictures++ } }
+            prefs.unpack(c.settings)
+            return if (added == 0) "No new records in that file." else "Imported ${counted(added, "record")}${if (pictures == 0) "" else " and ${counted(pictures, "photo")}"}."
+        } finally { desk.deleteRecursively() }
+    }
+
+    private fun counted(n: Int, what: String) = "$n $what${if (n == 1) "" else "s"}"
 
     private fun file(work: suspend (android.content.ContentResolver) -> String) {
         viewModelScope.launch {

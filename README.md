@@ -54,7 +54,7 @@ Follow one arrow when you come back.
 
 **The rest**
 - Nine colours, three kinds of arrow, and a dial that can stay completely still.
-- A parking log you can export and import. Plus Codes to share a spot, and a park card to post.
+- A parking log you can export and import, photos included. Plus Codes to share a spot, and a park card to post.
 - Landscape, large type and TalkBack.
 - Up to four live readings under the number: height, pressure, satellites, sun, sunset and more.
 - Tap the dial to see every reading behind the arrow.
