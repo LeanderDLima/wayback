@@ -147,6 +147,9 @@
     }
   };
 
+  // Pick a colour further down the page and the light follows.
+  addEventListener('ink', e => { const v = e.detail; RED = v.map(x => x / 255); TINT = v.join(); paint(); if (calm) requestAnimationFrame(step); });
+
   // ---- where the dial sits: in the opening, in the corner while you scroll, and home at the end ----
   // It is a real child of each place, so it scrolls with the page for free. Between places the browser animates
   // it on its own thread, at whatever rate the screen runs.
