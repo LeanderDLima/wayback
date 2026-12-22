@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
-import com.leanderdlima.wayback.ui.Ink
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -26,7 +25,7 @@ class Place2D {
     var centre = Offset.Zero; var radius = 0f
     /** Where the lamp stands right now. */
     fun lamp(l: Look, gap: Float): Offset {
-        val a = Math.toRadians(l.angle.toDouble()); val r = (radius + gap) * l.reach
+        val a = Math.toRadians(l.lamp.toDouble()); val r = (radius + gap) * l.reach
         return centre + Offset(sin(a).toFloat() * r, -cos(a).toFloat() * r)
     }
 }
@@ -47,7 +46,7 @@ fun Light(motion: Motion, at: Place2D, modifier: Modifier) {
         if (power < .001f && l.wave >= 1f) return@Canvas
         if (Build.VERSION.SDK_INT >= 33 && shader != null) shader.draw(this, src, at, l, power)
         else if (power > .01f) drawRect(
-            Brush.radialGradient(listOf(Ink.accent.copy(alpha = .5f * power), Ink.accent.copy(alpha = .11f * power), Color.Transparent), src, size.minDimension * (l.spread * 1.25f))
+            Brush.radialGradient(listOf(l.tint.copy(alpha = .5f * power), l.tint.copy(alpha = .11f * power), Color.Transparent), src, size.minDimension * (l.spread * 1.25f))
         )
     }
 }
@@ -66,7 +65,7 @@ private class Glow {
         shader.setFloatUniform("spread", l.spread)
         shader.setFloatUniform("body", ((l.arrow + l.drop) * l.reach * (1 - l.haze * .7f)).coerceIn(0f, 1f))
         shader.setFloatUniform("wave", l.wave)
-        Ink.accent.let { shader.setFloatUniform("tint", it.red, it.green, it.blue) }
+        l.tint.let { shader.setFloatUniform("tint", it.red, it.green, it.blue) }
         // Past this distance every pixel comes out black, and it already is. No ring running outwards: only the lit part is worked out.
         val far = l.spread * 1.30f * 4.2f * at.radius
         if (l.wave < 1f || power > 1.6f) drawRect(brush)

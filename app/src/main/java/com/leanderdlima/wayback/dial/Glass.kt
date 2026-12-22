@@ -72,7 +72,7 @@ fun Modifier.lit(corner: Dp = 100.dp): Modifier = composed {
             val near = Offset(lamp.x.coerceIn(0f, size.width), lamp.y.coerceIn(0f, size.height))
             val d = (lamp - near).getDistance() / b.at.radius
             val k = power / (1f + d * d / 2.2f) // falls off the way light does, measured in dials
-            val r = minOf(corner.toPx(), size.minDimension / 2); val w = 1.5.dp.toPx(); val c = com.leanderdlima.wayback.ui.Ink.accent
+            val r = minOf(corner.toPx(), size.minDimension / 2); val w = 1.5.dp.toPx(); val c = b.motion.look.tint
             // Further away the light comes in flatter and spreads wider over the surface.
             val wide = b.at.radius * (.55f + .30f * d)
             drawRect(Brush.radialGradient(listOf(c.copy(alpha = (.42f * k).coerceIn(0f, 1f)), c.copy(alpha = (.12f * k).coerceIn(0f, 1f)), Color.Transparent), near, wide))
@@ -144,7 +144,7 @@ private class Lens {
         shader.setFloatUniform("ring", b.at.radius.coerceAtLeast(1f))
         // The room's own light comes from overhead, so it slides along the rim as the phone leans.
         shader.setFloatUniform("sky", (l.upX * 1.8f).coerceIn(-1f, 1f), -(1f - .5f * kotlin.math.abs(l.upX)))
-        com.leanderdlima.wayback.ui.Ink.accent.let { shader.setFloatUniform("tint", it.red, it.green, it.blue) }
+        l.tint.let { shader.setFloatUniform("tint", it.red, it.green, it.blue) }
         shader.setFloatUniform("glow", b.power)
         return RenderEffect.createRuntimeShaderEffect(shader, "content")
     }

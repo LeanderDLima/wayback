@@ -337,6 +337,9 @@ class SunTest {
         org.junit.Assert.assertEquals(88.2f, noon.height, .6f)
         // On the equator at an equinox it comes up in the east and goes down in the west.
         val rise = com.leanderdlima.wayback.core.Sun.at(0.0, 0.0, 1_774_000_000_000 / 86_400_000 * 86_400_000 + 6 * 3_600_000 + 15 * 60_000)
+        // Dubai, 22 December 2026: sunset is 17:34 local, 13:34 UTC.
+        val set = com.leanderdlima.wayback.core.Sun.next(25.2, 55.27, 1_797_930_000_000)!!
+        org.junit.Assert.assertFalse(set.rises); org.junit.Assert.assertEquals(13 * 60 + 34f, (set.at / 60_000 % 1440).toFloat(), 3f)
         org.junit.Assert.assertEquals(90f, rise.bearing, 1.5f); org.junit.Assert.assertEquals(0f, rise.height, 3f)
     }
 }

@@ -1,4 +1,4 @@
-WAYBACK remembers where you parked and points you back.
+WAYBACK remembers where you parked and points you back. Until you park, it's a compass, lit from where the sun really is.
 
 Press Park and it stores the position, a Plus Code, and whatever is painted on the wall: level, zone, row, pillar, slot. On the way back, your car is a light on the compass, and a solid arrow lit by it shows the direction.
 

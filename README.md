@@ -23,6 +23,11 @@ Follow one arrow when you come back.
 
 ## What it does
 
+**Before you park**
+- It's a compass. The arrow points north and the big number is the way you're facing.
+- The light is white and stands where the sun really is, so you can check the compass against the sky.
+- Hold course keeps a direction for you, and tells you the way back from it.
+
 **When you park**
 - One press, from the app, the widget, a Quick Settings tile or a long press on the icon.
 - Saved at once, then sharpened for up to 15 seconds. It stops when you walk off.
@@ -42,6 +47,7 @@ Follow one arrow when you come back.
 - Nine colours, three kinds of arrow, and a dial that can stay completely still.
 - A parking log you can export and import. Plus Codes to share a spot.
 - Landscape, large type and TalkBack.
+- Up to four live readings under the number: height, pressure, satellites, sun, sunset and more.
 - Tap the dial to see every reading behind the arrow.
 
 ## What it will not do

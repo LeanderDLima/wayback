@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0
+
+- **It's a compass until you park.** With no car saved, the arrow points north and the big number is the way you're facing.
+- **The light is the sun.** A red light still means your car, so before you park the light is white and stands where the sun really is. Set the sun on the dial against the one in the sky and you have checked your compass. At night it is dark.
+- **Hold course.** Press it to keep the way you're facing. The arrow, a mark on the ring and "12° right" bring you back to it, and it gives you the direction for the way back. Guide by touch works for it too.
+- The arrow goes out of focus when the compass can't be trusted, as it does for the car.
+- Sunrise and sunset under the heading, and as a reading you can pick.
+- The first time you open it, a card says why it wants your location before Android asks. You can say not now.
+- Height is called "Since opening" when it isn't about the car.
+- Directions in the readings follow your choice of true or magnetic north.
+- The screen stays on while you turn with the compass, for as long as you set.
+
 ## 1.1.0
 
 - **Haptics you can feel.** Presses, dial clicks, facing the car and arriving each have their own pulse, and they are much stronger. Settings, Touch has Off, Light, Medium and Strong, and lets you try each one. This needs Android's vibration permission, which can do nothing else.

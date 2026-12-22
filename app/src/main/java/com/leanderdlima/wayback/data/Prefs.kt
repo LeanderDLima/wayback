@@ -33,7 +33,8 @@ enum class Extra(val label: String, val about: String) {
     ALTITUDE("Altitude", "From GPS, so only rough. Use Height for floors"),
     SUN("Sun", "Where the sun should be. Checks the compass with no magnet"),
     LIGHT("Light", "How bright it is around you"),
-    AGE("Last fix", "How old the GPS position is");
+    AGE("Last fix", "How old the GPS position is"),
+    DUSK("Sunset", "When the sun next sets or rises where you are");
     companion object { const val MOST = 4 }
 }
 /** How the dial answers your hand: at once and a little lively, or slower and calmer. */
@@ -114,6 +115,11 @@ class Prefs(context: Context) {
     var askedLocation: Boolean
         get() = p.getBoolean("asked_location", false)
         set(v) = p.edit().putBoolean("asked_location", v).apply()
+
+    /** The first-time card about location has been answered, either way. */
+    var welcomed: Boolean
+        get() = p.getBoolean("welcomed", false)
+        set(v) = p.edit().putBoolean("welcomed", v).apply()
 
     /** When the car's Bluetooth last went away. */
     var leftCarAt: Long

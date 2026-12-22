@@ -24,4 +24,21 @@ object Sun {
         val az = atan2(-sin(h), tan(dec) * cos(r(lat)) - sin(r(lat)) * cos(h))
         return Position(Geo.norm360(Math.toDegrees(az).toFloat()), Math.toDegrees(up).toFloat())
     }
+
+    /** The next time it crosses the horizon. */
+    data class Turn(val rises: Boolean, val at: Long)
+
+    /** Null near the poles, when it does not cross within a day. */
+    fun next(lat: Double, lon: Double, from: Long): Turn? {
+        // The air bends its light and it is not a point, so the edge shows until the centre is this far under.
+        fun up(t: Long) = at(lat, lon, t).height > -.833f
+        val now = up(from)
+        val step = 10 * 60_000L
+        for (i in 1..144) if (up(from + i * step) != now) {
+            var a = from + (i - 1) * step; var b = from + i * step
+            while (b - a > 5_000) { val m = (a + b) / 2; if (up(m) == now) a = m else b = m }
+            return Turn(!now, b)
+        }
+        return null
+    }
 }

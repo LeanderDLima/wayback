@@ -145,6 +145,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
         vm.watch()
     }
     fun request(then: (() -> Unit)?) {
+        vm.welcomed()
         pending[0] = then
         ask.launch(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
     }
@@ -197,6 +198,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.GARAGE -> GaragePage(vm, stop.id)
                 }
             }
+            if (vm.welcome && vm.trail.size == 1) com.leanderdlima.wayback.ui.Welcome({ request(null) }, vm::welcomed)
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { Rig.Bench(vm, motion) }
         }
     }

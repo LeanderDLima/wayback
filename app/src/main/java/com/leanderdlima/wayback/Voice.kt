@@ -15,12 +15,24 @@ object Voice {
     fun idle(gps: GpsState, accuracy: Float?, units: Units): String = when (gps) {
         GpsState.SEARCHING -> "Looking for satellites. Near a window or outside is quicker."
         GpsState.WEAK -> "A rough position. Park anyway, and add the level."
-        GpsState.NO_PERMISSION -> "Park asks for location once. Notes work without it."
+        GpsState.NO_PERMISSION -> "No location. The compass and your notes work without it."
         GpsState.OFF -> "Your phone's location is off. Notes still work."
         GpsState.APPROXIMATE -> "Approximate location can't find a car."
         GpsState.STALE -> "Lost the satellites. Park keeps the last good position."
         GpsState.ABSENT -> "No GPS in this device. Notes still work."
         else -> if ((accuracy ?: 99f) <= 6f) "Sharp position. Good to park." else "Fair position. It sharpens while you stand still."
+    }
+
+    val winds = listOf("North", "North east", "East", "South east", "South", "South west", "West", "North west")
+
+    /** Under the heading while nothing is parked. Trouble first, then the course, then the sky. */
+    fun compassLine(vm: WaybackModel): String = when (vm.heading.state) {
+        CompassState.UNCALIBRATED -> "Draw a slow figure eight with the phone."
+        CompassState.INTERFERENCE -> "Steel or a magnetic case. Step away from it."
+        CompassState.TILT -> "Hold it flatter, screen up."
+        else -> vm.way?.let { "Your way back is ${facing(Math.round(vm.onDial(it + 180f)) % 360)}." }
+            ?: if (vm.gps != GpsState.LIVE && vm.gps != GpsState.SEARCHING) idle(vm.gps, vm.fix?.accuracy, vm.settings.units)
+            else vm.sunNext?.let { "${if (it.rises) "Sunrise" else "Sunset"} at ${vm.clock(it.at)}." } ?: idle(vm.gps, vm.fix?.accuracy, vm.settings.units)
     }
 
     fun gps(s: GpsState) = when (s) {
@@ -81,7 +93,6 @@ object Voice {
         val gps = when {
             vm.gps == GpsState.STALE -> Readout.age(age).lowercase().let { Reading("Last fix", it.substringBefore(' '), it.substringAfter(' ') + " ago", trouble = true) }
             vm.gps == GpsState.ESTIMATED -> Reading("GPS lost", "${vm.strides}", "steps", trouble = true)
-            !returning && vm.sats != null -> Reading("Satellites", "${vm.sats!!.first}", "of ${vm.sats!!.second}")
             vm.fix != null -> Readout.error(vm.fix!!.accuracy, vm.settings.units).lowercase().let { Reading("GPS", it.substringBefore(' '), it.substringAfter(' '), trouble = vm.gps == GpsState.WEAK) }
             else -> Reading("GPS", gps(vm.gps), trouble = vm.gps != GpsState.SEARCHING)
         }
@@ -93,7 +104,7 @@ object Voice {
             CompassState.TILT -> Reading("Compass", "Too steep", trouble = true, sensor = true)
             else -> Reading("Compass", compass(state), trouble = state == CompassState.INTERFERENCE || state == CompassState.ABSENT, sensor = true)
         }
-        return listOf(gps.copy(bars = bars(vm.gps, vm.fix?.accuracy)), compass.copy(bars = bars(state, vm.heading.errorDeg)), motion.tilt?.let { lean(it) }, motion.course?.let { heading(it) })
+        return listOf(gps.copy(bars = bars(vm.gps, vm.fix?.accuracy)), compass.copy(bars = bars(state, vm.heading.errorDeg)), motion.tilt?.let { lean(it) }, if (returning) motion.course?.let { heading(it) } else sky(vm))
     }
 
     private fun bars(gps: GpsState, accuracy: Float?) = when {
@@ -114,6 +125,10 @@ object Voice {
     fun lean(t: Int) = Reading("Tilt", tilt(t).replaceFirstChar { it.uppercase() })
     fun heading(c: Int) = Reading("Facing", "$c°", com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat()))
 
+    /** With nothing parked the big number is the heading, so this corner has the sun. At night, which north it is. */
+    private fun sky(vm: WaybackModel) = vm.sun?.takeIf { it.height > -.8f }?.let { s -> (Math.round(vm.onDial(s.bearing)) % 360).let { Reading("Sun", "$it°", com.leanderdlima.wayback.core.Geo.cardinal(it.toFloat())) } }
+        ?: Reading("North", if (vm.declination != null && vm.settings.north == com.leanderdlima.wayback.data.North.TRUE) "True" else "Magnetic")
+
     /** "Your car is about 6 m below you." [c] is how far you are above it. */
     fun height(c: com.leanderdlima.wayback.core.Climb?, units: Units): String? = c?.takeIf { it.telling }?.let { "Your car is about ${span(it, units)} ${if (it.metres > 0) "below" else "above"} you." }
     /** When the car is too long ago to compare with, at least how far you have come since opening the app. */
@@ -132,17 +147,18 @@ object Voice {
         fun whole(m: Double) = if (metric) "${Math.round(m)} m" else "${Math.round(m * 3.28084)} ft"
         var name = x.label
         val value: String? = when (x) {
-            Extra.HEIGHT -> if (vm.aboveCar != null) { name = "Car's height"; vm.aboveCar!!.let { if (!it.telling) "Level" else "${span(it, vm.settings.units)} ${if (it.metres > 0) "down" else "up"}" } } else vm.sinceOpening?.let { if (!it.telling) whole(0.0) else "${if (it.metres > 0) "+" else "-"}${span(it, vm.settings.units)}" }
+            Extra.HEIGHT -> if (vm.aboveCar != null) { name = "Car's height"; vm.aboveCar!!.let { if (!it.telling) "Level" else "${span(it, vm.settings.units)} ${if (it.metres > 0) "down" else "up"}" } } else vm.sinceOpening?.let { name = "Since opening";  if (!it.telling) whole(0.0) else "${if (it.metres > 0) "+" else "-"}${span(it, vm.settings.units)}" }
             Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { String.format(java.util.Locale.US, "%.1f hPa", it) }
             Extra.SATELLITES -> vm.sats?.let { "${it.first} of ${it.second}" }
             Extra.SIGNAL -> vm.sky?.let { "${it.strength} dB" }
-            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { facing(it.toInt()) }
+            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { facing(vm.onDial(it).toInt()) }
             Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.distance?.let { d -> (d / 1.3 / 60).let { if (it < 1) "< 1 min" else "${kotlin.math.ceil(it).toInt()} min" } }
             Extra.FIELD -> vm.heading.fieldUt?.let { "${it.toInt()} µT" }
             Extra.SPEED -> f?.takeIf { vm.gps == GpsState.LIVE }?.speed?.let { if (metric) "${Math.round(it * 3.6f)} km/h" else "${Math.round(it * 2.23694f)} mph" }
             Extra.ALTITUDE -> f?.altitude?.let { whole(it) }
-            Extra.SUN -> (f?.let { it.lat to it.lon } ?: vm.active?.takeIf { it.hasPosition }?.let { it.lat!! to it.lon!! })?.let { (a, o) -> com.leanderdlima.wayback.core.Sun.at(a, o, vm.wallNow).let { if (it.height < -1f) "Set" else facing(it.bearing.toInt()) } }
+            Extra.SUN -> vm.sun?.let { if (it.height < -.8f) "Set" else facing(vm.onDial(it.bearing).toInt()) }
             Extra.LIGHT -> vm.dusk.lux?.let { "$it lx" }
+            Extra.DUSK -> vm.sunNext?.let { if (it.rises) name = "Sunrise"; vm.clock(it.at) }
             Extra.AGE -> f?.let { Readout.age(it.ageMs(vm.elapsedNow)).lowercase() }
         }
         return name to (value ?: "–")
@@ -164,7 +180,7 @@ object Voice {
     fun certainty(g: Guidance?, units: Units): Pair<String, String> {
         val m = g?.margin?.let { Readout.error(it, units).lowercase() }
         return when {
-            g == null -> "No car parked" to "These are the readings a new record would start from."
+            g == null -> "No car parked" to "Until you park, it's a compass. These are the readings a new record would start from."
             g.reason == Reason.NO_COORDS -> "I only have your notes" to "There was no signal where you parked. Go by the level."
             g.arrived -> "You're probably at your car" to "GPS can't tell any finer than $m. Look around."
             g.distance == null -> "I know where you parked, not where you are" to "Waiting for a position. Until then, go by your notes."

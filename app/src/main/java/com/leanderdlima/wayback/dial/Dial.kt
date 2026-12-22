@@ -92,8 +92,8 @@ private fun Ring(motion: Motion, detail: Detail) {
                 // Switching on, the scale lights up from the mark outwards.
                 val on = ((l.boot * 1.35f - abs(a) / 180f) / .35f).coerceIn(0f, 1f)
                 if (on <= 0f) continue
-                val off = abs(Geo.delta(l.angle, a))
-                val car = if (l.beacon > .01f) exp(-(off / width) * (off / width)) * l.beacon else 0f
+                val off = abs(Geo.delta(l.lamp, a))
+                val car = if (l.beacon * l.car > .01f) exp(-(off / width) * (off / width)) * l.beacon * l.car else 0f
                 // The lamp also simply lights the marks near it, less with the square of the distance.
                 val chord = 2 * sin(Math.toRadians(off / 2.0)).toFloat()
                 val lit = l.light * l.beacon * (1 - l.haze * .5f) * lambert(chord * chord / .30f)
@@ -110,7 +110,7 @@ private fun Ring(motion: Motion, detail: Detail) {
                 val plain = Color.White.copy(alpha = alpha.coerceIn(0f, 1f))
                 drawLine(
                     // Mixing colours is the dearest part of a tick, and most ticks are nowhere near the light.
-                    if (red < .0015f) plain else lerp(plain, Ink.accent, red),
+                    if (red < .0015f) plain else lerp(plain, l.tint, red),
                     Offset(c.x + s * (r - len), c.y + k * (r - len)), Offset(c.x + s * (r + rise), c.y + k * (r + rise)),
                     (if (main) 2.6f else if (mid) 1.6f else 1.2f).dp.toPx() * (1f + car * .5f), StrokeCap.Round,
                 )
@@ -127,6 +127,7 @@ private fun Ring(motion: Motion, detail: Detail) {
                     topLeft = Offset(c.x + sin(rad).toFloat() * q - t.size.width / 2f, c.y - cos(rad).toFloat() * q - t.size.height / 2f))
             }
             arc(l, c, r)
+            course(l, c, r)
             closed(l, c, r)
             mark(l, c, r)
             motion.drew(System.nanoTime() - started)
@@ -142,16 +143,32 @@ private val FALL = FloatArray(9) { it / 8f }
 private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     if (l.beacon < .02f) return
     val q = r + 15.dp.toPx()
-    val sweep = Geo.delta(0f, l.angle)
-    val clear = (1 - l.haze * .7f) * l.beacon
-    if (abs(sweep) > 4f) drawArc(
-        Ink.accent.copy(alpha = .55f * clear), -90f, sweep, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round),
+    val sweep = Geo.delta(0f, l.lamp)
+    val clear = (1 - l.haze * .7f * l.car) * l.beacon
+    if (abs(sweep) > 4f && l.car > .02f) drawArc(
+        Ink.accent.copy(alpha = .55f * clear * l.car), -90f, sweep, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round),
     )
-    val a = Math.toRadians(l.angle.toDouble())
+    val a = Math.toRadians(l.lamp.toDouble())
     val at = Offset(c.x + sin(a).toFloat() * q, c.y - cos(a).toFloat() * q)
     val glow = 17.dp.toPx() * (1 + l.haze)
-    drawCircle(Brush.radialGradient(listOf(Ink.accent.copy(alpha = .75f * clear * (.35f + .65f * l.shine)), Color.Transparent), at, glow), glow, at)
-    drawCircle(lerp(Ink.accent, Color.White, .85f * (1 - l.haze)), 4.5.dp.toPx() * l.beacon, at)
+    drawCircle(Brush.radialGradient(listOf(l.tint.copy(alpha = .75f * clear * (.35f + .65f * l.shine)), Color.Transparent), at, glow), glow, at)
+    drawCircle(lerp(l.tint, Color.White, .85f * (1 - l.haze)), 4.5.dp.toPx() * l.beacon, at)
+    // The sun wears rays, so nobody takes it for a car.
+    val rays = l.beacon * (1 - l.car)
+    if (rays > .05f) for (i in 0 until 8) {
+        val t = i * Math.PI / 4 + a; val d = Offset(sin(t).toFloat(), -cos(t).toFloat())
+        drawLine(Color.White.copy(alpha = .8f * rays), at + d * 7.5.dp.toPx(), at + d * (7.5f + 3f * rays).dp.toPx(), 1.5.dp.toPx(), StrokeCap.Round)
+    }
+}
+
+/** The course you are holding: a white bar across the ring, and a thread to it that shortens as you turn. */
+private fun DrawScope.course(l: Look, c: Offset, r: Float) {
+    if (l.way < .02f) return
+    val q = r + 15.dp.toPx()
+    val sweep = Geo.delta(0f, l.wayAngle)
+    if (abs(sweep) > 3f) drawArc(Color.White.copy(alpha = .5f * l.way), -90f, sweep, false, Offset(c.x - q, c.y - q), Size(q * 2, q * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+    val a = Math.toRadians(l.wayAngle.toDouble()); val d = Offset(sin(a).toFloat(), -cos(a).toFloat())
+    drawLine(Color.White.copy(alpha = l.way.coerceIn(0f, 1f)), c + d * (q - 5.dp.toPx() * l.way), c + d * (q + 5.dp.toPx() * l.way), 5.dp.toPx(), StrokeCap.Round)
 }
 
 /** Arriving: the thread that led to the car closes into a ring around it. */
@@ -185,15 +202,15 @@ private fun Centre(motion: Motion) {
         val r = ringRadius(size.minDimension) * .60f
         val g = center + Offset(-l.leanX, -l.leanY) * r * 1.6f
         drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = .085f), Color.White.copy(alpha = .02f)), Offset(g.x, g.y - r * .7f), r * 1.7f), r)
-        val a = Math.toRadians(l.angle.toDouble())
+        val a = Math.toRadians(l.lamp.toDouble())
         val toward = Offset(sin(a).toFloat(), -cos(a).toFloat())
         val lit = l.light * l.reach * (1 - l.haze * .6f)
         if (lit > .02f) {
             // The same lamp that lights the arrow, at the same place and height, falling on flat glass.
             val reach = r * 3.2f
-            val pool = Array(FALL.size) { i -> val d = FALL[i] * 3.2f; FALL[i] to Ink.accent.copy(alpha = (.62f * lit * lambert(d * d / .9f) * (1 - FALL[i])).coerceIn(0f, 1f)) }
+            val pool = Array(FALL.size) { i -> val d = FALL[i] * 3.2f; FALL[i] to l.tint.copy(alpha = (.62f * lit * lambert(d * d / .9f) * (1 - FALL[i])).coerceIn(0f, 1f)) }
             drawCircle(Brush.radialGradient(*pool, center = center + toward * r * 1.5f, radius = reach), r)
-            drawCircle(Brush.linearGradient(listOf(lerp(Ink.accent, Color.White, .25f).copy(alpha = lit.coerceAtMost(1f)), Ink.accent.copy(alpha = .25f * lit), Color.Transparent), center + toward * r, center - toward * r * .2f), r, style = Stroke(2.dp.toPx()))
+            drawCircle(Brush.linearGradient(listOf(lerp(l.tint, Color.White, .25f).copy(alpha = lit.coerceAtMost(1f)), l.tint.copy(alpha = .25f * lit), Color.Transparent), center + toward * r, center - toward * r * .2f), r, style = Stroke(2.dp.toPx()))
         }
         // Two glints that stay with the room's lamps as the phone turns and tilts.
         room.set(l.heading, l.upX, l.upY, l.upZ)
@@ -285,8 +302,8 @@ private fun fill(p: Solid.Pose, l: Look) {
     p.bank = l.bank; p.nod = l.nod
     p.leanX = (l.leanX * 1.5f).coerceIn(-.42f, .42f); p.leanY = (l.leanY * 1.5f).coerceIn(-.42f, .42f)
     p.room.set(l.heading, l.upX, l.upY, l.upZ)
-    p.lampAngle = l.angle; p.lamp = l.light * (1 - l.haze * .5f); p.lampReach = l.reach.coerceIn(0f, 1f)
-    p.r = lamp.red; p.g = lamp.green; p.b = lamp.blue
+    p.lampAngle = l.lamp; p.lamp = l.light * (1 - l.haze * .5f); p.lampReach = l.reach.coerceIn(0f, 1f)
+    p.r = l.tint.red; p.g = l.tint.green; p.b = l.tint.blue
     p.mr = made.red; p.mg = made.green; p.mb = made.blue
 }
 

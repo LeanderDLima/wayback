@@ -141,7 +141,7 @@ class AppTest {
 
     @Test fun `park, walk away, come back`() {
         allow(); launch()
-        gps(carLat, carLon, 14f); face(20f); shot("01-empty"); reads("±14 m")
+        gps(carLat, carLon, 14f); face(20f); shot("01-empty"); reads("Facing 20°"); assertEquals(14f, vm.fix!!.accuracy, .1f)
         tap("Park")
         assertEquals("on disk at once", 14f, store().all().single().accuracy!!, .01f)
         shot("02-parking")
@@ -164,7 +164,7 @@ class AppTest {
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
         hold("That's my car")
-        assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back WB-001"); assertEquals("WB-001", vm.active!!.serial)
+        assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back"); assertEquals("WB-001", vm.active!!.serial)
     }
 
     @Test fun `walking off ends the recording by itself`() {
@@ -198,6 +198,20 @@ class AppTest {
 
     @Test fun `no fix at all is still useful`() {
         allow(); seed(at = false); launch(); face(200f); sees("Notes only"); reads("Level B2"); assertNull(vm.guidance!!.distance); shot("15-notes-only")
+    }
+
+    @Test fun `a compass until you park`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(310f, ms = 500) }; face(310f); reads("Facing 310°"); sees("North west"); shot("60-compass")
+        assertEquals("north is where the arrow goes", 0f, Geo.delta(vm.trueHeading(), 310f), 1f); assertNotNull(vm.sun); assertNotNull(vm.sunNext)
+        tap("Hold course"); face(280f); sees("30° right"); sees("Your way back is 130° SE."); shot("61-course")
+        face(310f); sees("On course"); shot("62-on-course"); assertNull("nothing was parked", vm.active)
+        tap("Let go"); pass(300); assertNull(vm.way); face(45f); sees("North east"); shot("63-north-east")
+        tap("Park"); pass(400); assertNotNull(vm.active)
+    }
+
+    @Test fun `first time, it says why it wants location`() {
+        launch(); sees("Allow location"); shot("64-welcome"); ui.onNodeWithText("Not now").performClick(); pass(400)
+        assertFalse(vm.welcome); face(90f); sees("East"); shot("65-no-location"); assertTrue(Prefs(app).welcomed); assertFalse("Park can still ask", vm.askedLocation)
     }
 
     @Test fun `refused location still saves the level`() {

@@ -37,6 +37,7 @@ import com.leanderdlima.wayback.data.Store
 import com.leanderdlima.wayback.data.Vehicle
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
+import com.leanderdlima.wayback.core.Sun
 import com.leanderdlima.wayback.sensor.Barometer
 import com.leanderdlima.wayback.sensor.HeadingSource
 import com.leanderdlima.wayback.sensor.HeadingStatus
@@ -152,6 +153,15 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** You were on another floor than the car, and now you are not. */
     var levelled by mutableStateOf(false); private set
     private var strayed = false
+    /** Where the sun stands, and when it next rises or sets. Null until a position is known. */
+    var sun by mutableStateOf<Sun.Position?>(null); private set
+    var sunNext by mutableStateOf<Sun.Turn?>(null); private set
+    private var sunAt = 0L
+    /** A course held on the compass. Kept as the needle saw it, so learning true north later does not shift it. */
+    private var needle by mutableStateOf(saved.get<Float>("course"))
+    /** The held course, from true north. */
+    val way: Float? get() = needle?.let { Geo.norm360(it + (declination ?: 0f)) }
+    var welcome by mutableStateOf(!prefs.welcomed && !prefs.askedLocation && !positions.precise()); private set
     private var estimator = Estimator()
     private var lastUse = 0L
     private var awaySince = 0L
@@ -212,6 +222,28 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         refresh()
     }
 
+    fun welcomed() { prefs.welcomed = true; welcome = false }
+
+    fun holdWay() { trueHeading().takeIf { !it.isNaN() }?.let { keepWay(Geo.norm360(it - (declination ?: 0f))) } }
+    fun dropWay() = keepWay(null)
+    private fun keepWay(v: Float?) { needle = v; saved["course"] = v; notice = null; wake.trySend(Unit) }
+
+    /** A direction from true north, as a number on the dial the user chose. */
+    fun onDial(trueDeg: Float) = Geo.norm360(trueDeg - if (settings.north == com.leanderdlima.wayback.data.North.MAGNETIC) declination ?: 0f else 0f)
+
+    /** A time of day, the way this phone writes them. */
+    fun clock(ms: Long): String = android.text.format.DateFormat.getTimeFormat(getApplication()).format(java.util.Date(ms))
+
+    /** It moves a degree in four minutes, so twice a minute is plenty. */
+    private fun shine() {
+        if (sun != null && elapsedNow - sunAt < 30_000) return
+        val at = realFix ?: positions.lastKnown() ?: return
+        sunAt = elapsedNow
+        sun = Sun.at(at.lat, at.lon, wallNow)
+        if (sunNext.let { it == null || it.at <= wallNow }) sunNext = Sun.next(at.lat, at.lon, wallNow)
+        wake.trySend(Unit)
+    }
+
     fun permissionChanged() { positions.stop(); if (foreground) tune() }
 
     var askedLocation: Boolean
@@ -222,8 +254,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         wallNow = System.currentTimeMillis()
         elapsedNow = SystemClock.elapsedRealtime()
         climb()
-        // While a car is parked the line under the number is for directions, so a remark there does not stay.
-        if (notice == null || active == null) noticeAt = 0 else if (noticeAt == 0L) noticeAt = elapsedNow else if (elapsedNow - noticeAt > 10_000) notice = null
+        shine()
+        // The line under the number has a job, so a remark there does not stay.
+        if (notice == null) noticeAt = 0 else if (noticeAt == 0L) noticeAt = elapsedNow else if (elapsedNow - noticeAt > 10_000) notice = null
         // Catches location being switched on, or permission taken away, while we are open.
         if (positions.blocker() != null) positions.stop() else tune()
         capture?.let { c ->
@@ -236,7 +269,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (capture?.running == false && gps == GpsState.LIVE && g?.distance != null && g.distance > 20 + 2 * (g.margin ?: 0f)) settle()
         val h = trueHeading()
         if (!h.isNaN() && (lastUseHeading.isNaN() || !Geo.within(h, lastUseHeading, 12f))) { lastUseHeading = h; lastUse = elapsedNow }
-        busy = active != null && guidance?.arrived != true && elapsedNow - lastUse < settings.awakeMin * 60_000L
+        busy = guidance?.arrived != true && elapsedNow - lastUse < settings.awakeMin * 60_000L
         refresh()
     }
 
@@ -341,6 +374,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
             )
         )
         notice = null
+        needle = null; saved["course"] = null as Float?
         estimator = Estimator()
         capture = Capture(spot.id, started, previous)
         reload()
