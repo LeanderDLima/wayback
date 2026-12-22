@@ -33,16 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -155,11 +149,4 @@ fun LowBattery(percent: Int, s: Spot, onOk: () -> Unit) {
         }
         Pill("Got it", onOk, Modifier.fillMaxWidth(), Tone.WHITE, 60.dp)
     }
-}
-
-/** Everything on screen in one dim red. Red light leaves eyes that are used to the dark alone. */
-fun Modifier.nightRed(on: Boolean): Modifier = if (!on) this else drawWithContent {
-    // Brightness becomes red and nothing else, so white text is the brightest red and a blue warning is still seen.
-    val m = ColorMatrix(floatArrayOf(.34f, .34f, .12f, 0f, 0f, .02f, .02f, .01f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-    drawIntoCanvas { c -> c.saveLayer(Rect(Offset.Zero, size), Paint().apply { colorFilter = ColorFilter.colorMatrix(m) }); drawContent(); c.restore() }
 }

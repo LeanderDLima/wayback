@@ -123,6 +123,8 @@ class AppTest {
 
     private fun shot(name: String) = ui.onRoot().captureRoboImage("build/shots/$name.png")
     private fun tap(text: String) { ui.onNodeWithText(text).performClick(); pass(600) }
+    /** Presses it by name, for things that may be only half on screen. */
+    private fun act(text: String) { press(hasText(text) and hasClickAction()); pass(500) }
     private fun reads(text: String) = says(text)
     private fun says(text: String) = ui.onAllNodesWithContentDescription(text, substring = true).onFirst().assertExists()
     private fun sees(text: String, part: Boolean = false) = ui.onAllNodesWithText(text, substring = part).onFirst().assertExists()
@@ -224,8 +226,11 @@ class AppTest {
         ui.runOnUiThread { vm.configure(vm.settings.copy(extras = listOf(Extra.SUN, Extra.DUSK, Extra.ALTITUDE, Extra.AGE))) }
         assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
         ui.runOnUiThread { vm.open(Place.READINGS) }; pass(900); shot("68-readings-page"); reveal("Sunset"); shot("69-readings-page-2")
-        val kept = Prefs(app).pack(); ui.runOnUiThread { vm.eraseEverything() }; pass(200); assertEquals(SunLight.WHITE, vm.settings.sun)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(guideMin = 40, bend = Bend.FIRM, tip = Tip.NONE, glint = Glint.SHARP)) }
+        val kept = Prefs(app).pack(); ui.runOnUiThread { vm.eraseEverything() }; pass(200); assertEquals(SunLight.WHITE, vm.settings.sun); assertEquals(20, vm.settings.guideMin)
         Prefs(app).unpack(Archive.read(Archive.write(emptyList(), settings = kept)).settings); assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
+        Prefs(app).load().let { assertEquals(40, it.guideMin); assertEquals(Bend.FIRM, it.bend); assertEquals(Tip.NONE, it.tip); assertEquals(Glint.SHARP, it.glint) }
+        Prefs(app).unpack(mapOf("guide_min" to "9999", "bend" to "RUBBER")); Prefs(app).load().let { assertEquals("nonsense is ignored", 40, it.guideMin); assertEquals(Bend.USUAL, it.bend) }
     }
 
     @Test fun `the air is remembered and its trend is told`() {
@@ -241,6 +246,26 @@ class AppTest {
         ui.runOnUiThread { vm.configure(vm.settings.copy(detail = Detail.FULL, extras = listOf(Extra.BEARING, Extra.WALK, Extra.FIELD, Extra.PRESSURE))) }; gps(vm.fix!!.lat, vm.fix!!.lon); face(12f); shot("89-readings-car")
         ui.runOnUiThread { vm.open(Place.LOG) }; pass(700); ui.onNodeWithContentDescription("Find").performTextInput("B2 c-08"); pass(400); shot("89-find"); ui.onNodeWithText("Clear the log").assertDoesNotExist()
         ui.runOnUiThread { vm.home(); vm.open(Place.DIAL) }; pass(1200); ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.YELLOW)) }; pass(300); reveal("Back to the usual look"); shot("89-dial-sun")
+    }
+
+    @Test fun `advanced settings open in view, are kept, and go back to usual`() {
+        find(head = 12f, east = 80.0); ui.runOnUiThread { vm.open(Place.DIAL) }; pass(1200)
+        reveal("Advanced"); ui.onNodeWithText("Arrow bend").assertDoesNotExist(); act("Advanced"); pass(900); shot("130-advanced"); sees("Arrow bend")
+        val bottom = ui.onRoot().fetchSemanticsNode().size.height
+        assertTrue("opened below the edge", ui.onNodeWithText("Arrow bend").fetchSemanticsNode().boundsInRoot.let { it.height > 10 && it.bottom <= bottom })
+        ui.onNodeWithText("Metal glint").assertDoesNotExist()
+        ui.runOnUiThread { vm.configure(vm.settings.copy(finish = Finish.METAL)) }; pass(400); sees("Metal glint")
+        reveal("Firm"); act("Firm"); assertEquals(Bend.FIRM, Prefs(app).load().bend)
+        reveal("Back to the usual look"); act("Back to the usual look"); assertEquals(Bend.USUAL, Prefs(app).load().bend); assertEquals(Finish.CERAMIC, vm.settings.finish)
+        ui.runOnUiThread { vm.home(); vm.open(Place.BACK) }; pass(1000); reveal("Advanced"); act("Advanced"); pass(600); reveal("40 min"); act("40 min"); assertEquals(40, Prefs(app).load().guideMin)
+    }
+
+    @Test fun `the parking time picked stays lit`() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        find(head = 12f, east = 80.0); val id = vm.active!!.id
+        ui.runOnUiThread { vm.open(Place.NOTES, id) }; pass(900); chip("Reminder 2 h"); pass(300)
+        assertEquals(120, vm.endPick(vm.active!!)); assertTrue(ui.onNodeWithContentDescription("Reminder 2 h").fetchSemanticsNode().config[SemanticsProperties.Selected])
+        chip("Reminder 2 h"); pass(300); assertNull("pressed again, it is off", vm.active!!.remindAt)
     }
 
     @Test fun `first time, it says why it wants location`() {
@@ -296,16 +321,21 @@ class AppTest {
         find(); pass(3000); val motion = vm.wake; assertTrue(motion.isEmpty)
     }
 
-    @Test fun `reminder and parked notice survive a restart`() {
+    @Test fun `the reminder survives a restart, and nothing else is shown while parked`() {
         allow(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); seed(); launch()
-        ui.runOnUiThread { vm.configure(vm.settings.copy(parkedNotice = true)); vm.remind(vm.active!!.id, System.currentTimeMillis() + 3_600_000) }
+        ui.runOnUiThread { vm.remind(vm.active!!.id, System.currentTimeMillis() + 3_600_000) }
         val nm = app.getSystemService(android.app.NotificationManager::class.java); val alarms = app.getSystemService(android.app.AlarmManager::class.java)
-        assertNotNull(shadowOf(nm).getNotification(1)); assertNotNull(shadowOf(alarms).nextScheduledAlarm)
+        assertEquals("parked, and quiet", 0, nm.activeNotifications.size); assertNotNull(shadowOf(alarms).nextScheduledAlarm)
         nm.cancelAll(); shadowOf(alarms).scheduledAlarms.clear()
         com.leanderdlima.wayback.notify.WatchReceiver().onReceive(app, android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED))
-        assertNotNull("notice after restart", shadowOf(nm).getNotification(1)); assertNotNull("alarm after restart", shadowOf(alarms).nextScheduledAlarm)
+        assertNotNull("alarm after restart", shadowOf(alarms).nextScheduledAlarm)
         com.leanderdlima.wayback.notify.WatchReceiver().onReceive(app, android.content.Intent(com.leanderdlima.wayback.notify.Watch.REMIND)); assertNotNull(shadowOf(nm).getNotification(2))
-        ui.runOnUiThread { vm.found() }; assertNull(shadowOf(nm).getNotification(1)); assertNull(shadowOf(nm).getNotification(2))
+        ui.runOnUiThread { vm.found() }; assertNull(shadowOf(nm).getNotification(2))
+    }
+
+    @Test fun `you are told in time to walk back`() {
+        allow(); seed(); launch(); val s = vm.active!!; val w = com.leanderdlima.wayback.notify.Watch
+        Prefs(app).away = s.id to 900; assertEquals(15, w.walk(app, s)); assertEquals(20 * 60_000L, w.lead(app, s))
     }
 
     @Test fun `codes, moving the point, garages`() {
@@ -358,6 +388,21 @@ class AppTest {
         ui.runOnUiThread { vm.photoTaken() }; repeat(20) { if (vm.active!!.photo == null) { Thread.sleep(100); pass(50) } }
         val name = vm.active!!.photo!!; assertTrue(java.io.File(dir, name).exists()); assertFalse(java.io.File(dir, "draft.jpg").exists()); repeat(5) { Thread.sleep(60); pass(100) }; shot("45-photo"); ui.runOnUiThread { vm.home() }; pass(600); repeat(12) { gps(carLat, carLon); pass(900) }; repeat(6) { Thread.sleep(60); pass(500) }; assertTrue(vm.guidance!!.arrived); ui.onNodeWithContentDescription("Back to the dial").assertExists(); shot("46-photo-arrived"); ui.onNodeWithContentDescription("Back to the dial").performClick(); pass(600); ui.onNodeWithContentDescription("Back to the dial").assertDoesNotExist()
         ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
+    }
+
+    @Test fun `an export brings the photo back, and old exports still work`() {
+        allow(); launch(); val dir = java.io.File(app.filesDir, "photos").apply { mkdirs() }
+        java.io.File(dir, "7-1.jpg").outputStream().use { android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        val picture = java.io.File(dir, "7-1.jpg").readBytes()
+        val s = com.leanderdlima.wayback.data.Spot(created = 1_700_000_000_000, lat = carLat, lon = carLon, photo = "7-1.jpg")
+        ui.runOnUiThread { vm.edit { it.insertActive(s) } }; pass(300)
+        val out = java.io.ByteArrayOutputStream(); assertEquals("Exported 1 record, 1 photo and your settings.", vm.exportTo(out))
+        ui.runOnUiThread { vm.eraseEverything() }; pass(300); assertTrue(vm.spots.isEmpty()); assertFalse(java.io.File(dir, "7-1.jpg").exists())
+        assertEquals("Imported 1 record and 1 photo.", vm.importFrom(out.toByteArray().inputStream())); ui.runOnUiThread { vm.reload() }; pass(300)
+        assertArrayEquals(picture, java.io.File(dir, vm.spots.single().photo!!).readBytes())
+        assertEquals("No new records in that file.", vm.importFrom(out.toByteArray().inputStream()))
+        assertEquals("Imported 1 record.", vm.importFrom(Archive.write(listOf(s.copy(created = 5, photo = null))).byteInputStream()))
+        assertThrows(IllegalArgumentException::class.java) { vm.importFrom("hello".byteInputStream()) }
     }
 
     @Test fun `tilt is measured and the instruments open from the dial`() {
@@ -464,7 +509,6 @@ class AppTest {
         ui.runOnUiThread { vm.setRate(s, 10.0); vm.configure(vm.settings.copy(currency = "AED")) }; pass(300); assertEquals("about 30 AED", vm.cost(vm.active!!))
         shot("108-price"); ui.runOnUiThread { vm.open(Place.NOTES, s.id) }; pass(600); reveal("What it costs"); shot("109-money")
         ui.runOnUiThread { vm.home(); vm.battery = 7 }; pass(900); sees("7% battery left. Remember this:"); shot("110-low"); tap("Got it"); assertEquals(s.id, vm.lowSeen); ui.runOnUiThread { vm.battery = null }
-        ui.runOnUiThread { vm.configure(vm.settings.copy(night = com.leanderdlima.wayback.data.Night.ON)) }; pass(600); shot("111-night"); ui.runOnUiThread { vm.configure(vm.settings.copy(night = com.leanderdlima.wayback.data.Night.OFF)) }
         fun card(n: String, x: com.leanderdlima.wayback.data.Spot, g: String?, c: String?) = java.io.File("build/shots/$n.png").apply { parentFile!!.mkdirs() }.outputStream().use { com.leanderdlima.wayback.notify.Pictures.card(app, x, g, c).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         card("112-card", s.copy(foundAt = s.created + 8_000_000), "Dubai Mall", "about 30 AED"); card("113-card-bare", s.copy(garage = Garage(level = "P3")), null, null)
         ui.runOnUiThread { vm.found() }; pass(200); assertTrue(vm.notice!!, vm.notice!!.contains("Parking came to about 30 AED"))

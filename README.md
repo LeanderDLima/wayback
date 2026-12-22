@@ -40,7 +40,6 @@ Follow one arrow when you come back.
 - Link your car's Bluetooth and it asks "Parked here?" when you switch the car off. It only asks.
 - Remembers the garages you use, and warns you when your car is too tall for one.
 - Price per hour, once per garage, for a running total. And where you parked there last time.
-- A live notification with your level or the time left. A Live Update on Android 16, so it shows in Samsung's Now Bar.
 - Set when your parking ends and you're told while there's still time to walk back.
 
 **When you come back**
@@ -48,14 +47,14 @@ Follow one arrow when you come back.
 - Counts your steps when GPS drops out, says so, and gives up before it turns into guessing.
 - With a barometer, says how far above or below you the car is, for about 40 minutes after parking.
 - Guide by touch: ticks quicken as you turn towards the car, so you can keep your eyes up.
-- A torch button that appears when it gets dark, and a dim red screen if you want one.
+- A torch button that appears when it gets dark.
 - Your photo of the pillar, big, once you arrive.
 - Nearly out of battery? Your level and slot fill the screen.
 - If you switch it on, distance and level on the lock screen until you arrive.
 
 **The rest**
 - Nine colours, three kinds of arrow, and a dial that can stay completely still.
-- A parking log you can export and import. Plus Codes to share a spot, and a park card to post.
+- A parking log you can export and import, photos included. Plus Codes to share a spot, and a park card to post.
 - Landscape, large type and TalkBack.
 - Up to four live readings under the number: height, pressure, satellites, sun, sunset and more.
 - Tap the dial to see every reading behind the arrow.
@@ -75,7 +74,7 @@ permission ever appears.
 | It asks for | Why |
 | --- | --- |
 | Location | To save your spot and point back to it. Only while the app is open, or while a guiding notification you switched on is showing. |
-| Notifications | Optional. Reminder, parked notification, "Parked here?" and lock screen guidance. |
+| Notifications | Optional. Reminder, "Parked here?" and lock screen guidance. |
 | Nearby devices | Optional. To notice when a car you linked disconnects. Nothing is scanned for. |
 | Vibration | For touch feedback. Android grants it by itself. |
 | Run at startup | To put your reminder back after a restart. |

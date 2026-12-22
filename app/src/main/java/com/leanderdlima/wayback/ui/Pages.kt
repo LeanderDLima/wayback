@@ -36,6 +36,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -252,11 +259,11 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
         if (spot.active) {
             Say("Parking ends" + (spot.remindAt?.let { " at ${stamp(it).takeLast(5)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
             val times = listOf("Off" to 0L, "30 min" to 30L, "1 h" to 60L, "2 h" to 120L, "3 h" to 180L, "4 h" to 240L, "6 h" to 360L, "8 h" to 480L)
-            Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else "", "Reminder") { pick ->
+            Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else times.firstOrNull { it.second == vm.endPick(spot)?.toLong() }?.first.orEmpty(), "Reminder") { pick ->
                 val min = times.firstOrNull { it.first == pick }?.second ?: 0
-                if (min == 0L) vm.remind(id, null) else onNotify { vm.remind(id, java.lang.System.currentTimeMillis() + min * 60_000) }
+                if (min == 0L) vm.remind(id, null) else onNotify { vm.remindIn(id, min.toInt()) }
             }
-            Hint("Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed.", Modifier.padding(top = 8.dp))
+            Hint(if (spot.remindAt == null || com.leanderdlima.wayback.notify.Watch.allowed(LocalContext.current)) Voice.REMINDER else Voice.REMINDER_BLOCKED, Modifier.padding(top = 8.dp))
         }
         Money(vm, spot)
         Group("Position", if (spot.refined) "Moved by hand. The GPS reading is kept in the record." else null) {
@@ -498,7 +505,7 @@ private fun Pick(name: String, options: List<String>, at: Int, onPick: (Int) -> 
 @Composable
 fun SettingsPage(vm: WaybackModel) {
     val s = vm.settings
-    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::export) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(vm::export) }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::import) }
     Page {
         Group {
@@ -506,13 +513,13 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Readings", if (s.detail == Detail.FULL) "${s.extras.size} under the distance" else "Off") { vm.open(Place.READINGS) }
             LinkRow("Touch", s.feel.name.named()) { vm.open(Place.TOUCH) }
             LinkRow("Places", "${vm.pins.size} saved") { vm.open(Place.PLACES) }
-            LinkRow("Getting back", "Lock screen, night red") { vm.open(Place.BACK) }
+            LinkRow("Getting back", "Lock screen, arriving, torch") { vm.open(Place.BACK) }
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
-        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export is a plain file with your settings in it. It also shows where you parked. Photos are not included.") {
-            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.json") } }
-            LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) } }
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export holds everything, your photos and settings too. Anyone who has the file can see where you parked.") {
+            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") } }
+            LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream", "text/plain")) } }
         }
         HoldPill("Erase everything", vm::eraseEverything, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold to erase", danger = true)
         var taps by remember { mutableIntStateOf(0) }
@@ -543,32 +550,49 @@ fun BackPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
             val near = listOf(8, 12, 20)
             Pick("Count as arrived within", if (s.units == Units.METRIC) near.map { "$it m" } else listOf("25 ft", "40 ft", "65 ft"), near.indexOf(s.arriveM)) { vm.configure(s.copy(arriveM = near[it])) }
         }
-        Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after 20 minutes.") {
+        Group("Lock screen", "When you put the phone away on the way back, a notification goes on showing the distance and your level. It stops when you arrive, or after ${s.guideMin} minutes.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Keep guiding"), if (s.guideAway) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(guideAway = true)) } else vm.configure(s.copy(guideAway = false)) }) }
         }
-        Group("Night red", "The whole screen in dim red, so your eyes stay used to the dark.") { Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "When dark", "On"), s.night.ordinal, { vm.configure(s.copy(night = com.leanderdlima.wayback.data.Night.entries[it])) }) } }
         Group("Screen and torch") {
             val awake = listOf(0, 1, 5, 15)
             Pick("Keep the screen on after you last moved", listOf("Off", "1 min", "5 min", "15 min"), awake.indexOf(s.awakeMin)) { vm.configure(s.copy(awakeMin = awake[it])) }
             if (vm.torch.fitted) { Split(); Pick("Torch button", listOf("When dark", "Always", "Never"), s.torch.ordinal) { vm.configure(s.copy(torch = TorchButton.entries[it])) } }
         }
+        Advanced {
+            val long = listOf(20, 40, 60)
+            Pick("Stop lock screen guiding after", long.map { "$it min" }, long.indexOf(s.guideMin)) { vm.configure(s.copy(guideMin = long[it])) }
+        }
         Spacer(Modifier.height(30.dp))
     }
 }
 
+/** The finer knobs, folded away at the foot of their menu. Opening it brings them into view, since they start below the edge. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Advanced(note: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val view = remember { BringIntoViewRequester() }
+    val turn by animateFloatAsState(if (open) 90f else 0f, if (LocalStill.current) snap() else spring(.8f, 420f), label = "fold")
+    Column(Modifier.bringIntoViewRequester(view)) {
+        Group(note = note.takeIf { open }) {
+            Row(Modifier.fillMaxWidth().press(depth = .985f) { open = !open; pressed = true }.semantics { stateDescription = if (open) "Open" else "Closed" }.heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Say("Advanced", Modifier.weight(1f), weight = 500, lines = 1)
+                Glyph(Icon.NEXT, Ink.faint, 18.dp, Modifier.graphicsLayer { rotationZ = turn })
+            }
+            if (open) { Split(); content() }
+        }
+    }
+    LaunchedEffect(open) { if (open && pressed) { withFrameNanos { }; view.bringIntoView() } }
+}
+
 @Composable
 fun ParkingPage(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
-    val s = vm.settings
     Page {
         Vehicles(vm, onNotify)
         Group("Garages") {
             vm.sites.forEach { g -> LinkRow(g.name, g.clearanceCm?.let { Clearance.metres(it).calm() }.orEmpty()) { vm.open(Place.GARAGE, g.id) } }
             LinkRow("Add a garage", last = true) { vm.open(Place.GARAGE) }
-        }
-        Group("While parked", "Your level and the time, live on the lock screen, in the status bar and in Samsung's Now Bar on Android 16. Nothing runs in the background for it.") {
-            Box(Modifier.padding(12.dp)) {
-                Segments(listOf("Off", "Live notification"), if (s.parkedNotice) 1 else 0, { on -> if (on == 1) onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } else vm.configure(s.copy(parkedNotice = false)) })
-            }
         }
         Spacer(Modifier.height(30.dp))
     }
@@ -724,8 +748,18 @@ fun DialPage(vm: WaybackModel) {
             Split()
             LinkRow("Pick the readings", last = true) { vm.open(Place.READINGS) }
         }
+        Advanced(if (s.movement == Movement.SMOOTH) null else "Bend and tip need Motion on Full.") {
+            Pick("Arrow bend", listOf("Firm", "Usual", "Loose"), s.bend.ordinal) { vm.configure(s.copy(bend = com.leanderdlima.wayback.data.Bend.entries[it])) }
+            Split()
+            Pick("Tip with the phone", listOf("None", "Usual", "More"), s.tip.ordinal) { vm.configure(s.copy(tip = com.leanderdlima.wayback.data.Tip.entries[it])) }
+            // Only metal has a glint to sharpen.
+            if (s.finish == Finish.METAL) {
+                Split()
+                Pick("Metal glint", listOf("Soft", "Usual", "Sharp"), s.glint.ordinal) { vm.configure(s.copy(glint = com.leanderdlima.wayback.data.Glint.entries[it])) }
+            }
+        }
         val plain = com.leanderdlima.wayback.data.Settings()
-        val usual = s.copy(accent = plain.accent, finish = plain.finish, shine = plain.shine, sun = plain.sun, movement = plain.movement)
+        val usual = s.copy(accent = plain.accent, finish = plain.finish, shine = plain.shine, sun = plain.sun, movement = plain.movement, bend = plain.bend, tip = plain.tip, glint = plain.glint)
         if (s != usual) Pill("Back to the usual look", { vm.configure(usual) }, Modifier.fillMaxWidth().padding(top = 20.dp), height = 46.dp)
         Spacer(Modifier.height(20.dp))
     }

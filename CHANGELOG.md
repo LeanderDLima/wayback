@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Metal looks like metal.** It stays silver and mirrors the car's light, so the red runs over its faces as you turn and tilt. Before, it was simply painted red when you faced the car.
+- **The ceramic arrow is firmer.** It bends and rolls about a third as much.
+- **The car on the red tile holds stiller.** It leans, slides and rolls about a third as far.
+- **Advanced settings**, folded away at the foot of their menu. Your dial: how much the arrow bends, how far it tips with the phone, and how sharp metal glints. Getting back: how long the lock screen keeps guiding.
+- **The first-open card is a parking ticket**, WB-000, that says what is asked for and on what terms. Notifications are asked for at the same time as location.
+- **An export holds everything.** Your photos, and which garage and car each record belongs to. It is a zip now. Exports from older versions still import, but older versions can't open the new ones.
+- **The live notification and the Now Bar are gone.** They never worked reliably on a real phone. The reminder before your parking ends stays, and tells you in time to walk back.
+- **The parking time you pick stays lit**, not only "Off".
+- Night red is gone.
+
 ## 2.1.0
 
 - **Pick your sun.** The light on the compass can be white, a warm yellow, or off. Settings, Your dial, Sun, and the preview shows you.

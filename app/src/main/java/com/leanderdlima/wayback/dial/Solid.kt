@@ -58,6 +58,10 @@ class Solid {
         var r = 1f; var g = 1f; var b = 1f       // the lamp's colour
         /** 0 is glazed ceramic, 1 is polished metal, which has no colour of its own and mirrors the room instead. */
         var metal = 0f
+        /** How polished the metal is. */
+        var polish = .55f
+        /** How squarely the arrow faces the lamp, 0 to 1. Metal then mirrors more of it. */
+        var facing = 0f
         var mr = 1f; var mg = 1f; var mb = 1f    // what the arrow is made of
     }
 
@@ -183,7 +187,12 @@ class Solid {
         val ar = linear(p.mr) * .92f; val ag = linear(p.mg) * .92f; val ab = linear(p.mb) * .92f
         val power = p.lamp * 3.4f
         val mt = p.metal; val matte = 1 - .88f * mt
+        // Polish: metal gathers the car's light into a tighter, harder glint. Glaze spreads it.
+        val rough = ROUGH * (1 - p.polish * mt)
         val sr = .04f + (ar - .04f) * mt; val sg = .04f + (ag - .04f) * mt; val sb = .04f + (ab - .04f) * mt
+        // How near to the lamp a face has to be looking before it mirrors it. Polish narrows that, facing the car widens it.
+        val from = -.15f + .65f * p.polish - .22f * p.facing; val full = from + .75f - .55f * p.polish + .1f * p.facing
+        val mirrored = (.55f + .75f * p.polish) * (1f + 1.5f * p.facing) * mt; val covers = (.75f + .17f * p.facing) * mt
         for (q in 0 until k) for (i in 0 until n) {
             val v = q * n + i
             // The slope of the surface here, from its neighbours along the ring and across it.
@@ -209,7 +218,7 @@ class Solid {
             val side = max(0f, a * s[0] + b * s[1] + c * s[2])
             val over = .5f + .5f * (a * u[0] + b * u[1] + c * u[2])
             val white = .022f + .085f * over + .72f * key + .05f * side
-            val mirror = step(.70f, .98f, rx * w[0] + ry * w[1] + rz * w[2]) * 3.2f + step(.88f, .985f, rx * s[0] + ry * s[1] + rz * s[2]) * (7f - 4.6f * mt) + .25f + mt * .34f * over * over * over
+            val mirror = step(.70f, .98f, rx * w[0] + ry * w[1] + rz * w[2]) * 3.2f + step(.88f, .985f, rx * s[0] + ry * s[1] + rz * s[2]) * (7f - 3f * mt) + .25f + mt * .34f * over * over * over
 
             // The car.
             val dx = lx - px; val dy = ly - py; val dz = lz - pz
@@ -220,20 +229,25 @@ class Solid {
             val hl = sqrt(2f + 2f * ez)
             val nh = ((a * ex + b * ey + c * ez + c) / hl).coerceIn(0f, 1f)
             val lh = hl / 2
-            val t = nh * nh * (ROUGH - 1) + 1
-            val gleam = if (hit <= 0f) 0f else ROUGH / (3.1416f * t * t) * (.04f + .30f * mt + .96f * (1 - lh).let { val o = it * it; o * o * it }) / (4f * max(.08f, lh * lh)) * hit * fall
+            val t = nh * nh * (rough - 1) + 1
+            val gleam = if (hit <= 0f) 0f else rough / (3.1416f * t * t) * (.04f + .30f * mt + .96f * (1 - lh).let { val o = it * it; o * o * it }) / (4f * max(.08f, lh * lh)) * hit * fall
 
             // And its light again, off the glass below: a little on everything, more on faces that mirror the floor.
             val bounce = floor(px - lx, py - ly) * p.lamp * (.10f + .30f * (1 - c)) * (1f - .5f * min(1f, pz * 2f))
             val below = if (rz < -.05f) { val go = min(3f, (pz + FLOAT) / -rz); floor(px + rx * go - lx, py + ry * go - ly) * (fr + .04f) * 1.1f * p.lamp } else 0f
 
+            // Metal mirrors the lamp itself, in place of the bit of room that was there. That is all the red it gets.
+            val seen = if (mt > 0f) step(from, full, rx * ex + ry * ey + rz * ez) else 0f
+            val red = seen * fall * mirrored
+            val room = mirror * (1f - covers * seen * min(1f, fall * 1.2f))
+
             val lit = hit * fall * .62f + bounce
-            val spark = gleam * 1.5f + below
+            val spark = gleam * (1.5f + 1.2f * mt) + below
             val hot = gleam * .22f // a bright lamp burns towards white, in the eye and in a camera
             colour[v] = pack(
-                ar * matte * (white + lr * lit) + fr * mirror + lr * spark + hot,
-                ag * matte * (white + lg * lit) + fg * mirror + lg * spark + hot,
-                ab * matte * (white + lb * lit) + fb * mirror + lb * spark + hot,
+                ar * matte * (white + lr * lit) + fr * room + lr * (spark + sr * red) + hot,
+                ag * matte * (white + lg * lit) + fg * room + lg * (spark + sg * red) + hot,
+                ab * matte * (white + lb * lit) + fb * room + lb * (spark + sb * red) + hot,
             )
         }
     }

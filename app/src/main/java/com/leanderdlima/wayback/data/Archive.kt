@@ -2,9 +2,50 @@ package com.leanderdlima.wayback.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
-/** Export and import as readable JSON. Your records are yours. */
+/** Export and import: a zip with readable JSON and your photos in it. Your records are yours. */
 object Archive {
+    private const val TEXT = "wayback.json"
+    private const val PHOTOS = "photos/"
+    private const val TEXT_MAX = 64L shl 20
+    private const val PHOTO_MAX = 24L shl 20
+    private val PHOTO_NAME = Regex("[A-Za-z0-9-]{1,60}\\.jpg")
+
+    fun pack(to: OutputStream, text: String, photos: List<File>) = ZipOutputStream(to).use { zip ->
+        zip.putNextEntry(ZipEntry(TEXT)); zip.write(text.toByteArray()); zip.closeEntry()
+        for (f in photos) { zip.putNextEntry(ZipEntry(PHOTOS + f.name)); f.inputStream().use { it.copyTo(zip) }; zip.closeEntry() }
+    }
+
+    /** The text of an export, with its photos put in [photos]. Exports up to 2.1 were the bare text, and still work. */
+    fun unpack(from: InputStream, photos: File): String {
+        val file = from.buffered()
+        file.mark(4); val zipped = file.read() == 'P'.code && file.read() == 'K'.code; file.reset()
+        if (!zipped) return file.upTo(TEXT_MAX).decodeToString()
+        var text: String? = null
+        ZipInputStream(file).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val name = e.name.removePrefix(PHOTOS)
+                if (e.name == TEXT) text = zip.upTo(TEXT_MAX).decodeToString()
+                // Only plain names, so nothing in a file can choose where it lands.
+                else if (e.name.startsWith(PHOTOS) && PHOTO_NAME.matches(name)) File(photos, name).writeBytes(zip.upTo(PHOTO_MAX))
+            }
+        }
+        return requireNotNull(text) { "no records inside" }
+    }
+
+    private fun InputStream.upTo(max: Long): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val part = ByteArray(16_384)
+        while (true) { val n = read(part); if (n < 0) break; out.write(part, 0, n); require(out.size() <= max) { "too big" } }
+        return out.toByteArray()
+    }
+
     fun write(spots: List<Spot>, sites: List<Site> = emptyList(), vehicles: List<Vehicle> = emptyList(), pins: List<Pin> = emptyList(), settings: Map<String, String> = emptyMap()): String = JSONObject()
         .put("app", "WAYBACK").put("format", 1)
         .put("settings", JSONObject(settings))
@@ -15,19 +56,21 @@ object Archive {
                 .putOpt("fixTime", s.fixTime).put("source", s.source.name).put("mock", s.mock)
                 .putOpt("heading", s.heading?.toDouble()).putOpt("foundAt", s.foundAt)
                 .putOpt("rate", s.rate).putOpt("plusCode", s.code).put("readings", s.readings)
+                .putOpt("garage", s.site).putOpt("vehicle", s.vehicle).putOpt("photo", s.photo)
                 .putOpt("sensorLat", s.sensorLat).putOpt("sensorLon", s.sensorLon)
                 .put("level", s.garage.level).put("zone", s.garage.zone).put("row", s.garage.row)
                 .put("pillar", s.garage.pillar).put("slot", s.garage.slot)
                 .put("entrance", s.garage.entrance).put("notes", s.garage.notes)
         }))
         .put("garages", JSONArray(sites.map {
-            JSONObject().put("name", it.name).put("levels", it.levels).put("entrances", it.doors)
+            JSONObject().put("id", it.id).put("name", it.name).put("levels", it.levels).put("entrances", it.doors)
                 .putOpt("clearanceCm", it.clearanceCm).put("notes", it.notes).putOpt("lat", it.lat).putOpt("lon", it.lon).putOpt("rate", it.rate).putOpt("freeMin", it.freeMin)
         }))
         .put("places", JSONArray(pins.map { JSONObject().put("name", it.name).put("lat", it.lat).put("lon", it.lon).putOpt("accuracy", it.accuracy?.toDouble()).put("created", it.created) }))
-        .put("vehicles", JSONArray(vehicles.map { JSONObject().put("name", it.name).put("plate", it.plate).putOpt("heightCm", it.heightCm) }))
+        .put("vehicles", JSONArray(vehicles.map { JSONObject().put("id", it.id).put("name", it.name).put("plate", it.plate).putOpt("heightCm", it.heightCm) }))
         .toString(2)
 
+    /** Ids in here are the file's own. They only say which record belongs to which garage and car. */
     data class Contents(val spots: List<Spot>, val sites: List<Site>, val vehicles: List<Vehicle>, val pins: List<Pin> = emptyList(), val settings: Map<String, String> = emptyMap())
 
     /** Throws [IllegalArgumentException] if this is not a WAYBACK file. */
@@ -40,12 +83,12 @@ object Archive {
             each("garages").filter { it.optString("name").isNotBlank() }.map {
                 val lat = it.num("lat")?.takeIf { v -> v in -90.0..90.0 }
                 val lon = it.num("lon")?.takeIf { v -> v in -180.0..180.0 }
-                Site(0, it.optString("name").take(Limits.NAME), it.optString("levels").take(Limits.NOTES), it.optString("entrances").take(Limits.NOTES),
+                Site(it.optLong("id"), it.optString("name").take(Limits.NAME), it.optString("levels").take(Limits.NOTES), it.optString("entrances").take(Limits.NOTES),
                     it.num("clearanceCm")?.toInt()?.takeIf { h -> h in 100..600 }, it.optString("notes").take(Limits.NOTES),
                     lat.takeIf { lon != null }, lon.takeIf { lat != null }, it.num("rate")?.takeIf { r -> r > 0 && r < 100_000 }, it.num("freeMin")?.toInt()?.takeIf { m -> m in 1..1440 })
             },
             each("vehicles").filter { it.optString("name").isNotBlank() }.map {
-                Vehicle(0, it.optString("name").take(Limits.NAME), it.optString("plate").take(Limits.FIELD), it.num("heightCm")?.toInt()?.takeIf { h -> h in 100..600 })
+                Vehicle(it.optLong("id"), it.optString("name").take(Limits.NAME), it.optString("plate").take(Limits.FIELD), it.num("heightCm")?.toInt()?.takeIf { h -> h in 100..600 })
             },
             each("places").mapNotNull {
                 val lat = it.num("lat")?.takeIf { v -> v in -90.0..90.0 } ?: return@mapNotNull null
@@ -71,6 +114,7 @@ object Archive {
             source = if (placed) runCatching { Source.valueOf(optString("source")) }.getOrDefault(Source.GPS) else Source.NONE,
             mock = optBoolean("mock"), readings = optInt("readings"),
             sensorLat = num("sensorLat"), sensorLon = num("sensorLon"), heading = num("heading")?.toFloat(), foundAt = num("foundAt")?.toLong(), rate = num("rate")?.takeIf { it > 0 && it < 100_000 },
+            site = optLong("garage").takeIf { it > 0 }, vehicle = optLong("vehicle").takeIf { it > 0 }, photo = optString("photo").takeIf(PHOTO_NAME::matches),
             garage = Garage(
                 text("level"), text("zone"), text("row"), text("pillar"), text("slot"),
                 text("entrance"), text("notes", Limits.NOTES),

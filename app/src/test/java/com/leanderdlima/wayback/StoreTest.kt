@@ -47,16 +47,25 @@ class StoreTest {
     @Test fun `export comes back the same and only once`() {
         val s = open(); s.insertActive(full); s.insertActive(Spot(created = 5, garage = Garage(level = "G")))
         val text = Archive.write(s.all()); val before = s.all().map { it.copy(id = 0, active = false, site = null, vehicle = null, remindAt = null) }
-        assertEquals(0, s.merge(Archive.read(text).spots))
-        s.eraseEverything(); assertEquals(2, s.merge(Archive.read(text).spots))
+        assertEquals(0, s.merge(Archive.read(text)))
+        s.eraseEverything(); assertEquals(2, s.merge(Archive.read(text)))
         assertEquals(before, s.all().map { it.copy(id = 0) })
     }
 
     @Test fun `garages and cars come along`() {
         val s = open(); s.save(Site(name = "Mall", levels = "P2, P1, G", clearanceCm = 210, lat = 25.1, lon = 55.2)); s.save(Vehicle(name = "Van", plate = "A 1", heightCm = 205))
         val c = Archive.read(Archive.write(emptyList(), s.sites(), s.vehicles()))
-        assertEquals(s.sites().map { it.copy(id = 0) }, c.sites); assertEquals(s.vehicles().map { it.copy(id = 0) }, c.vehicles); assertEquals(listOf("P2", "P1", "G"), c.sites[0].levelList())
+        assertEquals(s.sites(), c.sites); assertEquals(s.vehicles(), c.vehicles); assertEquals(listOf("P2", "P1", "G"), c.sites[0].levelList())
         assertEquals(5, Clearance.check(s.vehicles()[0], s.sites()[0]))
+    }
+
+    @Test fun `records find their own garage and car again on another phone`() {
+        val s = open(); val mall = s.save(Site(name = "Mall")); val van = s.save(Vehicle(name = "Van")); s.insertActive(full.copy(site = mall, vehicle = van))
+        val c = Archive.read(Archive.write(s.all(), s.sites(), s.vehicles()))
+        s.eraseEverything(); s.save(Site(name = "Airport")); s.save(Site(name = "Beach")); s.save(Vehicle(name = "Bike")) // the numbers now differ
+        assertEquals(1, s.merge(c)); val r = s.all().single()
+        assertEquals("Mall", s.sites().single { it.id == r.site }.name); assertEquals("Van", s.vehicles().single { it.id == r.vehicle }.name)
+        assertEquals("a second time adds nothing", 0, s.merge(c)); assertEquals(3, s.sites().size); assertEquals(2, s.vehicles().size)
     }
 
     @Test fun `junk files are refused`() {

@@ -99,7 +99,7 @@ import com.leanderdlima.wayback.dial.ringRadius
 enum class Mode { EMPTY, RECORDING, RETURN, PLACE }
 
 @Composable
-fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, onNotify: (() -> Unit) -> Unit) {
+fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit) {
     val spot = vm.active
     val mode = when { vm.aim != null && vm.capture == null -> Mode.PLACE; spot == null -> Mode.EMPTY; vm.capture?.spotId == spot.id -> Mode.RECORDING; else -> Mode.RETURN }
     val view = LocalView.current
@@ -206,14 +206,14 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                         Spacer(Modifier.weight(1.2f))
                     }
                     Sight(vm, motion, mode, Modifier.width(minOf(h, w * .37f)).fillMaxHeight(), hole)
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, onNotify, small = false, max = h) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h) }
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Head(vm, mode, spot)
                     Spacer(Modifier.height(if (small) 4.dp else 18.dp))
                     Sight(vm, motion, mode, Modifier.fillMaxWidth().weight(1f), hole)
                     Number(vm, motion, mode, head, if (small) 60 else 88)
                     Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, onNotify, small, max = h * .46f)
+                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f)
                     Spacer(Modifier.height(10.dp))
                 }
             }
@@ -414,7 +414,7 @@ private fun Extras(vm: WaybackModel, pictures: Boolean, modifier: Modifier) {
 
 /** The glass at the bottom. Its contents, and its height, follow what you are doing. */
 @Composable
-private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, onNotify: (() -> Unit) -> Unit, small: Boolean, max: Dp) {
+private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp) {
     val still = LocalStill.current
     Glass(Modifier.fillMaxWidth(), corner = 34.dp) {
         AnimatedContent(
@@ -429,7 +429,7 @@ private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPa
                     m == Mode.PLACE -> Going(vm)
                     m == Mode.EMPTY -> Empty(vm, motion, onPark, onAllow, small)
                     s == null -> Unit // on its way out
-                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto, onNotify)
+                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto)
                     else -> Return(vm, s, onPark, onAllow, small)
                 }
             }
@@ -462,7 +462,7 @@ private fun Empty(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow:
 }
 
 @Composable
-private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, onNotify: (() -> Unit) -> Unit) {
+private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit) {
     val site = vm.sites.firstOrNull { it.id == s.site }
     val known = site?.levelList().orEmpty()
     Say(if (site != null) site.name else "Which level?", side.padding(horizontal = 6.dp), size = 15, weight = 600)
@@ -470,7 +470,6 @@ private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (
     val last = remember(vm.spots.size, s.site, s.hasPosition) { vm.spots.before(s).firstOrNull { it.garage.wall().isNotEmpty() } }
     if (last != null) Say("Last time here: ${last.garage.wall()}, ${stamp(last.created).substringBefore(',')}", side.padding(horizontal = 6.dp), size = 14, color = Ink.soft, lines = 1)
     Tight(vm, s, side.padding(horizontal = 6.dp))
-    if (vm.offerLive) Pill("Show it on your lock screen", { onNotify { vm.configure(vm.settings.copy(parkedNotice = true)) } }, side.fillMaxWidth(), height = 46.dp)
     if (vm.gps == GpsState.NO_PERMISSION || vm.gps == GpsState.APPROXIMATE) Pill("Allow precise location", onAllow, side.fillMaxWidth(), height = 46.dp)
     else if (vm.capture?.phase == Capture.Phase.NO_SKY) Pill("Try GPS again", { vm.retake(s.id) }, side.fillMaxWidth(), height = 46.dp)
     Row(side, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {

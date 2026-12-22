@@ -43,7 +43,7 @@ car park can show. Tick them off before calling a version stable.
 
 ## The phone itself
 
-- [ ] Restart the phone with a car parked. The record, the notification and the reminder are still there.
+- [ ] Restart the phone with a car parked. The record and the reminder are still there.
 - [ ] Take the location permission away while the arrow is showing. The garage details stay.
 - [ ] Battery saver on. Positions may come slower, and the app should say so.
 - [ ] TalkBack on: park, and find the way back.

@@ -238,7 +238,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
         // The light sensor only runs for the things that ask it.
         val s = settings
-        if (s.torch == com.leanderdlima.wayback.data.TorchButton.DARK && active != null || s.night == com.leanderdlima.wayback.data.Night.DARK || here.place == Place.READINGS ||
+        if (s.torch == com.leanderdlima.wayback.data.TorchButton.DARK && active != null || here.place == Place.READINGS ||
             s.detail == com.leanderdlima.wayback.data.Detail.FULL && com.leanderdlima.wayback.data.Extra.LIGHT in s.extras) dusk.start() else dusk.stop()
         refresh()
     }
@@ -266,9 +266,6 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun rate(s: Spot): Pair<Double?, Int?> = sites.firstOrNull { it.id == s.site && it.rate != null }?.let { it.rate to it.freeMin } ?: (s.rate to null)
     fun cost(s: Spot): String? { val (r, free) = rate(s); return com.leanderdlima.wayback.notify.Pictures.cost((s.foundAt ?: wallNow) - s.created, r, free, settings.currency) }
     fun setRate(s: Spot, rate: Double?) { val site = sites.firstOrNull { it.id == s.site }; if (site != null) { saveSite(site.copy(rate = rate)); watch() } else save(s.copy(rate = rate)) }
-
-    /** The live notification is offered once, on the first car parked with this version. */
-    var offerLive by mutableStateOf(!prefs.offered && !settings.parkedNotice); private set
 
     private fun charge() {
         val i = getApplication<Application>().registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
@@ -495,7 +492,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** The driver is done at the car. From here the instrument points back. */
-    fun settle() { if (capture != null) { prefs.offered = true; offerLive = false }; byCar = false; endCapture(); capture = null; notice = null; home() }
+    fun settle() { byCar = false; endCapture(); capture = null; notice = null; home() }
 
     // ---- the record ----
 
@@ -504,6 +501,10 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun useVehicle(id: Long, vehicle: Long?) { prefs.lastVehicle = vehicle ?: 0; spot(id)?.let { save(it.copy(vehicle = vehicle)) } }
     fun useSite(id: Long, site: Long?) { spot(id)?.let { save(it.copy(site = site)) } }
     fun remind(id: Long, at: Long?) { spot(id)?.let { save(it.copy(remindAt = at)) } }
+
+    fun remindIn(id: Long, min: Int) { val at = System.currentTimeMillis() + min * 60_000L; prefs.endPick = at to min; remind(id, at) }
+    /** The minutes picked for this end time, or null if it was not set with those buttons. */
+    fun endPick(s: Spot): Int? = prefs.endPick?.takeIf { it.first == s.remindAt }?.second
 
     /** Moves the point by hand. What GPS said stays in the record. */
     fun movePoint(id: Long, lat: Double, lon: Double) {
@@ -617,7 +618,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         refresh(); watch()
     }
 
-    fun watch() = Watch.sync(getApplication(), active, settings.parkedNotice)
+    fun watch() = Watch.sync(getApplication(), active)
 
     /** Lets the DEV app put test records straight into the store. */
     fun edit(block: (Store) -> Unit) { block(store); reload() }
@@ -626,25 +627,31 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     var fileResult by mutableStateOf<String?>(null); private set
 
-    fun export(to: Uri) = file { resolver ->
-        val text = Archive.write(spots, sites, vehicles, pins, prefs.pack())
-        (resolver.openOutputStream(to, "wt") ?: error("no stream")).use { it.write(text.toByteArray()) }
-        "Exported ${spots.size} records and your settings."
+    fun export(to: Uri) = file { resolver -> exportTo(resolver.openOutputStream(to, "wt") ?: error("no stream")) }
+
+    fun exportTo(out: java.io.OutputStream): String {
+        val pictures = spots.mapNotNull { it.photo }.distinct().mapNotNull(photos::file)
+        val there = pictures.map { it.name }.toSet()
+        out.use { Archive.pack(it, Archive.write(spots.map { s -> if (s.photo in there) s else s.copy(photo = null) }, sites, vehicles, pins, prefs.pack()), pictures) }
+        return "Exported ${counted(spots.size, "record")}${if (pictures.isEmpty()) "" else ", ${counted(pictures.size, "photo")}"} and your settings."
     }
 
     fun import(from: Uri) = file { resolver ->
-        val text = (resolver.openInputStream(from) ?: error("no stream")).use { it.readBytes().decodeToString() }
-        val c = Archive.read(text)
-        val added = store.merge(c.spots)
-        val names = sites.map { it.name }.toSet()
-        c.sites.filter { it.name !in names }.forEach { store.save(it) }
-        val cars = vehicles.map { it.name to it.plate }.toSet()
-        c.vehicles.filter { (it.name to it.plate) !in cars }.forEach { store.save(it) }
-        val spotsKnown = pins.map { Triple(it.name, it.lat, it.lon) }.toSet()
-        c.pins.filter { Triple(it.name, it.lat, it.lon) !in spotsKnown }.forEach { store.save(it) }
-        if (c.settings.isNotEmpty()) { prefs.unpack(c.settings); withContext(Dispatchers.Main) { configure(prefs.load()) } }
-        if (added == 0) "No new records in that file." else "Imported $added records."
+        importFrom(resolver.openInputStream(from) ?: error("no stream")).also { withContext(Dispatchers.Main) { configure(prefs.load()) } }
     }
+
+    fun importFrom(source: java.io.InputStream): String {
+        val desk = java.io.File(getApplication<Application>().cacheDir, "import").apply { deleteRecursively(); mkdirs() }
+        try {
+            val c = Archive.read(source.use { Archive.unpack(it, desk) })
+            var pictures = 0
+            val added = store.merge(c) { name -> java.io.File(desk, name).takeIf { it.isFile }?.let(photos::adopt)?.also { pictures++ } }
+            prefs.unpack(c.settings)
+            return if (added == 0) "No new records in that file." else "Imported ${counted(added, "record")}${if (pictures == 0) "" else " and ${counted(pictures, "photo")}"}."
+        } finally { desk.deleteRecursively() }
+    }
+
+    private fun counted(n: Int, what: String) = "$n $what${if (n == 1) "" else "s"}"
 
     private fun file(work: suspend (android.content.ContentResolver) -> String) {
         viewModelScope.launch {

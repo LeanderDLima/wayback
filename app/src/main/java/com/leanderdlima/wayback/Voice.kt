@@ -236,6 +236,20 @@ object Voice {
         else -> "Looking for satellites. Add the level meanwhile."
     }
 
+    const val WELCOME = "Allow your precise location and it can point you back to the car."
+    const val WELCOME_NOTIFY = " Android asks about notifications next. Those are up to you."
+
+    /** The first-open card, written like a parking ticket: what is asked for, and on what terms. */
+    val ticket = listOf(
+        "Location" to "Only while you're using it",
+        "Notifications" to "About your car. Nothing else",
+        "Internet" to "None. We never asked",
+    )
+    const val TICKET_PS = "P.S. We can't see where you park. We made sure."
+
+    const val REMINDER = "Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed."
+    const val REMINDER_BLOCKED = "Android is blocking WAYBACK's notifications, so this reminder can't reach you. Allow them in Android's settings."
+
     fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."
     const val HISTORY_EMPTY = "Nothing here. Suspiciously clean."
     const val ERASED = "Everything erased. We never met."

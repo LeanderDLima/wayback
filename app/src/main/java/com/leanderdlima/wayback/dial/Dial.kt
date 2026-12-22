@@ -30,6 +30,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.core.Geo
+import com.leanderdlima.wayback.data.Bend
 import com.leanderdlima.wayback.data.Detail
 import com.leanderdlima.wayback.data.Finish
 import com.leanderdlima.wayback.ui.Ink
@@ -54,8 +55,8 @@ fun Dial(motion: Motion, detail: Detail, modifier: Modifier) {
     Box(
         modifier.graphicsLayer {
             motion.revision
-            rotationY = motion.look.leanX * 26f
-            rotationX = motion.look.leanY * 26f
+            rotationY = motion.look.leanX * 26f * motion.look.sway
+            rotationX = motion.look.leanY * 26f * motion.look.sway
             cameraDistance = 14f * density
         },
     ) {
@@ -266,8 +267,8 @@ private fun Centre(motion: Motion) {
         Modifier.fillMaxSize().graphicsLayer {
             motion.revision
             val l = motion.look
-            translationX = -l.leanX * 46.dp.toPx()
-            translationY = l.leanY * 46.dp.toPx()
+            translationX = -l.leanX * 46.dp.toPx() * l.sway
+            translationY = l.leanY * 46.dp.toPx() * l.sway
             alpha = 1f - l.haze * .42f
             // Not sure where the car is? Then the arrow is literally not in focus.
             val soft = l.haze * 15.dp.toPx()
@@ -296,12 +297,19 @@ private inline fun <T> DrawScope.drawIntoCanvas(block: (androidx.compose.ui.grap
 private fun fill(p: Solid.Pose, l: Look) {
     val lamp = Ink.accent
     val raw = when (l.finish) { Finish.CERAMIC -> Color(0xFFF2F2F5); Finish.METAL -> Color(0xFFC9CDD4); Finish.COLOUR -> lerp(lamp, Color.White, .06f) }
-    p.metal = if (l.finish == Finish.METAL) 1f - maxOf(l.lock * .5f, l.tile).coerceIn(0f, 1f) else 0f
-    val made = lerp(raw, lamp, maxOf(l.lock * l.reach, l.tile, if (l.reach < .5f) l.lock else 0f).coerceIn(0f, 1f))
-    p.angle = upright(l); p.trail = l.trail
+    val metal = l.finish == Finish.METAL
+    p.metal = if (metal) 1f - l.tile.coerceIn(0f, 1f) else 0f
+    p.polish = l.polish; p.facing = (l.lock * l.reach).coerceIn(0f, 1f)
+    // Facing the car stains the glaze red. Metal stays metal: its red is only what it mirrors of the lamp.
+    val stain = if (metal) l.tile else maxOf(l.lock * l.reach, l.tile, if (l.reach < .5f) l.lock else 0f)
+    val made = lerp(raw, lamp, stain.coerceIn(0f, 1f))
+    p.angle = upright(l)
     p.arrow = l.arrow.coerceAtLeast(0f); p.drop = l.drop.coerceAtLeast(0f); p.dot = l.dot.coerceAtLeast(0f); p.tile = l.tile.coerceAtLeast(0f)
-    p.bank = l.bank; p.nod = l.nod
-    p.leanX = (l.leanX * 1.5f).coerceIn(-.42f, .42f); p.leanY = (l.leanY * 1.5f).coerceIn(-.42f, .42f)
+    // Ceramic is hard. It bends, rolls and nods far less than the other finishes, unless told otherwise.
+    val soft = when (l.bend) { Bend.FIRM -> .3f; Bend.LOOSE -> 1f; Bend.USUAL -> if (l.finish == Finish.CERAMIC) .3f else 1f }
+    p.trail = l.trail * soft; p.bank = l.bank * soft * l.weight; p.nod = l.nod * soft * l.weight
+    val give = 1.5f * l.sway
+    p.leanX = (l.leanX * give).coerceIn(-.42f, .42f); p.leanY = (l.leanY * give).coerceIn(-.42f, .42f)
     p.room.set(l.heading, l.upX, l.upY, l.upZ)
     p.lampAngle = l.lamp; p.lamp = l.light * (1 - l.haze * .5f); p.lampReach = l.reach.coerceIn(0f, 1f)
     p.r = l.tint.red; p.g = l.tint.green; p.b = l.tint.blue

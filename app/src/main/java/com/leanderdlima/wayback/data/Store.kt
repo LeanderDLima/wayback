@@ -72,15 +72,28 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         db.execSQL("DELETE FROM sqlite_sequence")
     }
 
-    /** Adds records that are not here yet. Returns how many were new. */
-    fun merge(incoming: List<Spot>): Int = tx { db ->
+    /**
+     * Adds what is not here yet, all of it or nothing. Returns how many records were new. Garages and cars have other
+     * numbers on this phone than in the file, so every record is tied to them again. [photo] turns a picture's name in
+     * the file into its name here, and is only asked about records that are new.
+     */
+    fun merge(c: Archive.Contents, photo: (String) -> String? = { null }): Int = tx { db ->
+        val here = sites().associate { it.name to it.id }
+        val garages = c.sites.associate { it.id to (here[it.name] ?: save(it.copy(id = 0))) }
+        val mine = vehicles().associate { (it.name to it.plate) to it.id }
+        val cars = c.vehicles.associate { it.id to (mine[it.name to it.plate] ?: save(it.copy(id = 0))) }
+        val places = pins().map { Triple(it.name, it.lat, it.lon) }.toSet()
+        c.pins.filter { Triple(it.name, it.lat, it.lon) !in places }.forEach { save(it) }
         val known = all().map { Triple(it.created, it.lat, it.lon) }.toHashSet()
-        incoming.sortedBy { it.created }.count { s ->
+        c.spots.sortedBy { it.created }.count { s ->
             known.add(Triple(s.created, s.lat, s.lon)).also { fresh ->
-                if (fresh) db.insertOrThrow("spot", null, s.copy(active = false).values())
+                if (fresh) db.insertOrThrow("spot", null, s.copy(active = false, site = s.site?.let(garages::get), vehicle = s.vehicle?.let(cars::get), photo = s.photo?.let(photo)).values())
             }
         }
     }
+
+    /** Just records, with no garages or cars of their own. */
+    fun merge(spots: List<Spot>): Int = merge(Archive.Contents(spots, emptyList(), emptyList()))
 
     // ---- garages and vehicles ----
 

@@ -15,10 +15,10 @@ For picking WAYBACK up in a new chat. Read this first, then only the files the t
 **Where things are**
 - `WaybackModel.kt` state. `ui/MainScreen.kt` the one screen (modes EMPTY = compass, RECORDING, RETURN, PLACE). `ui/Pages.kt`, `ui/Places.kt` the sheets. `ui/Gauge.kt` a small picture for each sensor reading.
 - `dial/` drawing: `Motion` (movement), `Solid` (3D arrow and tile), `CarShape` (car), `Light` and `Glass` (shaders).
-- `notify/Watch.kt` notifications and alarms, `notify/Pictures.kt` notification images and the park card.
+- `notify/Watch.kt` notifications and alarms, `notify/Pictures.kt` the park card.
 
 **Build and check**
-- `./gradlew :app:testStableDebugUnitTest -Proborazzi.test.record=true` puts screenshots in `app/build/shots`. Add `-Plive --tests '*LiveTest*'` for the Android 16 notification.
+- `./gradlew :app:testStableDebugUnitTest -Proborazzi.test.record=true` puts screenshots in `app/build/shots`.
 - Version is in `VERSION`. Changes go in `CHANGELOG.md`.
 - Website: commit, then push the `site/` tree to `gh-pages` with an empty `.nojekyll`.
 
@@ -26,4 +26,17 @@ For picking WAYBACK up in a new chat. Read this first, then only the files the t
 
 **Left out on purpose.** Sign scanning (the good offline text readers are closed source or many times the size of the app) and a watch app (a separate project).
 
-**Not yet confirmed on a real phone.** Live Update in the Now Bar, haptic strength, glass light, barometer floors, car Bluetooth, widget, night red brightness.
+**Not yet confirmed on a real phone.** Haptic strength, glass light, barometer floors, car Bluetooth, widget.
+
+## Where things stand (22 December 2026)
+
+**In progress.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1), `modern` into `main`. `main` is still 2.1.0. None of it has been tried on a phone. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
+
+**In the pull request.** Export is a zip with photos, and records keep their garage and car (`data/Archive.kt`, `Store.merge`). Advanced settings (arrow bend, tip, metal glint, how long the lock screen guides). Notifications asked with location. The live notification and everything for the Now Bar removed, at Leander's request: it never showed on their S26 Ultra. Don't bring it back unasked. The parking reminder stays. First-open card as a ticket. Firmer ceramic, calmer car tile, metal that stays silver and mirrors the car's light. The picked parking time stays lit. Night red removed.
+
+**Waiting on Leander.**
+- Feedback on the look and feel changes.
+
+**Ideas offered, not built, not yet agreed.** A softer sun that warms near the horizon, and the real moon at night. "Dim in the dark" instead of night red. Export that also keeps the reminder and which car is still parked. The arrow settling into the tile on arrival. Marking the way in to a garage. Lock screen guiding that carries on while you get closer. Other languages.
+
+**Note.** The widget stays unless Leander says to remove it. Car Bluetooth can't be tested by Leander.
