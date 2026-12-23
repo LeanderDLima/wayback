@@ -50,7 +50,7 @@ object Touch {
                     }
                     send(m, c.compose()); true
                 }
-                Build.VERSION.SDK_INT >= 29 && feel.force > .5f -> { send(m, VibrationEffect.createPredefined(if (loose > .3f) TICK else plain)); true }
+                Build.VERSION.SDK_INT >= 29 && feel.force > .5f -> { send(m, VibrationEffect.createPredefined(if (loose > .3f) VibrationEffect.EFFECT_TICK else plain)); true }
                 else -> false
             }
         }.getOrDefault(false)
