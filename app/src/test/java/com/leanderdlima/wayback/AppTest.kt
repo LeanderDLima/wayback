@@ -534,6 +534,43 @@ class AppTest {
         ui.runOnUiThread { vm.found() }; pass(200); assertTrue(vm.notice!!, vm.notice!!.contains("Parking came to about 30 AED"))
     }
 
+    @Test fun `taking the position again can be undone, and the record stays`() {
+        find(); val was = vm.active!!
+        ui.runOnUiThread { vm.retake(was.id) }; gps(carLat - metresNorth(95.0), carLon); pass(300); assertNotEquals(was.lat!!, vm.active!!.lat!!, 1e-6)
+        ui.runOnUiThread { vm.discardCapture() }; pass(300); assertEquals(was, store().all().first { it.active }); assertEquals(42, vm.spots.size)
+        ui.runOnUiThread { vm.retake(was.id); vm.delete(was.id) }; pass(300); assertNull("nothing left to record", vm.capture)
+    }
+
+    @Test fun `walking off does not close the page you are typing in`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }
+        ui.runOnUiThread { vm.open(Place.NOTES, vm.active!!.id) }; pass(700); repeat(20) { gps(carLat + metresNorth(90.0), carLon); pass(900) }
+        assertNull(vm.capture); assertEquals(Place.NOTES, vm.here.place)
+    }
+
+    @Test fun `asking for the car lets go of a place`() {
+        find(); ui.runOnUiThread { vm.savePin("Hotel"); vm.aimAt(vm.pins[0]) }; pass(300); assertNotNull(vm.aim)
+        send(MainActivity.RETURN, 0); assertNull(vm.aim); assertEquals("WB-042", vm.active!!.serial)
+    }
+
+    @Test fun `too far for the early warning, so it comes now, and once`() {
+        allow(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); seed()
+        val end = System.currentTimeMillis() + 20 * 60_000; val s = store().all().first { it.active }.copy(remindAt = end); Prefs(app).away = s.id to 1500
+        val w = com.leanderdlima.wayback.notify.Watch; val alarms = shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+        w.sync(app, s); assertTrue(alarms.nextScheduledAlarm!!.triggerAtMs < System.currentTimeMillis() + 10_000)
+        w.fireReminder(app, s); w.sync(app, s); assertEquals(end, alarms.nextScheduledAlarm!!.triggerAtMs)
+    }
+
+    @Test fun `more parking time, straight from the notification`() {
+        find(); val end = System.currentTimeMillis() + 5 * 60_000; ui.runOnUiThread { vm.remind(vm.active!!.id, end) }; pass(300); sees("Parking ends in", true); sees("Parking ends at", true); shot("120-ends")
+        com.leanderdlima.wayback.notify.WatchReceiver().onReceive(app, android.content.Intent(com.leanderdlima.wayback.notify.Watch.EXTEND)); pass(300)
+        assertEquals(end + 30 * 60_000, vm.active!!.remindAt)
+    }
+
+    @Test fun `turning the phone keeps what was typed`() {
+        allow(); launch(); ui.runOnUiThread { vm.open(Place.GARAGE) }; pass(900); ui.onNodeWithContentDescription("Name").performTextInput("Mall"); pass(300)
+        scenario.recreate(); pass(1200); assertEquals(Place.GARAGE, vm.here.place); sees("Mall")
+    }
+
     @Test fun `still mode`() {
         find(head = 12f, east = 80.0); shot("40-return")
         ui.runOnUiThread { vm.configure(vm.settings.copy(units = Units.IMPERIAL, movement = Movement.STILL)) }; face(12f); sees("Half right"); reads("407 ft"); shot("43-still")

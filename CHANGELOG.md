@@ -16,6 +16,15 @@
 - **The live notification and the Now Bar are gone.** They never worked reliably on a real phone. The reminder before your parking ends stays, and tells you in time to walk back.
 - **The parking time you pick stays lit**, not only "Off".
 - Night red is gone.
+- **Undo after "Take the position again" puts the old position back.** It used to delete the whole record.
+- **Pages stay open while you type.** Walking away from the car, or a slow photo, used to close them. Turning the phone no longer clears a half-filled garage or car.
+- **Asking for the car always points at the car**, also when the arrow was on the way to a place: from the widget, the tile, a notification or the log.
+- **The early parking warning is never skipped.** If you are already too far away for it, it comes at once. "I added 30 min" on it moves the end.
+- **When parking ends is on the main screen** from the moment you set it, and in the last 15 minutes it comes before any GPS message.
+- **Levels you have used at a place come first** when you park there again.
+- Number keys for prices, heights and minutes.
+- "Erase everything" also removes shared park cards and a half-taken photo. Export works with only places or garages saved.
+- Lighter while you type in a record and while the compass is running.
 
 ## 2.1.0
 

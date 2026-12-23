@@ -89,7 +89,7 @@ object Voice {
             Reason.OFF -> Alert("Location is off", "Switch it on in your phone's quick settings.", true)
             Reason.ABSENT -> Alert("No GPS here", "This device can only keep notes.", true)
             Reason.SEARCHING -> Alert("Finding you", "Indoors this may never arrive. The level is what counts.", false)
-            Reason.STALE -> Alert("Signal lost ${Readout.age(fixAgeMs ?: 0).lowercase()} ago", "Last known direction. Don't trust the arrow.", true)
+            Reason.STALE -> Alert(if ((fixAgeMs ?: 0) < 60_000) "Signal lost" else "Signal lost ${Readout.age(fixAgeMs ?: 0).lowercase()} ago", "Last known direction. Don't trust the arrow.", true)
             Reason.ESTIMATED -> Alert("No GPS, counting steps", "$steps steps since the last fix, so $m. Less sure as you walk.", true)
             Reason.INSIDE_MARGIN -> Alert("Very close, $m", "GPS can't point any finer than this. Look around.", false)
             Reason.WEAK -> Alert("Weak signal, $m", "Rough direction only. Trust the level more.", true)

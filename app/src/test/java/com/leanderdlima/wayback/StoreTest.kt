@@ -73,5 +73,7 @@ class StoreTest {
             assertThrows(junk, IllegalArgumentException::class.java) { Archive.read(junk) }
         val odd = Archive.read("""{"app":"WAYBACK","format":1,"records":[{"created":9,"lat":999,"lon":55},{"lat":1},7]}""").spots.single()
         assertFalse(odd.hasPosition)
+        val half = Archive.read("""{"app":"WAYBACK","format":1,"records":[{"created":9,"lat":25,"lon":55,"sensorLat":25}]}""").spots.single()
+        assertTrue(half.hasPosition); assertNull("half a position is none", half.sensorLat)
     }
 }

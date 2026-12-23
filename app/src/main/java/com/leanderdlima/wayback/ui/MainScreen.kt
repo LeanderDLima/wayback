@@ -287,8 +287,9 @@ private fun news(vm: WaybackModel, mode: Mode, spot: Spot?): News? {
         }
         mode == Mode.RECORDING -> when { vm.capture?.running == true -> dot("Recording", Ink.accent); spot!!.hasPosition -> News("Saved", Icon.CHECK, Ink.white); else -> dot("Notes only", Ink.accent) }
         g?.arrived == true -> News("Arrived", Icon.CHECK, Ink.good)
+        // Before the GPS alerts: in a garage there is nearly always one, and it is said under the number too.
+        left != null && left < 15 * 60_000 && (alert == null || left > -30 * 60_000) -> News(if (left > 0) "Parking ends in ${Readout.age(left + 59_000).calm()}" else "Parking ran out", Icon.WARN, Ink.unsure, true)
         alert != null -> if (!alert.grave) dot(alert.title, Ink.accent) else if (Voice.isSensor(g.reason)) News(alert.title, Icon.COMPASS, Ink.fault, true) else News(alert.title, Icon.WARN, Ink.unsure, true)
-        left != null && left < 15 * 60_000 -> News(if (left > 0) "Parking ends in ${Readout.age(left + 59_000).calm()}" else "Parking ran out", Icon.WARN, Ink.unsure, true)
         else -> null
     }
 }
@@ -476,8 +477,11 @@ private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (
     val site = vm.sites.firstOrNull { it.id == s.site }
     val known = site?.levelList().orEmpty()
     Say(if (site != null) site.name else "Which level?", side.padding(horizontal = 6.dp), size = 15, weight = 600)
-    Chips(known.ifEmpty { LEVELS }, s.garage.level, "Level", middle = known.isEmpty(), edge = 14.dp) { vm.edit(s.id, s.garage.copy(level = it)) }
-    val last = remember(vm.spots.size, s.site, s.hasPosition) { vm.spots.before(s).firstOrNull { it.garage.wall().isNotEmpty() } }
+    val visits = remember(vm.spots.size, s.site, s.hasPosition) { vm.spots.before(s) }
+    // Parked here before: the levels you used come first.
+    val usual = visits.map { it.garage.level }.filter { it.isNotBlank() }.distinct().take(3)
+    Chips(known.ifEmpty { (usual + LEVELS).distinct() }, s.garage.level, "Level", middle = known.isEmpty() && usual.isEmpty(), edge = 14.dp) { vm.edit(s.id, s.garage.copy(level = it)) }
+    val last = visits.firstOrNull { it.garage.wall().isNotEmpty() }
     if (last != null) Say("Last time here: ${last.garage.wall()}, ${stamp(last.created).substringBefore(',')}", side.padding(horizontal = 6.dp), size = 14, color = Ink.soft, lines = 1)
     Tight(vm, s, side.padding(horizontal = 6.dp))
     if (vm.gps == GpsState.NO_PERMISSION || vm.gps == GpsState.APPROXIMATE) Pill("Allow precise location", onAllow, side.fillMaxWidth(), height = 46.dp)
@@ -523,7 +527,8 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
             Column(Modifier.weight(1f)) { Say("Add the level", size = 17, weight = 600); Say("In case GPS can't help you later", size = 14, color = Ink.faint) }
             Glyph(Icon.NEXT, Ink.faint, 20.dp)
         }
-        val notes = listOfNotNull(s.garage.entrance.takeIf { it.isNotBlank() }?.let { "${it.named()} entrance" }, s.garage.notes.takeIf { it.isNotBlank() }).joinToString(". ")
+        val ends = s.remindAt?.let { "Parking ${if (it > vm.wallNow) "ends" else "ended"} at ${vm.clock(it)}" }
+        val notes = listOfNotNull(ends, s.garage.entrance.takeIf { it.isNotBlank() }?.let { "${it.named()} entrance" }, s.garage.notes.takeIf { it.isNotBlank() }).joinToString(". ")
         if (s.photo != null && here && small) Photo(vm.photos, s.photo, 900, Modifier.padding(top = 10.dp).fillMaxWidth().height(if (small) 90.dp else 130.dp).press(depth = .98f, label = "See the photo") { vm.open(Place.PHOTO, s.id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(19.dp)))
         if (!(small && s.photo == null) && (notes.isNotEmpty() || s.photo != null && !here)) Row(Modifier.fillMaxWidth().padding(start = 6.dp, top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Say(notes, Modifier.weight(1f), size = 14, color = Ink.soft, lines = 2)

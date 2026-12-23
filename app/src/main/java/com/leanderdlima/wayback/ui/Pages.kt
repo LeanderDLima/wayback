@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -168,7 +169,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
     val s = vm.spot(id)
     if (s == null) { LaunchedEffect(Unit) { if (vm.here.id == id) vm.back() }; return }
     Page(foot = {
-        if (s.active) Pill("Way back", vm::home, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp)
+        if (s.active) Pill("Way back", vm::toCar, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp)
         else if (vm.active == null) Pill("Point me there", { vm.setDestination(id) }, Modifier.fillMaxWidth(), Tone.ACCENT, 56.dp)
         else HoldPill("Point me there instead", { vm.setDestination(id) }, Modifier.fillMaxWidth(), holding = "Hold to replace ${vm.active!!.serial}", height = 56.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -258,7 +259,7 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
             Tight(vm, spot, Modifier.padding(top = 12.dp, start = 4.dp))
         }
         if (spot.active) {
-            Say("Parking ends" + (spot.remindAt?.let { " at ${stamp(it).takeLast(5)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
+            Say("Parking ends" + (spot.remindAt?.let { " at ${vm.clock(it)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
             val times = listOf("Off" to 0L, "30 min" to 30L, "1 h" to 60L, "2 h" to 120L, "3 h" to 180L, "4 h" to 240L, "6 h" to 360L, "8 h" to 480L)
             Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else times.firstOrNull { it.second == vm.endPick(spot)?.toLong() }?.first.orEmpty(), "Reminder") { pick ->
                 val min = times.firstOrNull { it.first == pick }?.second ?: 0
@@ -286,7 +287,7 @@ private fun Money(vm: WaybackModel, spot: Spot) {
     var money by remember { mutableStateOf(vm.settings.currency) }
     Group("What it costs", (vm.cost(spot)?.let { "${it.replaceFirstChar { c -> c.uppercase() }} so far. " } ?: "") + if (site != null) "Kept with ${site.name}, for next time too. Every hour you start counts." else "Every hour you start counts. Save the garage and it's remembered for next time.") {
         Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
-            Entry("Per hour", price, "10", Modifier.weight(1f), max = 8) { price = it; vm.setRate(spot, com.leanderdlima.wayback.data.Cost.parse(it)) }
+            Entry("Per hour", price, "10", Modifier.weight(1f), max = 8, number = true) { price = it; vm.setRate(spot, com.leanderdlima.wayback.data.Cost.parse(it)) }
             Entry("Currency", money, "AED", Modifier.weight(1f), max = 6) { money = it; vm.configure(vm.settings.copy(currency = it.trim())) }
         }
     }
@@ -305,16 +306,26 @@ fun PhotoPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit) {
     }
 }
 
+/** What was typed has to outlive turning the phone. */
+private val siteSaver = listSaver<Site, Any?>(
+    { listOf(it.id, it.name, it.levels, it.doors, it.clearanceCm, it.notes, it.lat, it.lon, it.rate, it.freeMin) },
+    { Site(it[0] as Long, it[1] as String, it[2] as String, it[3] as String, it[4] as Int?, it[5] as String, it[6] as Double?, it[7] as Double?, it[8] as Double?, it[9] as Int?) },
+)
+private val carSaver = listSaver<Vehicle?, Any?>(
+    { v -> if (v == null) emptyList() else listOf(v.id, v.name, v.plate, v.heightCm, v.bluetooth, v.bluetoothName) },
+    { Vehicle(it[0] as Long, it[1] as String, it[2] as String, it[3] as Int?, it[4] as String?, it[5] as String?) },
+)
+
 /** A positive [id] edits a garage, zero starts an empty one, and a negative one starts from that parking record. */
 @Composable
 fun GaragePage(vm: WaybackModel, id: Long) {
     val from = if (id < 0) vm.spot(-id) else null
-    var s by remember(id) {
+    var s by rememberSaveable(id, stateSaver = siteSaver) {
         mutableStateOf(vm.sites.firstOrNull { it.id == id } ?: Site(name = "", levels = from?.garage?.level.orEmpty(), doors = from?.garage?.entrance.orEmpty(), lat = from?.lat, lon = from?.lon))
     }
-    var price by remember(id) { mutableStateOf(s.rate?.let { com.leanderdlima.wayback.data.Cost.text(it, "").trim() }.orEmpty()) }
-    var free by remember(id) { mutableStateOf(s.freeMin?.toString().orEmpty()) }
-    var height by remember(id) { mutableStateOf(s.clearanceCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty()) }
+    var price by rememberSaveable(id) { mutableStateOf(s.rate?.let { com.leanderdlima.wayback.data.Cost.text(it, "").trim() }.orEmpty()) }
+    var free by rememberSaveable(id) { mutableStateOf(s.freeMin?.toString().orEmpty()) }
+    var height by rememberSaveable(id) { mutableStateOf(s.clearanceCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty()) }
     Page(foot = {
         Pill("Save garage", {
             val key = vm.saveSite(s.copy(name = s.name.trim(), clearanceCm = Clearance.parse(height), rate = com.leanderdlima.wayback.data.Cost.parse(price), freeMin = free.trim().toIntOrNull()?.takeIf { it in 1..1440 }))
@@ -326,11 +337,11 @@ fun GaragePage(vm: WaybackModel, id: Long) {
             Entry("Name", s.name, "Dubai Mall, cinema side", caps = false, max = Limits.NAME) { s = s.copy(name = it) }
             Entry("Levels, in lift order", s.levels, "P3, P2, P1, G", max = 120) { s = s.copy(levels = it) }
             Entry("Entrances", s.doors, "Cinema, Fashion Avenue", caps = false, max = 120) { s = s.copy(doors = it) }
-            Entry("Height limit in metres", height, "2.10", max = 6) { height = it }
+            Entry("Height limit in metres", height, "2.10", max = 6, number = true) { height = it }
             if (height.isNotBlank() && Clearance.parse(height) == null) Say("That isn't a height.", size = 14, color = Ink.alarm)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Entry("${vm.settings.currency} per hour".trim(), price, "10", Modifier.weight(1f), caps = false, max = 8) { price = it }
-                Entry("Free minutes", free, "0", Modifier.weight(1f), max = 4) { free = it }
+                Entry("${vm.settings.currency} per hour".trim(), price, "10", Modifier.weight(1f), caps = false, max = 8, number = true) { price = it }
+                Entry("Free minutes", free, "0", Modifier.weight(1f), max = 4, number = true) { free = it }
             }
             Entry("Notes", s.notes, "Validate the ticket at the desk", notes = true) { s = s.copy(notes = it) }
             Hint(if (s.lat != null) "Recognised within 400 m of ${Readout.lat(s.lat!!)}, ${Readout.lon(s.lon!!)}." else "No position yet, so you pick it by hand.")
@@ -435,9 +446,9 @@ fun MovePage(vm: WaybackModel, id: Long) {
     val baseLat = spot.sensorLat ?: spot.lat!!
     val baseLon = spot.sensorLon ?: spot.lon!!
     val kx = Estimator.METRES * cos(Math.toRadians(baseLat))
-    var east by remember { mutableDoubleStateOf((spot.lon!! - baseLon) * kx) }
-    var north by remember { mutableDoubleStateOf((spot.lat!! - baseLat) * Estimator.METRES) }
-    var zoom by remember { mutableIntStateOf(1) }
+    var east by rememberSaveable { mutableDoubleStateOf((spot.lon!! - baseLon) * kx) }
+    var north by rememberSaveable { mutableDoubleStateOf((spot.lat!! - baseLat) * Estimator.METRES) }
+    var zoom by rememberSaveable { mutableIntStateOf(1) }
     val across = listOf(20f, 50f, 120f)[zoom]
     val lat = baseLat + north / Estimator.METRES
     val lon = baseLon + east / kx
@@ -518,8 +529,8 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
-        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export holds everything, your photos and settings too. Anyone who has the file can see where you parked.") {
-            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") } }
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} ${if (vm.spots.size == 1) "record" else "records"}, on this phone only. An export holds everything, your photos and settings too. Anyone who has the file can see where you parked.") {
+            if (vm.spots.isNotEmpty() || vm.pins.isNotEmpty() || vm.sites.isNotEmpty() || vm.vehicles.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") } }
             LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream", "text/plain")) } }
         }
         HoldPill("Erase everything", vm::eraseEverything, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold to erase", danger = true)
@@ -860,8 +871,8 @@ private fun Vehicles(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
     var pick by remember { mutableStateOf<List<CarLink.Device>?>(null) }
     val show = { onNotify { pick = CarLink.paired(context) } }
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) show() else pick = emptyList() }
-    var draft by remember { mutableStateOf<Vehicle?>(null) }
-    var height by remember { mutableStateOf("") }
+    var draft by rememberSaveable(stateSaver = carSaver) { mutableStateOf<Vehicle?>(null) }
+    var height by rememberSaveable { mutableStateOf("") }
     fun edit(v: Vehicle) { draft = v; pick = null; height = v.heightCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty() }
     Group("Cars", "Link a car's Bluetooth and WAYBACK asks \"Parked here?\" when you switch it off. It never saves by itself. With its height, and the garage's, it also warns you when it's tight.") {
         vm.vehicles.forEach { v -> LinkRow(v.name, listOfNotNull(v.plate.ifBlank { null }, v.bluetoothName?.let { "Linked" }, v.heightCm?.let { Clearance.metres(it).calm() }).joinToString(", ")) { edit(v) } }
@@ -871,7 +882,7 @@ private fun Vehicles(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
             Entry("Name", d.name, "The white one", caps = false, max = Limits.NAME) { draft = d.copy(name = it) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Entry("Plate", d.plate, "Optional", Modifier.weight(1f)) { draft = d.copy(plate = it) }
-                Entry("Height in metres", height, "1.65", Modifier.weight(1f), max = 6) { height = it }
+                Entry("Height in metres", height, "1.65", Modifier.weight(1f), max = 6, number = true) { height = it }
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.fill)) {
                 val found = pick

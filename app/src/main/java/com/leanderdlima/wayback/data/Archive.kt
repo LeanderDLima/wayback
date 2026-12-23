@@ -105,6 +105,9 @@ object Archive {
         val lat = num("lat")?.takeIf { it in -90.0..90.0 }
         val lon = num("lon")?.takeIf { it in -180.0..180.0 }
         val placed = lat != null && lon != null
+        val gpsLat = num("sensorLat")?.takeIf { it in -90.0..90.0 }
+        val gpsLon = num("sensorLon")?.takeIf { it in -180.0..180.0 }
+        val moved = placed && gpsLat != null && gpsLon != null
         fun text(n: String, max: Int = Limits.FIELD) = optString(n).take(max)
         return Spot(
             created = created,
@@ -113,7 +116,7 @@ object Archive {
             fixTime = num("fixTime")?.toLong(),
             source = if (placed) runCatching { Source.valueOf(optString("source")) }.getOrDefault(Source.GPS) else Source.NONE,
             mock = optBoolean("mock"), readings = optInt("readings"),
-            sensorLat = num("sensorLat"), sensorLon = num("sensorLon"), heading = num("heading")?.toFloat(), foundAt = num("foundAt")?.toLong(), rate = num("rate")?.takeIf { it > 0 && it < 100_000 },
+            sensorLat = gpsLat.takeIf { moved }, sensorLon = gpsLon.takeIf { moved }, heading = num("heading")?.toFloat(), foundAt = num("foundAt")?.toLong(), rate = num("rate")?.takeIf { it > 0 && it < 100_000 },
             site = optLong("garage").takeIf { it > 0 }, vehicle = optLong("vehicle").takeIf { it > 0 }, photo = optString("photo").takeIf(PHOTO_NAME::matches),
             garage = Garage(
                 text("level"), text("zone"), text("row"), text("pillar"), text("slot"),

@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.leanderdlima.wayback.data.Limits
@@ -80,7 +81,7 @@ fun Pick(name: String, value: String, options: List<String>, middle: Boolean = f
 @Composable
 fun Entry(
     name: String, value: String, hint: String, modifier: Modifier = Modifier,
-    notes: Boolean = false, caps: Boolean = !notes, max: Int = if (notes) Limits.NOTES else Limits.FIELD, onChange: (String) -> Unit,
+    notes: Boolean = false, caps: Boolean = !notes, max: Int = if (notes) Limits.NOTES else Limits.FIELD, number: Boolean = false, onChange: (String) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -95,7 +96,8 @@ fun Entry(
             singleLine = !notes, textStyle = style, interactionSource = source, cursorBrush = SolidColor(Ink.accent),
             keyboardOptions = KeyboardOptions(
                 capitalization = if (caps) KeyboardCapitalization.Characters else KeyboardCapitalization.Sentences,
-                autoCorrectEnabled = notes, imeAction = if (notes) ImeAction.Default else ImeAction.Next,
+                autoCorrectEnabled = notes, keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text,
+                imeAction = if (notes) ImeAction.Default else if (number) ImeAction.Done else ImeAction.Next,
             ),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             decorationBox = { field ->

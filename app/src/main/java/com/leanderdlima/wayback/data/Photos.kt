@@ -56,6 +56,8 @@ class Photos(private val c: Context) {
         return "in-${java.util.UUID.randomUUID()}.jpg".also { f.copyTo(File(dir, it)) }
     }
 
+    fun clear() { runCatching { dir.deleteRecursively() } }
+
     /** Deletes pictures whose record is gone. */
     fun sweep(keep: Set<String>) { runCatching { dir.listFiles()?.forEach { if (it.name !in keep && it.name != "draft.jpg") it.delete() } } }
 }

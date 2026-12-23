@@ -191,6 +191,11 @@ class Prefs(context: Context) {
         get() = p.getLong("end_at", 0).takeIf { it > 0 }?.let { it to p.getInt("end_min", 0) }
         set(v) = p.edit().putLong("end_at", v?.first ?: 0).putInt("end_min", v?.second ?: 0).apply()
 
+    /** The parking end you have been told about already, so the early warning comes once. */
+    var warned: Long
+        get() = p.getLong("warned_end", 0)
+        set(v) = p.edit().putLong("warned_end", v).apply()
+
     data class Ground(val spot: Long, val hpa: Float, val at: Long)
 
     fun erase() = p.edit().clear().apply()

@@ -26,6 +26,8 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Guide by touch with a poor signal feels clearly softer than with a good one, but you can still feel it.
 - [ ] Park. The ticket prints above the glass, can be read, and never gets in the way of the buttons.
 - [ ] Turn fast and stop. It must not overshoot the car.
+- [ ] Hold "Take the position again", then Undo: the record is still there, with its old position.
+- [ ] Set a parking end. The time shows on the main screen, and "I added 30 min" on the warning moves it.
 - [ ] Settings > Guide by touch, then find the car without looking at the screen.
 
 ## Outside, with WAYBACK

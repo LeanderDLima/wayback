@@ -86,7 +86,7 @@ fun PlacesPage(vm: WaybackModel) {
 fun PlacePage(vm: WaybackModel, id: Long) {
     val p = if (id == 0L) vm.offered else vm.pins.firstOrNull { it.id == id }
     if (p == null) { LaunchedEffect(Unit) { if (vm.here.place == Place.PLACE) vm.back() }; return }
-    var name by remember(id) { mutableStateOf(p.name) }
+    var name by rememberSaveable(id) { mutableStateOf(p.name) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 30.dp), Arrangement.spacedBy(12.dp)) {
         if (id == 0L) Say("Somebody shared a place with you", Modifier.padding(top = 12.dp, start = 4.dp), size = 20, weight = 600)
         Entry("Name", name, "Hotel", Modifier.padding(top = 6.dp), caps = false, max = Limits.NAME) { name = it; if (id != 0L && it.isNotBlank()) vm.rename(p, it.trim()) }
