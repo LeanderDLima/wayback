@@ -233,6 +233,26 @@ class AppTest {
         Prefs(app).unpack(mapOf("guide_min" to "9999", "bend" to "RUBBER")); Prefs(app).load().let { assertEquals("nonsense is ignored", 40, it.guideMin); assertEquals(Bend.USUAL, it.bend) }
     }
 
+    @Test fun `at night the light is the moon`() {
+        // Wherever on earth it is high in a dark sky right now. Around a new moon there is no such place.
+        val now = System.currentTimeMillis()
+        val lon = (-180 until 180 step 5).map { it.toDouble() }.filter { Sky.moonlit(Sun.at(10.0, it, now), Moon.at(10.0, it, now)) }.maxByOrNull { Moon.at(10.0, it, now).height }
+        org.junit.Assume.assumeTrue(lon != null && Moon.at(10.0, lon, now).height > 6)
+        allow(); launch(); repeat(3) { gps(10.0, lon!!); face(310f, ms = 500) }
+        val m = vm.moon!!; assertTrue(Sky.moonlit(vm.sun, m)); face(Geo.norm360(m.bearing - 40)); says("Moon"); shot("92-moon")
+        ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.OFF)) }; face(Geo.norm360(m.bearing - 40)); shot("92-moon-off")
+    }
+
+    @Test fun `a ticket prints when you park and goes away again`() {
+        allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-ticket"); pass(3000); shot("93-ticket-gone")
+        chip("Level B2"); assertEquals("B2", vm.active!!.garage.level)
+    }
+
+    @Test fun `the arrow lands on the tile`() {
+        find(head = 0f, dist = 30.0, east = 0.0); repeat(60) { if (!vm.guidance!!.arrived) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 100) } }; assertTrue(vm.guidance!!.arrived)
+        for (i in 1..5) { pass(200); shot("94-landing-$i") }
+    }
+
     @Test fun `the air is remembered and its trend is told`() {
         allow(); val now = System.currentTimeMillis()
         Prefs(app).air = (0..60).filter { it !in 22..34 }.map { Air.Sample(now - (61 - it) * 15 * 60_000L, 1014f - (it - 40).coerceAtLeast(0) * .25f + (it % 3) * .1f, 12f) }

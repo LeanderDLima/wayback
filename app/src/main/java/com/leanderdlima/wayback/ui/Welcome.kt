@@ -65,6 +65,11 @@ fun Welcome(onAllow: () -> Unit, onLater: () -> Unit) {
     }
 }
 
+@Composable
+fun Perforation() = Canvas(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp)) {
+    drawLine(Ink.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+}
+
 /** A stub torn along its perforation. The red dot is the car, as everywhere else. */
 @Composable
 private fun Ticket() = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink.fill).padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -72,9 +77,7 @@ private fun Ticket() = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20
         BasicText("WB-000", style = pixel(13, Ink.soft))
         Box(Modifier.size(7.dp).background(Ink.accent, CircleShape))
     }
-    Canvas(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp)) {
-        drawLine(Ink.line, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-    }
+    Perforation()
     Voice.ticket.forEach { (name, terms) ->
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 4.dp)) {
             BasicText(name.uppercase(), style = pixel(11, Ink.faint))

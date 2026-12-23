@@ -142,8 +142,9 @@ object Voice {
     fun lean(t: Int) = Reading("Tilt", tilt(t).replaceFirstChar { it.uppercase() })
     fun heading(c: Int) = Reading("Facing", "$c°", com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat()))
 
-    /** With nothing parked the big number is the heading, so this corner has the sun. At night, which north it is. */
+    /** With nothing parked the big number is the heading, so this corner has the sun, or the moon at night. With neither, which north it is. */
     private fun sky(vm: WaybackModel) = vm.sun?.takeIf { it.height > -.8f }?.let { s -> (Math.round(vm.onDial(s.bearing)) % 360).let { Reading("Sun", "$it°", com.leanderdlima.wayback.core.Geo.cardinal(it.toFloat())) } }
+        ?: vm.moon?.takeIf { com.leanderdlima.wayback.core.Sky.moonlit(vm.sun, it) }?.let { m -> (Math.round(vm.onDial(m.bearing)) % 360).let { Reading("Moon", "$it°", com.leanderdlima.wayback.core.Geo.cardinal(it.toFloat())) } }
         ?: Reading("North", if (vm.declination != null && vm.settings.north == com.leanderdlima.wayback.data.North.TRUE) "True" else "Magnetic")
 
     /** "Your car is about 6 m below you." [c] is how far you are above it. */

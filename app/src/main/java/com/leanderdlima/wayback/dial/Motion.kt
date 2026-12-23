@@ -20,6 +20,7 @@ import com.leanderdlima.wayback.core.Follower
 import com.leanderdlima.wayback.core.Geo
 import com.leanderdlima.wayback.core.GpsState
 import com.leanderdlima.wayback.core.Guide
+import com.leanderdlima.wayback.core.Sky
 import com.leanderdlima.wayback.core.Spring
 import com.leanderdlima.wayback.data.Bend
 import com.leanderdlima.wayback.data.Finish
@@ -43,8 +44,10 @@ class Look {
     var lamp = 0f
     /** 1 when the light is the car's, 0 when it is the sun's. And the colour that gives. */
     var car = 1f; var tint = Ink.accent
-    /** The light is the sun and not something to walk to. */
+    /** The light is in the sky, the sun or the moon, and not something to walk to. */
     var sun = 0f
+    /** 1 when that light is the moon. How much of its face is lit, and where its bright edge is, degrees from its top. */
+    var moon = 0f; var lit = 1f; var limb = 0f
     /** A course held on the compass: how much of its mark shows, and where. */
     var way = 0f; var wayAngle = 0f
     /** How far the arrow's tail is behind its tip, degrees. */
@@ -108,6 +111,8 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
     var metres by mutableIntStateOf(0); private set
     /** One of eight winds you are facing, 0 for north. */
     var wind by mutableIntStateOf(0); private set
+    /** The arrow has come down on the tile and the ring is shut. What you feel on arriving waits for this. */
+    var landed by mutableStateOf(false); private set
     /** Whole degrees off level, 0 flat to 180 face down. Null without the sensors. */
     var tilt by mutableStateOf<Int?>(null); private set
     /** Whole degrees on the dial. Null without a compass. */
@@ -153,6 +158,9 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
     private var phase: Capture.Phase? = null
     private var wasAligned = false
     private var wasThere = false
+    /** Seconds since you got there. */
+    private var landing = 0f
+    private var glow = Color.White
     private var lost = false
 
     var systemStill = false
@@ -263,8 +271,17 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
 
         if (l.hasHeading && abs(Geo.delta(wind * 45f, l.heading)) > 25f) wind = Math.floorMod((l.heading / 45f).roundToInt(), 8)
         if (held != null) l.wayAngle = Geo.norm360(held - shown)
-        val sun = vm.sun?.takeIf { compass && vm.settings.sun != SunLight.OFF && l.hasHeading && it.height > -.8f }
-        if (sun != null) l.lamp = Geo.norm360(sun.bearing - shown) else if (!compass) l.lamp = l.angle
+        // The sky's own light, while there is no car to show. The sun fades out before the moon fades in, so the one lamp can be both.
+        val open = compass && vm.settings.sun != SunLight.OFF && l.hasHeading
+        val sun = vm.sun?.takeIf { open && Sky.sun(it.height) > 0f }
+        val moon = vm.moon?.takeIf { open && Sky.moonlit(vm.sun, it) }
+        val sky = if (sun != null) Sky.sun(sun.height) else if (moon != null) Sky.moon(moon.height) else 0f
+        if (sun != null) {
+            l.lamp = Geo.norm360(sun.bearing - shown); l.moon = 0f
+            glow = if (vm.settings.sun == SunLight.YELLOW) mix(Ink.ember, Ink.sun, Sky.high(sun.height)) else Color.White
+        } else if (moon != null) {
+            l.lamp = Geo.norm360(moon.bearing - shown); l.moon = 1f; l.lit = moon.lit; l.limb = moon.limb; glow = Ink.moon
+        } else if (!compass) l.lamp = l.angle
 
         g?.distance?.let { d ->
             val v = if (calm) d.toFloat() else distance.step(d.toFloat(), dt)
@@ -301,13 +318,17 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         val conf = g?.confidence
         val showArrow = pointing && !g.arrived && conf != Confidence.NONE
         val near = if (showArrow && g.distance != null) (1f - ((g.distance.toFloat() - 14f) / 36f)).coerceIn(0f, 1f) else 0f
-        val showTile = c != null || (vm.active != null && !pin && !showArrow && !(pointing && conf == Confidence.NONE && !g.arrived))
+        // Arriving takes a moment: the arrow lifts, the ring closes, and it comes down as the tile just as the ring shuts.
+        val there = g?.arrived == true && c == null
+        if (!there) landing = 0f else if (calm) landing = LAND else if (landing < LAND) { landing = (landing + dt).coerceAtMost(LAND); moving = true }
+        val aloft = there && landing < DROP
+        val showTile = !aloft && (c != null || vm.active != null && !pin && !showArrow && !(pointing && conf == Confidence.NONE && !g.arrived))
         l.arrow = arrow.go(if (showArrow) 1f - near else if (compass) 1f else 0f)
-        l.drop = drop.go(if (showArrow) near else 0f)
+        l.drop = drop.go(if (showArrow) near else if (aloft) 1f else 0f)
         l.tile = tile.go(if (showTile) 1f else 0f)
-        l.dot = dot.go(if (!showArrow && !showTile && !compass) 1f else 0f)
+        l.dot = dot.go(if (!showArrow && !showTile && !compass && !aloft) 1f else 0f)
         l.lock = lock.go(if (aligned && !compass && !pin || showTile && c == null && g?.arrived == true) 1f else if (c != null) 1f else 0f)
-        l.size = size.go(when { showArrow || compass -> if (aligned) 1.07f else 1f; g?.arrived == true -> 1.1f; else -> .86f })
+        l.size = size.go(when { aloft -> 1.22f; showArrow || compass -> if (aligned) 1.07f else 1f; g?.arrived == true -> 1.1f; else -> .86f })
         l.push = push.go(0f)
         if (dt > 0f) {
             val v = if (goal != null && !lastAngle.isNaN()) (Geo.delta(lastAngle, l.angle) / dt).coerceIn(-500f, 500f) else 0f
@@ -329,16 +350,22 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
             pointing -> when (conf) { Confidence.SOLID -> if (aligned) 1f else .72f; Confidence.ROUGH -> .55f; else -> .26f }
             vm.active != null -> .5f
             // A low sun rakes across the glass softly, a high one is bright.
-            sun != null -> .34f + .26f * (sun.height / 40f).coerceIn(0f, 1f)
+            sun != null -> sky * (.34f + .26f * (sun.height / 40f).coerceIn(0f, 1f))
+            // A full moon lights the glass. A thin one hardly does.
+            moon != null -> sky * (.08f + .24f * moon.lit)
             else -> 0f
         })
-        l.spread = spread.go(when { inCentre -> .40f; pointing -> when (conf) { Confidence.SOLID -> .27f; Confidence.ROUGH -> .34f; else -> .36f }; else -> .34f })
-        l.home = home.go(if (g?.arrived == true && c == null) 1f else 0f)
-        l.reach = reach.go(if (pointing && !g.arrived || sun != null) 1f else 0f)
-        l.beacon = beacon.go(if (pointing && !g.arrived || sun != null) 1f else 0f)
+        l.spread = spread.go(when { inCentre -> .40f; pointing -> when (conf) { Confidence.SOLID -> .27f; Confidence.ROUGH -> .34f; else -> .36f }; sun != null -> .34f + .10f * (1 - Sky.high(sun.height)); else -> .34f })
+        l.home = if (there && !calm) {
+            // On the clock and not on a spring, so it shuts at the moment you feel it.
+            val t = landing / LAND
+            home.snap(maxOf(home.value, t * t * (3 - 2 * t))); home.value
+        } else home.go(if (there) 1f else 0f)
+        l.reach = reach.go(if (pointing && !g.arrived || sky > 0f) 1f else 0f)
+        l.beacon = beacon.go(if (pointing && !g.arrived) 1f else sky)
         l.car = car.go(if (vm.active == null && c == null || pin) 0f else 1f).coerceIn(0f, 1f)
-        l.sun = day.go(if (sun != null) 1f else 0f)
-        l.tint = if (l.car > .999f) Ink.accent else mix(if (vm.settings.sun == SunLight.YELLOW) mix(Color.White, Ink.sun, l.sun.coerceIn(0f, 1f)) else Color.White, Ink.accent, l.car)
+        l.sun = day.go(if (sky > 0f) 1f else 0f)
+        l.tint = if (l.car > .999f) Ink.accent else mix(mix(Color.White, glow, l.sun.coerceIn(0f, 1f)), Ink.accent, l.car)
         l.way = way.go(if (held != null) 1f else 0f)
         val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (vm.active == null && !compass) vm.fix?.accuracy else null
         l.halo = halo.go(acc?.let { .30f + .52f * kotlin.math.sqrt(it.coerceIn(0f, 60f) / 60f) } ?: 0f)
@@ -348,10 +375,11 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
             if (c != null && phase == null || c?.phase == Capture.Phase.LOCKED) { waveAt = 0f; if (!calm) size.velocity += if (c.phase == Capture.Phase.LOCKED) 3f else -4f }
             phase = c?.phase
         }
-        // The light leaves the ring, meets the arrow in the middle, and the glass rings once.
-        val there = g?.arrived == true && c == null
-        if (there && !wasThere) { waveAt = -.35f; if (!calm) size.velocity += 2.6f }
-        wasThere = there
+        // The light leaves the ring and meets the arrow in the middle. As it comes down, it gives a little and the glass rings once.
+        val down = there && landing >= LAND
+        if (down && !wasThere) { waveAt = 0f; if (!calm) { size.velocity -= 3.2f; nod.velocity += 1.4f } }
+        wasThere = down
+        landed = down
         if (aligned && !wasAligned) { waveAt = minOf(waveAt, 0f); if (!calm) nod.velocity -= 2.2f }
         wasAligned = aligned
         if (waveAt < 1.2f && !calm) { waveAt += dt * 1.25f; moving = true } else if (calm) waveAt = 10f
@@ -369,6 +397,12 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         if (off != null && off < step * .75f) return now
         val v = (exact / step).roundToInt() * step
         return if (around) v % 360 else v
+    }
+
+    private companion object {
+        /** Seconds from getting there to the ring being shut, and when the arrow starts coming down. It needs about a fifth of a second. */
+        const val LAND = .72f
+        const val DROP = .50f
     }
 
     fun drew(ns: Long) { frames++; drawNs = if (drawNs == 0L) ns else (drawNs * 15 + ns) / 16 }

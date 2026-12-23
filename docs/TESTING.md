@@ -22,6 +22,9 @@ car park can show. Tick them off before calling a version stable.
 - [ ] In a dark room the torch button appears after a second or two.
 - [ ] Tilt the phone each way. The bubble runs to the high side and the degrees look right.
 - [ ] Park, then climb one or two floors. It says the car is about that far below you.
+- [ ] Walk up to the car. The thud comes as the arrow lands on the tile, not before or after.
+- [ ] Guide by touch with a poor signal feels clearly softer than with a good one, but you can still feel it.
+- [ ] Park. The ticket prints above the glass, can be read, and never gets in the way of the buttons.
 - [ ] Turn fast and stop. It must not overshoot the car.
 - [ ] Settings > Guide by touch, then find the car without looking at the screen.
 
@@ -31,6 +34,8 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Walk 100 m or more and follow the arrow back. Note how far off it was.
 - [ ] Turn the phone through a full circle. No jump at north, no lag you notice.
 - [ ] Do the same in landscape, on both sides.
+- [ ] On a clear night with no car parked: turn to the moon. It is at the top of the dial, with the same face.
+- [ ] Around sunset: the sun fades over about 25 minutes, then the moon appears if it is up.
 - [ ] Walk while turning the phone. The arrow stays on the car.
 
 ## In a car park

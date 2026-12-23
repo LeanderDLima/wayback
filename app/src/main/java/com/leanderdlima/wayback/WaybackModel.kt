@@ -37,6 +37,7 @@ import com.leanderdlima.wayback.data.Store
 import com.leanderdlima.wayback.data.Vehicle
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
+import com.leanderdlima.wayback.core.Moon
 import com.leanderdlima.wayback.core.Sun
 import com.leanderdlima.wayback.sensor.Barometer
 import com.leanderdlima.wayback.sensor.HeadingSource
@@ -166,6 +167,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var strayed = false
     /** Where the sun stands, and when it next rises or sets. Null until a position is known. */
     var sun by mutableStateOf<Sun.Position?>(null); private set
+    /** The moon, for when the sun has gone. */
+    var moon by mutableStateOf<Moon.Position?>(null); private set
     var sunNext by mutableStateOf<Sun.Turn?>(null); private set
     private var sunAt = 0L
     /** A course held on the compass. Kept as the needle saw it, so learning true north later does not shift it. */
@@ -292,6 +295,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         val at = realFix ?: positions.lastKnown() ?: return
         sunAt = elapsedNow
         sun = Sun.at(at.lat, at.lon, wallNow)
+        moon = Moon.at(at.lat, at.lon, wallNow)
         if (sunNext.let { it == null || it.at <= wallNow }) sunNext = Sun.next(at.lat, at.lon, wallNow)
         wake.trySend(Unit)
     }

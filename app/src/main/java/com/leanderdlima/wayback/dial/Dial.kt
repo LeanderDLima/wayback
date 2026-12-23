@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
@@ -153,6 +154,7 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
     val at = Offset(c.x + sin(a).toFloat() * q, c.y - cos(a).toFloat() * q)
     val glow = 17.dp.toPx() * (1 + l.haze)
     drawCircle(Brush.radialGradient(listOf(l.tint.copy(alpha = .75f * clear * (.35f + .65f * l.shine)), Color.Transparent), at, glow), glow, at)
+    if (l.sun * l.moon > .5f) return moon(l, at, Math.toDegrees(a).toFloat())
     drawCircle(lerp(l.tint, Color.White, .85f * (1 - l.haze)), 4.5.dp.toPx() * l.beacon, at)
     // The sun wears rays, so nobody takes it for a car.
     val rays = l.beacon * l.sun
@@ -160,6 +162,21 @@ private fun DrawScope.arc(l: Look, c: Offset, r: Float) {
         val t = i * Math.PI / 4 + a; val d = Offset(sin(t).toFloat(), -cos(t).toFloat())
         drawLine(l.tint.copy(alpha = .8f * rays), at + d * 7.5.dp.toPx(), at + d * (7.5f + 3f * rays).dp.toPx(), 1.5.dp.toPx(), StrokeCap.Round)
     }
+}
+
+/** The moon with the face it has tonight. Its top points away from the dial, so turned towards it, it leans the way the real one does. */
+private fun DrawScope.moon(l: Look, at: Offset, up: Float) {
+    val r = 7.dp.toPx(); val show = l.beacon.coerceIn(0f, 1f)
+    // The dark part, solid, so the glow behind it does not fill in a thin moon.
+    drawCircle(Color(0xFF17191E), r, at, alpha = show)
+    drawCircle(l.tint, r, at, alpha = .28f * show, style = Stroke(1.dp.toPx()))
+    // Half its edge, and back along the line between day and night, which bulges one way or the other.
+    val bulge = 1 - 2 * l.lit
+    val face = Path()
+    for (i in 0..24) { val t = Math.PI * (i / 24.0 - .5); val x = at.x + r * sin(t).toFloat(); val y = at.y - r * cos(t).toFloat(); if (i == 0) face.moveTo(x, y) else face.lineTo(x, y) }
+    for (i in 24 downTo 0) { val t = Math.PI * (i / 24.0 - .5); face.lineTo(at.x + r * sin(t).toFloat(), at.y - r * cos(t).toFloat() * bulge) }
+    face.close()
+    rotate(up + l.limb, at) { drawPath(face, l.tint, alpha = show) }
 }
 
 /** The course you are holding: a white bar across the ring, and a thread to it that shortens as you turn. */

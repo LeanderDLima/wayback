@@ -94,6 +94,7 @@ import com.leanderdlima.wayback.dial.Place2D
 import com.leanderdlima.wayback.dial.behindGlass
 import com.leanderdlima.wayback.dial.rememberBackdrop
 import com.leanderdlima.wayback.dial.ringRadius
+import kotlinx.coroutines.flow.first
 
 /** What the one screen is doing right now. */
 enum class Mode { EMPTY, RECORDING, RETURN, PLACE }
@@ -107,10 +108,16 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
 
     DisposableEffect(view, vm.busy) { view.keepScreenOn = vm.busy; onDispose { view.keepScreenOn = false } }
     // One click when the arrow locks on, like a detent. A firmer one when a position locks or you arrive.
-    LaunchedEffect(motion.aligned) { if (motion.aligned && !vm.settings.touchGuide) Touch.lock(view) }
+    LaunchedEffect(motion.aligned) { if (motion.aligned && !vm.settings.touchGuide) Touch.lock(view, motion.look.haze) }
     // Once per walk. GPS can wander in and out of the circle while you stand there.
     var greeted by remember(spot?.id, vm.aim?.id) { mutableStateOf(false) }
-    LaunchedEffect(g?.arrived, (g?.distance ?: 0.0) > 60) { if (g?.arrived == true && (mode == Mode.RETURN || mode == Mode.PLACE)) { if (!greeted) Touch.arrive(view); greeted = true } else if ((g?.distance ?: 0.0) > 60) greeted = false }
+    LaunchedEffect(g?.arrived, (g?.distance ?: 0.0) > 60) { if (g?.arrived == true && (mode == Mode.RETURN || mode == Mode.PLACE)) {
+        if (!greeted) {
+            // Felt as the arrow comes down. Under a sheet the dial stands still, so there it does not wait for long.
+            if (!motion.landed) { Touch.nearly(view); kotlinx.coroutines.withTimeoutOrNull(1_500) { androidx.compose.runtime.snapshotFlow { motion.landed }.first { it } } }
+            greeted = true; Touch.arrive(view)
+        }
+    } else if ((g?.distance ?: 0.0) > 60) greeted = false }
     // Saving has three feels: a tick when the first position arrives, a firm double when it is final, and an
     // uneven one when it is final but poor, or there is none.
     LaunchedEffect(vm.capture?.phase) {
@@ -140,7 +147,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
             // A mark you have just felt stays quiet until the hand has clearly left it.
             if (done >= 0 && kotlin.math.abs(Geo.delta(done.toFloat(), c.toFloat())) > step / 10f) done = -1
             if (done != mark && !before.isNaN() && kotlin.math.abs(Geo.delta(before, c.toFloat())) < step && Geo.delta(mark.toFloat(), before).let { was -> off == 0f || was != 0f && off > 0 != was > 0 }) {
-                if (mark % 90 == 0) Touch.point(view, mark == 0) else Touch.tick(view)
+                if (mark % 90 == 0) Touch.point(view, mark == 0, motion.look.haze) else Touch.tick(view, motion.look.haze)
                 done = mark
             }
             before = c.toFloat()
@@ -159,8 +166,8 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
             val off = kotlin.math.abs(Geo.delta(0f, motion.look.angle))
             when {
                 !sure -> kotlinx.coroutines.delay(600)
-                motion.aligned -> { Touch.onIt(view); kotlinx.coroutines.delay(1060) }
-                off < 100 -> { Touch.guide(view, 1 - off / 100); kotlinx.coroutines.delay((130 + off * 7).toLong()) }
+                motion.aligned -> { Touch.onIt(view, motion.look.haze); kotlinx.coroutines.delay(Touch.pace(1060f, motion.look.haze)) }
+                off < 100 -> { Touch.guide(view, 1 - off / 100, motion.look.haze); kotlinx.coroutines.delay(Touch.pace(130 + off * 7, motion.look.haze)) }
                 else -> kotlinx.coroutines.delay(300)
             }
         }
@@ -170,6 +177,8 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     val backdrop = rememberBackdrop(motion, at)
     var slot by remember { mutableStateOf(Rect.Zero) }
     var root by remember { mutableStateOf(Rect.Zero) }
+    var dock by remember { mutableStateOf(Rect.Zero) }
+    val foot = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != dock) dock = it } }
     // Moves everything by a pixel or two each minute. Nobody sees it, and an OLED panel wears evenly.
     val minute by remember { androidx.compose.runtime.derivedStateOf { (vm.elapsedNow / 60_000).toInt() } } // once a minute, not once a second
     val drift = if (mode == Mode.RETURN) listOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1)[minute % 8] else 0 to 0
@@ -206,17 +215,18 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                         Spacer(Modifier.weight(1.2f))
                     }
                     Sight(vm, motion, mode, Modifier.width(minOf(h, w * .37f)).fillMaxHeight(), hole)
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, foot) }
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Head(vm, mode, spot)
                     Spacer(Modifier.height(if (small) 4.dp else 18.dp))
                     Sight(vm, motion, mode, Modifier.fillMaxWidth().weight(1f), hole)
                     Number(vm, motion, mode, head, if (small) 60 else 88)
                     Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f)
+                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, foot)
                     Spacer(Modifier.height(10.dp))
                 }
             }
+            Printed(vm) { dock.translate(-root.left, -root.top) }
         }
     }
 }
@@ -414,9 +424,9 @@ private fun Extras(vm: WaybackModel, pictures: Boolean, modifier: Modifier) {
 
 /** The glass at the bottom. Its contents, and its height, follow what you are doing. */
 @Composable
-private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp) {
+private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, modifier: Modifier) {
     val still = LocalStill.current
-    Glass(Modifier.fillMaxWidth(), corner = 34.dp) {
+    Glass(modifier.fillMaxWidth(), corner = 34.dp) {
         AnimatedContent(
             mode, Modifier.fillMaxWidth(), transitionSpec = {
                 if (still) fadeIn(snap()) togetherWith fadeOut(snap())

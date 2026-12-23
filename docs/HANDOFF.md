@@ -30,13 +30,15 @@ For picking WAYBACK up in a new chat. Read this first, then only the files the t
 
 ## Where things stand (22 December 2026)
 
-**In progress.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1), `modern` into `main`. `main` is still 2.1.0. None of it has been tried on a phone. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
+**Merged, not released.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1) is in `main`. The latest release is still 2.1.0. None of it has been confirmed on a phone. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
 
-**In the pull request.** Export is a zip with photos, and records keep their garage and car (`data/Archive.kt`, `Store.merge`). Advanced settings (arrow bend, tip, metal glint, how long the lock screen guides). Notifications asked with location. The live notification and everything for the Now Bar removed, at Leander's request: it never showed on their S26 Ultra. Don't bring it back unasked. The parking reminder stays. First-open card as a ticket. Firmer ceramic, calmer car tile, metal that stays silver and mirrors the car's light. The picked parking time stays lit. Night red removed.
+**On `modern` since then (23 December 2026).** The moon (`core/Moon.kt`, `Sky` decides between sun and moon), a sun that warms and fades, the landing on arrival (`Motion.landed`), softer haptics when unsure (`Touch`, the `haze` argument), the printed ticket (`ui/Printed.kt`).
+
+**In that pull request.** Export is a zip with photos, and records keep their garage and car (`data/Archive.kt`, `Store.merge`). Advanced settings (arrow bend, tip, metal glint, how long the lock screen guides). Notifications asked with location. The live notification and everything for the Now Bar removed, at Leander's request: it never showed on their S26 Ultra. Don't bring it back unasked. The parking reminder stays. First-open card as a ticket. Firmer ceramic, calmer car tile, metal that stays silver and mirrors the car's light. The picked parking time stays lit. Night red removed.
 
 **Waiting on Leander.**
 - Feedback on the look and feel changes.
 
-**Ideas offered, not built, not yet agreed.** A softer sun that warms near the horizon, and the real moon at night. "Dim in the dark" instead of night red. Export that also keeps the reminder and which car is still parked. The arrow settling into the tile on arrival. Marking the way in to a garage. Lock screen guiding that carries on while you get closer. Other languages.
+**Ideas offered, not built, not yet agreed.** "Dim in the dark" instead of night red. Export that also keeps the reminder and which car is still parked. Marking the way in to a garage. Lock screen guiding that carries on while you get closer. Other languages.
 
 **Note.** The widget stays unless Leander says to remove it. Car Bluetooth can't be tested by Leander.

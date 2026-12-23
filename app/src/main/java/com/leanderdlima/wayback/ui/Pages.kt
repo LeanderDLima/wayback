@@ -110,6 +110,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 fun stamp(ms: Long, long: Boolean = false): String = SimpleDateFormat(if (long) "d MMM yyyy, HH:mm:ss" else "d MMM, HH:mm", Locale.ENGLISH).format(Date(ms))
 
@@ -684,13 +685,14 @@ fun ReadingsPage(vm: WaybackModel) {
 fun TouchPage(vm: WaybackModel) {
     val s = vm.settings
     val view = androidx.compose.ui.platform.LocalView.current
+    val hand = androidx.compose.runtime.rememberCoroutineScope()
     Page {
         Group("Strength", "Android's own touch feedback has to be on as well. Its strength slider counts too.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Light", "Medium", "Strong"), s.feel.ordinal, { vm.configure(s.copy(feel = Feel.entries[it])); Touch.confirm(view) }) }
         }
         Group("Try it") {
             LinkRow("Facing your car") { Touch.lock(view) }
-            LinkRow("Arriving") { Touch.arrive(view) }
+            LinkRow("Arriving") { hand.launch { Touch.nearly(view); kotlinx.coroutines.delay(720); Touch.arrive(view) } }
             LinkRow("Passing north") { Touch.point(view, true) }
             LinkRow("Something's not right", last = true) { Touch.unsure(view) }
         }
@@ -736,7 +738,7 @@ fun DialPage(vm: WaybackModel) {
         }
         Group("Arrow") { Box(Modifier.padding(12.dp)) { Segments(listOf("Ceramic", "Metal", "Colour"), s.finish.ordinal, { vm.configure(s.copy(finish = Finish.entries[it])) }) } }
         Group("Glow") { Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Soft", "Full"), s.shine.ordinal, { vm.configure(s.copy(shine = Shine.entries[it])) }) } }
-        Group("Sun", "Before you park, the light on the dial is where the sun is, so you can check the compass against the sky. Off leaves a plain compass.") {
+        Group("Sun", "Before you park, the light on the dial is where the sun is, so you can check the compass against the sky. It warms and fades as it sets, and then the moon takes over. Off leaves a plain compass.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("White", "Yellow", "Off"), s.sun.ordinal, { vm.configure(s.copy(sun = com.leanderdlima.wayback.data.SunLight.entries[it])); motion.showSun() }) }
         }
         Group("Motion", "Calm keeps the arrow flat and steady. Still shows eight fixed directions with nothing moving, and switches on by itself if Android's animations are off.") {

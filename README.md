@@ -25,7 +25,7 @@ Follow one arrow when you come back.
 
 **Before you park**
 - It's a compass. The arrow points north and the big number is the way you're facing.
-- The light is white and stands where the sun really is, so you can check the compass against the sky.
+- The light is white and stands where the sun really is, so you can check the compass against the sky. At night it is the moon, with the face it has that night.
 - Hold course keeps a direction for you, and tells you the way back from it.
 
 **Not only the car**

@@ -344,6 +344,35 @@ class SunTest {
     }
 }
 
+class MoonTest {
+    private fun at(iso: String) = java.time.Instant.parse(iso).toEpochMilli()
+
+    @Test fun `eclipses put the moon where it has to be`() {
+        // Total eclipse of the moon, 7 September 2025: full, and exactly opposite the sun.
+        val t = at("2025-09-07T18:12:00Z"); val full = Moon.at(25.2, 55.27, t); val sun = Sun.at(25.2, 55.27, t)
+        assertTrue("${full.lit}", full.lit > .995f); assertEquals(0f, Geo.delta(full.bearing, sun.bearing + 180), 2f); assertEquals(-sun.height, full.height, 2f)
+        // Total eclipse of the sun, 8 April 2024, seen from Mexico: the two are in the same place.
+        val s = at("2024-04-08T18:18:00Z"); val dark = Moon.at(25.3, -104.1, s); val behind = Sun.at(25.3, -104.1, s)
+        assertTrue("${dark.lit}", dark.lit < .005f); assertEquals(behind.height, dark.height, 1f); assertEquals(0f, Geo.delta(dark.bearing, behind.bearing), 2f)
+    }
+
+    @Test fun `half moons are lit on the right side`() {
+        // An evening half moon looks after the sun that has just set in the west, so facing south it is lit on the right.
+        val young = Moon.at(25.2, 55.27, at("2025-01-06T15:00:00Z")); assertEquals(.5f, young.lit, .06f); assertTrue("${young.limb}", young.limb in 90f..180f)
+        val old = Moon.at(25.2, 55.27, at("2025-01-21T22:00:00Z")); assertEquals(.5f, old.lit, .06f); assertTrue("${old.limb}", old.limb in 180f..270f)
+    }
+
+    @Test fun `the moon waits for the last of the sun`() {
+        assertEquals(1f, Sky.sun(-.8f), .001f); assertTrue(Sky.sun(-3f) in .2f..(.8f)); assertEquals(0f, Sky.sun(-6f), 0f)
+        val up = Moon.Position(90f, 30f, 1f, 0f)
+        assertFalse(Sky.moonlit(Sun.Position(270f, -3f), up)); assertTrue(Sky.moonlit(Sun.Position(270f, -7f), up)); assertFalse(Sky.moonlit(Sun.Position(270f, -7f), up.copy(height = -2f)))
+    }
+
+    @Test fun `an unsure hand is a slow one`() {
+        assertEquals(1000L, com.leanderdlima.wayback.ui.Touch.pace(1000f, 0f)); assertTrue(com.leanderdlima.wayback.ui.Touch.pace(1000f, .38f) in 1080L..1400L)
+    }
+}
+
 class PlaceTest {
     @org.junit.Test fun `a QR code comes back as the same place`() {
         val pin = com.leanderdlima.wayback.data.Pin(name = "Mum's tent", lat = 25.197197, lon = 55.274376)
