@@ -239,7 +239,7 @@ class AppTest {
         val lon = (-180 until 180 step 5).map { it.toDouble() }.filter { Sky.moonlit(Sun.at(10.0, it, now), Moon.at(10.0, it, now)) }.maxByOrNull { Moon.at(10.0, it, now).height }
         org.junit.Assume.assumeTrue(lon != null && Moon.at(10.0, lon, now).height > 6)
         allow(); launch(); repeat(3) { gps(10.0, lon!!); face(310f, ms = 500) }
-        val m = vm.moon!!; assertTrue(Sky.moonlit(vm.sun, m)); face(Geo.norm360(m.bearing - 40)); says("Moon"); shot("92-moon")
+        val m = vm.moon!!; assertTrue(Sky.moonlit(vm.sun, m)); face(Geo.norm360(m.bearing - 40)); assertEquals("Moon", Voice.corners(vm, com.leanderdlima.wayback.dial.Motion(vm, show = true), false).last()!!.name); shot("92-moon")
         ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.OFF)) }; face(Geo.norm360(m.bearing - 40)); shot("92-moon-off")
     }
 
