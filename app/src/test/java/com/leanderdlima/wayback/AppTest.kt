@@ -429,7 +429,7 @@ class AppTest {
     @Test fun `the car park's ticket is read and kept, and yours can have a name`() {
         find(head = 12f, east = 80.0); val id = vm.active!!.id; val dir = java.io.File(app.filesDir, "photos")
         fun take(paint: (android.graphics.Canvas) -> Unit) {
-            vm.photoFor = -id; vm.photos.draftUri(); val b = android.graphics.Bitmap.createBitmap(1500, 2000, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFFF4F1EA.toInt()); paint(this) }
+            vm.photoFor = -id; dir.mkdirs(); val b = android.graphics.Bitmap.createBitmap(1500, 2000, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFFF4F1EA.toInt()); paint(this) }
             java.io.File(dir, "draft.jpg").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
             ui.runOnUiThread { vm.photoTaken() }; repeat(150) { if (vm.readingPass) { Thread.sleep(100); pass(50) } }; assertFalse(vm.readingPass)
         }
