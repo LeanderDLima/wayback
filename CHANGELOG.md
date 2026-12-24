@@ -3,9 +3,9 @@
 ## 2.2.0 (in beta)
 
 - **It knows you haven't left yet.** After you press Done the car stays in the middle of the dial and it says "Off you go". The arrow starts once you've walked about 20 metres. Before, it could tell you that you had arrived at a car you were still standing next to.
-- **Your ticket is a slide of glass.** When you park it flows out of the glass at the bottom, and melts back into it. When you find the car, a drop of the car's light falls from the dial and is caught in it, and it goes into a box with the others.
-- **The log is that box.** Run a finger over the slides: each one opens as you pass, rocks a little, and rattles in your hand. Tap one for its record. With a screen reader or in still mode it is a plain list.
-- **Name your ticket.** Under the notes in the garage details. The name shows on the slide, the card and the log. Leave it empty and it goes by its number.
+- **Parking gives you a ticket.** It slides up when you park, and back into the card at the bottom, which carries its number until you're back. When you find the car it comes up once more, shows how long you stayed, and flies off the screen.
+- **The log is a box of glass slides.** Run a finger over them: each one opens as you pass, rocks a little, and rattles in your hand. Tap one for its record. With a screen reader or in still mode it is a plain list.
+- **Name your ticket.** Under the notes in the garage details. The name shows on the ticket, the card and the log. Leave it empty and it goes by its number.
 - **Keep the car park's own ticket.** Take a photo of it in the garage details. If it has a QR code or a barcode, WAYBACK reads it on the phone and draws it again, large and sharp. No camera permission and no internet.
 - **A smooth arrow.** Its edges were jagged and its tips cut off. Now they're clean and round.
 - **Guide by touch is on from the start.** Pulses quicken as you turn towards the car. It used to be off, so it also comes on once for everyone who already has WAYBACK. Turn it off under Touch. The dial's own clicks only go quiet while it is guiding you.

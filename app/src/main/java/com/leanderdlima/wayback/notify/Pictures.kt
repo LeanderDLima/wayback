@@ -33,7 +33,7 @@ object Pictures {
     private fun red(c: Context) = Prefs(c).load().accent.argb.toInt()
 
     /**
-     * The park card: a slide of glass with a frosted foot, and the drop in it once the car is found. Level, place and time, and no position, so it
+     * The park card: a ticket out of the machine, printed by WAYBACK. Level, place and time, and no position, so it
      * is safe to post.
      */
     fun card(c: Context, s: Spot, garage: String?, price: String?): Bitmap = bitmap(1080, 1350) {
@@ -53,19 +53,15 @@ object Pictures {
         }
         drawCircle(lx, ly, 15f, fill(0xFFFFE9E8.toInt()))
 
-        // The slide.
+        // The ticket, with a bite out of each side where it tears.
         val l = 90f; val r = 990f; val t = 250f; val b = 1130f; val tear = 850f
         val ticket = Path().apply { addRoundRect(RectF(l, t, r, b), 64f, 64f, Path.Direction.CW) }
+        val bites = Path().apply { addCircle(l, tear, 34f, Path.Direction.CW); addCircle(r, tear, 34f, Path.Direction.CW) }
+        ticket.op(bites, Path.Op.DIFFERENCE)
         drawPath(ticket, fill(0xF2101012.toInt()))
         drawPath(ticket, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = RadialGradient(lx, ly, 820f, intArrayOf(glow or (0x5A shl 24), glow or (0x1C shl 24), 0), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP) })
         drawPath(ticket, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; shader = LinearGradient(r, t, l, b, intArrayOf(glow or (0xFF shl 24), 0x55FFFFFF, 0x22FFFFFF), null, Shader.TileMode.CLAMP) })
-        save(); clipPath(ticket); drawRect(l, tear, r, b, fill(0x1CFFFFFF)); drawRect(l, tear, r, tear + 3f, fill(0x33FFFFFF)); restore()
-        if (s.foundAt != null) {
-            val dx = r - 112f; val dy = t + 208f; val dr = 46f
-            drawCircle(dx, dy, dr * 2.1f, Paint().apply { shader = RadialGradient(dx, dy, dr * 2.1f, glow or (0x66 shl 24), 0, Shader.TileMode.CLAMP) })
-            drawPath(Path().apply { for (i in 0 until 60) { val a = i * 2 * Math.PI / 60; val k = dr * (1 + .035 * sin(2 * a + .6) + .022 * sin(3 * a + 1.3)); val px = (dx + k * cos(a)).toFloat(); val py = (dy + k * sin(a)).toFloat(); if (i == 0) moveTo(px, py) else lineTo(px, py) }; close() }, fill(tint))
-            drawCircle(dx - dr * .34f, dy - dr * .58f, dr * .11f, fill(0x99FFFFFF.toInt()))
-        }
+        for (x in 0..26) drawCircle(l + 62f + x * (r - l - 124f) / 26f, tear, 4f, fill(0x4DFFFFFF))
 
         val x = l + 62f
         val way = sans(c, 700, 58f, -1); drawText("WAY", x, t + 108f, way); val bx = x + way.measureText("WAY") + 3f

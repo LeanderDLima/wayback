@@ -630,7 +630,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** "Back in the car?" answered with yes. Only closes the record that was asked about. */
     fun foundByCar(id: Long) { Watch.forgetCar(getApplication()); if (active?.id == id) found() else home() }
 
-    /** The record that was just closed, until its slide has been put away on screen. */
+    /** The record that was just closed, until its ticket has flown off the screen. */
     var kept by mutableStateOf<Spot?>(null); private set
     fun putAway() { kept = null }
 

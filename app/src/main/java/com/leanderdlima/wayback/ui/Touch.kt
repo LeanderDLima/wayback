@@ -79,14 +79,10 @@ object Touch {
     fun nearly(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .5f), Beat(P.CLICK, .75f, 330)) }
     /** And the arrow coming down on the tile: heavy, with a small bounce. */
     fun arrive(v: View) = play(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS, TWICE, Beat(P.THUD, 1f), Beat(P.CLICK, 1f, 20), Beat(P.TICK, .5f, 90))
-    /** Glass swelling out of glass. */
-    fun swell(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.TICK, .18f), Beat(P.TICK, .26f, 70), Beat(P.TICK, .36f, 65), Beat(P.TICK, .46f, 60)) }
-    /** And letting go of it. */
-    fun loose(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .5f)) }
-    /** A drop landing: soft, and then the ripples. */
-    fun drop(v: View) = play(v, HapticFeedbackConstants.VIRTUAL_KEY, HEAVY, Beat(P.THUD, .75f), Beat(P.TICK, .40f, 75), Beat(P.TICK, .22f, 95))
-    /** Glass set down against glass. */
-    fun clink(v: View) = play(v, HapticFeedbackConstants.VIRTUAL_KEY, TWICE, Beat(P.CLICK, 1f), Beat(P.TICK, .75f, 34), Beat(P.TICK, .40f, 48), Beat(P.TICK, .20f, 66))
+    /** The ticket coming up. */
+    fun out(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.TICK, .45f)) }
+    /** Drawing back, and letting fly. */
+    fun fly(v: View) = play(v, HapticFeedbackConstants.VIRTUAL_KEY, CLICK, Beat(P.TICK, .35f), Beat(P.CLICK, .90f, 150), Beat(P.TICK, .55f, 40), Beat(P.TICK, .35f, 45), Beat(P.TICK, .18f, 50))
     /** One slide rocking against the next as your finger goes over it. */
     fun slide(v: View) = play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .42f), Beat(P.TICK, .45f, 26))
     /** Uneven on purpose: something is not as good as it should be. */

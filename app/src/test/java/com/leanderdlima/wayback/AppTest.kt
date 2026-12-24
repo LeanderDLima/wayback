@@ -167,7 +167,7 @@ class AppTest {
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
         ui.onNodeWithContentDescription("That's my car.", substring = true).performTouchInput { down(center) }; repeat(30) { if (vm.kept == null) pass(50) }; assertEquals("WB-001", vm.kept!!.serial)
-        ui.onRoot().performTouchInput { up() }; for (i in 0..22) { shot("08-kept-$i"); pass(200) }; pass(1500); assertNull("in the box, and out of the way", vm.kept)
+        ui.onRoot().performTouchInput { up() }; for (i in 0..11) { shot("08-flown-$i"); pass(200) }; pass(900); assertNull("flown, and out of the way", vm.kept)
         assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back"); assertEquals("WB-001", vm.active!!.serial)
     }
 
@@ -245,10 +245,10 @@ class AppTest {
         ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.OFF)) }; face(Geo.norm360(m.bearing - 40)); shot("92-moon-off")
     }
 
-    @Test fun `a slide comes up when you park and goes away again`() {
-        allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-slide-rising"); pass(1100); shot("93-slide"); pass(5000); shot("93-slide-gone")
+    @Test fun `a ticket comes up when you park and goes away again`() {
+        allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-ticket-rising"); pass(1100); shot("93-ticket"); pass(4000); shot("93-ticket-gone")
         chip("Level B2"); assertEquals("B2", vm.active!!.garage.level)
-        sees("WB-001"); shot("93-slide-in-the-card")
+        sees("WB-001"); shot("93-ticket-in-the-card")
     }
 
     @Test fun `with no signal, steps say you have left the car`() {

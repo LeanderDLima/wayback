@@ -182,7 +182,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     var slot by remember { mutableStateOf(Rect.Zero) }
     var root by remember { mutableStateOf(Rect.Zero) }
     var dock by remember { mutableStateOf(Rect.Zero) }
-    var pouring by remember { mutableStateOf(false) }
+    var showing by remember { mutableStateOf(false) }
     val foot = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != dock) dock = it } }
     // Moves everything by a pixel or two each minute. Nobody sees it, and an OLED panel wears evenly.
     val minute by remember { androidx.compose.runtime.derivedStateOf { (vm.elapsedNow / 60_000).toInt() } } // once a minute, not once a second
@@ -220,19 +220,19 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                         Spacer(Modifier.weight(1.2f))
                     }
                     Sight(vm, motion, mode, Modifier.width(minOf(h, w * .37f)).fillMaxHeight(), hole)
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, pouring, foot) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, showing, foot) }
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Head(vm, mode, spot, Modifier)
                     Spacer(Modifier.height(if (small) 4.dp else 18.dp))
                     Sight(vm, motion, mode, Modifier.fillMaxWidth().weight(1f), hole)
                     Number(vm, motion, mode, head, if (small) 60 else 88)
                     Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, pouring, foot)
+                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, showing, foot)
                     Spacer(Modifier.height(10.dp))
                 }
             }
-            Poured(vm, { pouring = it }) { dock.translate(-root.left, -root.top) }
-            Kept(vm) { dock.translate(-root.left, -root.top) }
+            Printed(vm, motion, { showing = it }) { dock.translate(-root.left, -root.top) }
+            Flown(vm, motion) { dock.translate(-root.left, -root.top) }
         }
     }
 }
@@ -441,7 +441,7 @@ private fun Extras(vm: WaybackModel, pictures: Boolean, modifier: Modifier) {
 
 /** The glass at the bottom. Its contents, and its height, follow what you are doing. */
 @Composable
-private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, pouring: Boolean, modifier: Modifier) {
+private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, showing: Boolean, modifier: Modifier) {
     val still = LocalStill.current
     Glass(modifier.fillMaxWidth(), corner = 34.dp) {
         AnimatedContent(
@@ -456,7 +456,7 @@ private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPa
                     m == Mode.PLACE -> Going(vm)
                     m == Mode.EMPTY -> Empty(vm, motion, onPark, onAllow, small)
                     s == null -> Unit // on its way out
-                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto, pouring)
+                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto, showing)
                     else -> Return(vm, s, onPark, onAllow, small)
                 }
             }
@@ -489,15 +489,15 @@ private fun Empty(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow:
 }
 
 @Composable
-private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, pouring: Boolean) {
-    // The slide melts back into the glass, and this is where its number ends up. Its room is kept from the start, so nothing jumps.
-    val settled by animateFloatAsState(if (pouring) 0f else 1f, if (pouring || LocalStill.current) snap() else tween(320), label = "ticket")
+private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, showing: Boolean) {
+    // The ticket slides back into the glass, and this is where its number ends up. Its room is kept from the start, so nothing jumps.
+    val settled by animateFloatAsState(if (showing) 0f else 1f, if (showing || LocalStill.current) snap() else tween(320), label = "ticket")
     Column(side.fillMaxWidth().graphicsLayer { alpha = settled }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             BasicText(s.serial, style = pixel(14), maxLines = 1, softWrap = false)
             BasicText(vm.clock(s.created), style = pixel(12, Ink.soft), maxLines = 1, softWrap = false)
         }
-        Seam(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
+        Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
     }
     val site = vm.sites.firstOrNull { it.id == s.site }
     val known = site?.levelList().orEmpty()
@@ -547,7 +547,7 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
             Say(listOfNotNull(site?.name, Readout.age(vm.wallNow - s.created).calm(), vm.cost(s)?.replace("about ", "~")).joinToString("  ·  "), Modifier.padding(start = 10.dp).weight(1f), size = 13, weight = 500, color = Ink.soft, lines = 1)
             if (s.hasPosition && roomy && s.name.isBlank() && vm.settings.showCode) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
         }
-        Seam(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
+        Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
         // At the car the sign is the main thing on screen, up where the distance was.
         if (signs.isNotEmpty() && !here) Sign(signs, Modifier.padding(top = 10.dp))
         else if (signs.isEmpty()) Row(Modifier.padding(start = 6.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
