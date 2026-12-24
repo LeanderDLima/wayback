@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,8 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -143,30 +140,9 @@ fun LogPage(vm: WaybackModel) {
     Column(Modifier.fillMaxSize().imePadding()) {
         if (vm.spots.size > 8) Entry("Find", find, "A level, a garage, a month", Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp), caps = false, max = Limits.NAME) { find = it }
         if (shown.isEmpty()) Say("Nothing like that in the log.", Modifier.padding(horizontal = 22.dp, vertical = 12.dp), color = Ink.soft)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown, key = { it.id }) { s -> LogRow(s, Modifier.animateItem()) { vm.open(Place.RECORD, s.id) } }
-        }
+        SlideBox(shown, Modifier.weight(1f).fillMaxWidth()) { vm.open(Place.RECORD, it.id) }
         if (find.isBlank() && vm.spots.any { !it.active }) HoldPill("Clear the log", vm::clearHistory, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).navigationBarsPadding(), danger = true)
     }
-}
-
-/** The half of the ticket you kept. The one still parked is lit, because its car is still out there. */
-@Composable
-private fun LogRow(s: Spot, modifier: Modifier, onOpen: () -> Unit) = Row(
-    modifier.fillMaxWidth().press(depth = .98f, onClick = onOpen).background(if (s.active) Ink.accent.copy(alpha = .22f) else Ink.fill, StubShape).stubTear().padding(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    val tile = s.garage.headline()
-    if (tile != null) LevelTile(tile.second, 48.dp) else Box(Modifier.size(48.dp).background(Ink.fill, RoundedCornerShape(14.dp)), Alignment.Center) { Glyph(Icon.PIN, Ink.soft, 22.dp) }
-    Column(Modifier.weight(1f).padding(start = 26.dp, end = 13.dp)) {
-        Say(s.garage.rest().ifEmpty { if (tile != null) tile.first else "No garage details" }, weight = 600, size = 16, lines = 1)
-        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(s.serial, style = pixel(12, Ink.soft), maxLines = 1, softWrap = false)
-            Say(stamp(s.created), Modifier.padding(start = 9.dp), size = 13, color = Ink.soft, lines = 1)
-        }
-        if (s.garage.notes.isNotBlank()) Say(s.garage.notes, size = 13, color = Ink.faint, lines = 1)
-    }
-    Say(if (s.active) "Parked" else s.foundAt?.let { Readout.age(it - s.created).calm() }.orEmpty(), size = 13, weight = if (s.active) 600 else 400, color = if (s.active) Ink.accentText else Ink.faint, lines = 1)
 }
 
 @Composable
@@ -719,10 +695,10 @@ fun TouchPage(vm: WaybackModel) {
             LinkRow("Passing north") { Touch.point(view, true) }
             LinkRow("Something's not right", last = true) { Touch.unsure(view) }
         }
-        Group("Dial clicks", "What you feel as the dial turns past the mark. North is the heavy one. Silent while Guide by touch is on.") {
+        Group("Dial clicks", "What you feel as the dial turns past the mark. North is the heavy one. Silent while Guide by touch is showing you the way.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "N E S W", "Every 30°"), s.clicks.ordinal, { vm.configure(s.copy(clicks = Clicks.entries[it])) }) }
         }
-        Group("Guide by touch", "Pulses get quicker and harder as you turn towards the car, so you can walk with your eyes up.") {
+        Group("Guide by touch", "Pulses get quicker and harder as you turn towards the car, so you can walk with your eyes up. Only while there is something to point at.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
         }
         Spacer(Modifier.height(30.dp))

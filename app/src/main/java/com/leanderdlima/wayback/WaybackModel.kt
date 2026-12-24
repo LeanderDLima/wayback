@@ -475,7 +475,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         strayed = false; levelled = false
         capture = Capture(spot.id, started, previous)
         stay(spot.id)
-        torn = null
+        kept = null
         reload()
         positions.stop(); tune()
         if (fresh != null) onRawFix(fresh)
@@ -630,16 +630,16 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** "Back in the car?" answered with yes. Only closes the record that was asked about. */
     fun foundByCar(id: Long) { Watch.forgetCar(getApplication()); if (active?.id == id) found() else home() }
 
-    /** The ticket that was just closed, until it has been torn on screen. */
-    var torn by mutableStateOf<Spot?>(null); private set
-    fun tornAway() { torn = null }
+    /** The record that was just closed, until its slide has been put away on screen. */
+    var kept by mutableStateOf<Spot?>(null); private set
+    fun putAway() { kept = null }
 
     fun found() {
         val s = active ?: return
         val now = System.currentTimeMillis()
         val done = s.copy(foundAt = now, active = false, remindAt = null)
         store.update(done)
-        torn = done
+        kept = done
         capture = null
         stay(null)
         home()
@@ -653,7 +653,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (aim != null) turnTo(null)
         // A parking time from back then has nothing to say now.
         spot(id)?.takeIf { (it.remindAt ?: Long.MAX_VALUE) < System.currentTimeMillis() }?.let { store.update(it.copy(remindAt = null)) }
-        torn = null
+        kept = null
         store.activate(id); home(); reload()
     }
 
@@ -662,7 +662,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         val a = PlusCode.decode(full)
         capture = null; strayed = false; levelled = false
         if (aim != null) turnTo(null)
-        torn = null
+        kept = null
         store.insertActive(Spot(created = System.currentTimeMillis(), lat = a.lat, lon = a.lon, accuracy = (PlusCode.cellMetres(a.length) / 2).toFloat().coerceAtLeast(1f), source = Source.CODE))
         home()
         reload()
@@ -678,7 +678,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun eraseEverything() {
         store.eraseEverything(); prefs.erase(); ground = null; air = emptyList()
-        aim = null; offered = null; pins = emptyList(); torn = null; stay(null)
+        aim = null; offered = null; pins = emptyList(); kept = null; stay(null)
         capture = null
         positions.clear()
         configure(prefs.load())

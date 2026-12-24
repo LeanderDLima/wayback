@@ -61,14 +61,14 @@ fun Welcome(onAllow: () -> Unit, onLater: () -> Unit) {
     }
 }
 
-/** A stub torn along its perforation. The red dot is the car, as everywhere else. */
+/** What it asks for, and on what terms. The red dot is the car, as everywhere else. */
 @Composable
 private fun Ticket() = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink.fill).padding(horizontal = 16.dp, vertical = 12.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         BasicText("WB-000", style = pixel(13, Ink.soft))
         Box(Modifier.size(7.dp).background(Ink.accent, CircleShape))
     }
-    Perforation()
+    Seam()
     Voice.ticket.forEach { (name, terms) ->
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 4.dp)) {
             BasicText(name.uppercase(), style = pixel(11, Ink.faint))

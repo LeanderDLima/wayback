@@ -3,11 +3,12 @@
 ## 2.2.0 (in beta)
 
 - **It knows you haven't left yet.** After you press Done the car stays in the middle of the dial and it says "Off you go". The arrow starts once you've walked about 20 metres. Before, it could tell you that you had arrived at a car you were still standing next to.
-- **One ticket, from parking to the log.** It prints when you park and slides into the card at the bottom, which carries its number and tear line until you're back. When you find the car it tears, and the half with the number goes up into the menu. In the log every record is that stub.
-- **A better ticket.** It is made of the same dark glass as the rest of the app, with the car's light on it. It moves more slowly and blurs as it goes. When you find the car it really tears: from one side to the other, with a rough edge, bits of paper and a vibration that follows it.
-- **Name your ticket.** Under the notes in the garage details. The name shows on the ticket, the card and the log. Leave it empty and it goes by its number.
+- **Your ticket is a slide of glass.** When you park it flows out of the glass at the bottom, and melts back into it. When you find the car, a drop of the car's light falls from the dial and is caught in it, and it goes into a box with the others.
+- **The log is that box.** Run a finger over the slides: each one opens as you pass, rocks a little, and rattles in your hand. Tap one for its record. With a screen reader or in still mode it is a plain list.
+- **Name your ticket.** Under the notes in the garage details. The name shows on the slide, the card and the log. Leave it empty and it goes by its number.
 - **Keep the car park's own ticket.** Take a photo of it in the garage details. If it has a QR code or a barcode, WAYBACK reads it on the phone and draws it again, large and sharp. No camera permission and no internet.
 - **A smooth arrow.** Its edges were jagged and its tips cut off. Now they're clean and round.
+- **Guide by touch is on from the start.** Pulses quicken as you turn towards the car. It used to be off, so it also comes on once for everyone who already has WAYBACK. Turn it off under Touch. The dial's own clicks only go quiet while it is guiding you.
 - About now says what WAYBACK is made with, and links to the source code.
 - **Metal looks like metal.** It stays silver and mirrors the car's light, so the red runs over its faces as you turn and tilt. Before, it was simply painted red when you faced the car.
 - **The ceramic arrow is firmer.** It bends and rolls about a third as much.
@@ -18,7 +19,6 @@
 - **The sun sets.** The yellow sun turns orange towards the horizon, and either sun fades out after sunset instead of switching off. White stays white.
 - **Arriving lands.** The arrow lifts, the ring closes, and it comes down as the red tile with a thud at that same moment.
 - **Doubt you can feel.** When the direction is unsure, the touch feedback is softer and slower and stumbles a little, as the arrow goes out of focus.
-- **Parking prints a ticket** with its number, which tucks itself away.
 - **An export holds everything.** Your photos, and which garage and car each record belongs to. It is a zip now. Exports from older versions still import, but older versions can't open the new ones.
 - **The live notification and the Now Bar are gone.** They never worked reliably on a real phone. The reminder before your parking ends stays, and tells you in time to walk back.
 - **The parking time you pick stays lit**, not only "Off".

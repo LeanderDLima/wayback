@@ -79,14 +79,16 @@ object Touch {
     fun nearly(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .5f), Beat(P.CLICK, .75f, 330)) }
     /** And the arrow coming down on the tile: heavy, with a small bounce. */
     fun arrive(v: View) = play(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS, TWICE, Beat(P.THUD, 1f), Beat(P.CLICK, 1f, 20), Beat(P.TICK, .5f, 90))
-    /** Paper giving way hole by hole: slow and faint at first, then faster and harder, never quite even, and a snap when it comes off. About half a second. */
-    fun tear(v: View) = play(v, HapticFeedbackConstants.LONG_PRESS, HEAVY,
-        Beat(P.TICK, .30f), Beat(P.TICK, .45f, 46), Beat(P.TICK, .35f, 40), Beat(P.TICK, .60f, 44), Beat(P.TICK, .45f, 30), Beat(P.TICK, .70f, 34),
-        Beat(P.TICK, .55f, 24), Beat(P.TICK, .80f, 26), Beat(P.TICK, .70f, 18), Beat(P.CLICK, .70f, 18), Beat(P.THUD, 1f, 22))
-    /** The half you keep, dropping into the log. */
-    fun tuck(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .45f)) }
-    /** One line of a ticket coming out of the printer. */
-    fun line(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.TICK, .28f)) }
+    /** Glass swelling out of glass. */
+    fun swell(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.TICK, .18f), Beat(P.TICK, .26f, 70), Beat(P.TICK, .36f, 65), Beat(P.TICK, .46f, 60)) }
+    /** And letting go of it. */
+    fun loose(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .5f)) }
+    /** A drop landing: soft, and then the ripples. */
+    fun drop(v: View) = play(v, HapticFeedbackConstants.VIRTUAL_KEY, HEAVY, Beat(P.THUD, .75f), Beat(P.TICK, .40f, 75), Beat(P.TICK, .22f, 95))
+    /** Glass set down against glass. */
+    fun clink(v: View) = play(v, HapticFeedbackConstants.VIRTUAL_KEY, TWICE, Beat(P.CLICK, 1f), Beat(P.TICK, .75f, 34), Beat(P.TICK, .40f, 48), Beat(P.TICK, .20f, 66))
+    /** One slide rocking against the next as your finger goes over it. */
+    fun slide(v: View) = play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .42f), Beat(P.TICK, .45f, 26))
     /** Uneven on purpose: something is not as good as it should be. */
     fun unsure(v: View) = play(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS, TWICE, Beat(P.CLICK, .9f), Beat(P.TICK, .6f, 60), Beat(P.TICK, .9f, 150))
     /** A button filling up under your finger. [full] runs from 0 to 1. */

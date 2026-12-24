@@ -24,10 +24,12 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Park, then climb one or two floors. It says the car is about that far below you.
 - [ ] Walk up to the car. The thud comes as the arrow lands on the tile, not before or after.
 - [ ] Guide by touch with a poor signal feels clearly softer than with a good one, but you can still feel it.
-- [ ] Park. The ticket prints above the glass, can be read, and never gets in the way of the buttons.
-- [ ] The ticket slides into the card and its number is there a moment later, without a jump.
+- [ ] Park. A slide of glass swells out of the glass at the bottom, lets go, and can be read. It never gets in the way of the buttons.
+- [ ] It melts back in, and its number is on the card a moment later, without a jump or a visible seam.
 - [ ] Press Done and stay by the car. It says "Off you go", not "Arrived". Walk about 20 metres: the car turns into the arrow.
-- [ ] Hold "That's my car". The ticket tears from left to right as you feel it, and the half with the number goes into the menu button.
+- [ ] Hold "That's my car". A drop falls from the dial into the slide, which then goes into the row on its edge. You feel the drop land and the glass clink.
+- [ ] In the log, run a finger up and down. Each slide opens, rocks and rattles as you pass. Nothing opens until you tap. Holding near an end keeps the box moving.
+- [ ] Guide by touch pulses on the way back without having been switched on, and the dial still clicks when no car is parked.
 - [ ] The arrow's edges and tips are smooth, flat on a table and tilted.
 - [ ] Take a photo of a real car park ticket in the garage details. Its code is read, or it says that it found none.
 - [ ] Turn fast and stop. It must not overshoot the car.

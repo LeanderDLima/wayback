@@ -109,8 +109,11 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     val g = vm.guidance
 
     DisposableEffect(view, vm.busy) { view.keepScreenOn = vm.busy; onDispose { view.keepScreenOn = false } }
+    val trusted = !vm.leaving && (g?.confidence == Confidence.SOLID || g?.confidence == Confidence.ROUGH)
+    // Guide by touch has something to point at. Until then the dial clicks as usual.
+    val led = vm.settings.touchGuide && if (mode == Mode.EMPTY) vm.way != null else mode != Mode.RECORDING && trusted && g?.arrived != true
     // One click when the arrow locks on, like a detent. A firmer one when a position locks or you arrive.
-    LaunchedEffect(motion.aligned) { if (motion.aligned && !vm.settings.touchGuide) Touch.lock(view, motion.look.haze) }
+    LaunchedEffect(motion.aligned) { if (motion.aligned && !led) Touch.lock(view, motion.look.haze) }
     // Once per walk. GPS can wander in and out of the circle while you stand there.
     var greeted by remember(spot?.id, vm.aim?.id) { mutableStateOf(false) }
     LaunchedEffect(g?.arrived, (g?.distance ?: 0.0) > 60) { if (g?.arrived == true && (mode == Mode.RETURN || mode == Mode.PLACE)) {
@@ -131,14 +134,13 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
         }
     }
     // Once, when a direction you were following stops being worth following.
-    val trusted = !vm.leaving && (g?.confidence == Confidence.SOLID || g?.confidence == Confidence.ROUGH)
     var followed by remember { mutableStateOf(false) }
     LaunchedEffect(trusted, mode) { if (followed && !trusted && g?.arrived != true && mode == Mode.RETURN && vm.here.place == Place.MAIN) Touch.unsure(view); followed = trusted && mode == Mode.RETURN }
     // Off the stairs and on the right floor. Only said if you were on the wrong one.
     LaunchedEffect(vm.levelled) { if (vm.levelled && mode == Mode.RETURN) Touch.confirm(view) }
     // A click as north, east, south or west goes past the mark, like a lens ring.
-    LaunchedEffect(vm.settings.clicks, vm.settings.touchGuide, vm.here.place) {
-        if (vm.settings.clicks == Clicks.OFF || vm.settings.touchGuide || vm.here.place != Place.MAIN) return@LaunchedEffect
+    LaunchedEffect(vm.settings.clicks, led, vm.here.place) {
+        if (vm.settings.clicks == Clicks.OFF || led || vm.here.place != Place.MAIN) return@LaunchedEffect
         val step = if (vm.settings.clicks == Clicks.ALL) 30 else 90
         var before = Float.NaN
         var done = -1
@@ -180,9 +182,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     var slot by remember { mutableStateOf(Rect.Zero) }
     var root by remember { mutableStateOf(Rect.Zero) }
     var dock by remember { mutableStateOf(Rect.Zero) }
-    var menu by remember { mutableStateOf(Rect.Zero) }
-    val hat = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != menu) menu = it } }
-    var printing by remember { mutableStateOf(false) }
+    var pouring by remember { mutableStateOf(false) }
     val foot = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != dock) dock = it } }
     // Moves everything by a pixel or two each minute. Nobody sees it, and an OLED panel wears evenly.
     val minute by remember { androidx.compose.runtime.derivedStateOf { (vm.elapsedNow / 60_000).toInt() } } // once a minute, not once a second
@@ -214,25 +214,25 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                 val hole = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != slot) slot = it } }
                 if (w > h) Row(Modifier.fillMaxSize().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Head(vm, mode, spot, hat)
+                        Head(vm, mode, spot, Modifier)
                         Spacer(Modifier.weight(1f))
                         Number(vm, motion, mode, head, 72)
                         Spacer(Modifier.weight(1.2f))
                     }
                     Sight(vm, motion, mode, Modifier.width(minOf(h, w * .37f)).fillMaxHeight(), hole)
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, printing, foot) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, pouring, foot) }
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Head(vm, mode, spot, hat)
+                    Head(vm, mode, spot, Modifier)
                     Spacer(Modifier.height(if (small) 4.dp else 18.dp))
                     Sight(vm, motion, mode, Modifier.fillMaxWidth().weight(1f), hole)
                     Number(vm, motion, mode, head, if (small) 60 else 88)
                     Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, printing, foot)
+                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, pouring, foot)
                     Spacer(Modifier.height(10.dp))
                 }
             }
-            Printed(vm, motion, { printing = it }) { dock.translate(-root.left, -root.top) }
-            Torn(vm, motion, { menu.translate(-root.left, -root.top) }) { dock.translate(-root.left, -root.top) }
+            Poured(vm, { pouring = it }) { dock.translate(-root.left, -root.top) }
+            Kept(vm) { dock.translate(-root.left, -root.top) }
         }
     }
 }
@@ -441,7 +441,7 @@ private fun Extras(vm: WaybackModel, pictures: Boolean, modifier: Modifier) {
 
 /** The glass at the bottom. Its contents, and its height, follow what you are doing. */
 @Composable
-private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, printing: Boolean, modifier: Modifier) {
+private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, pouring: Boolean, modifier: Modifier) {
     val still = LocalStill.current
     Glass(modifier.fillMaxWidth(), corner = 34.dp) {
         AnimatedContent(
@@ -456,7 +456,7 @@ private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPa
                     m == Mode.PLACE -> Going(vm)
                     m == Mode.EMPTY -> Empty(vm, motion, onPark, onAllow, small)
                     s == null -> Unit // on its way out
-                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto, printing)
+                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto, pouring)
                     else -> Return(vm, s, onPark, onAllow, small)
                 }
             }
@@ -489,15 +489,15 @@ private fun Empty(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow:
 }
 
 @Composable
-private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, printing: Boolean) {
-    // The ticket slides into the glass, and this is where it ends up. Its room is kept from the start, so nothing jumps.
-    val settled by animateFloatAsState(if (printing) 0f else 1f, if (printing || LocalStill.current) snap() else tween(320), label = "ticket")
+private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, pouring: Boolean) {
+    // The slide melts back into the glass, and this is where its number ends up. Its room is kept from the start, so nothing jumps.
+    val settled by animateFloatAsState(if (pouring) 0f else 1f, if (pouring || LocalStill.current) snap() else tween(320), label = "ticket")
     Column(side.fillMaxWidth().graphicsLayer { alpha = settled }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             BasicText(s.serial, style = pixel(14), maxLines = 1, softWrap = false)
             BasicText(vm.clock(s.created), style = pixel(12, Ink.soft), maxLines = 1, softWrap = false)
         }
-        Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
+        Seam(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
     }
     val site = vm.sites.firstOrNull { it.id == s.site }
     val known = site?.levelList().orEmpty()
@@ -547,8 +547,7 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
             Say(listOfNotNull(site?.name, Readout.age(vm.wallNow - s.created).calm(), vm.cost(s)?.replace("about ", "~")).joinToString("  ·  "), Modifier.padding(start = 10.dp).weight(1f), size = 13, weight = 500, color = Ink.soft, lines = 1)
             if (s.hasPosition && roomy && s.name.isBlank() && vm.settings.showCode) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
         }
-        // Where it tears once the car is found.
-        Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
+        Seam(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
         // At the car the sign is the main thing on screen, up where the distance was.
         if (signs.isNotEmpty() && !here) Sign(signs, Modifier.padding(top = 10.dp))
         else if (signs.isEmpty()) Row(Modifier.padding(start = 6.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
