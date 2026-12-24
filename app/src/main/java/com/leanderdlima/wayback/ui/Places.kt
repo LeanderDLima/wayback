@@ -125,7 +125,7 @@ private fun Qr(text: String, modifier: Modifier) {
 
 /** Makes the park card and hands it to Android's share sheet. */
 fun shareCard(c: Context, vm: WaybackModel, s: Spot) = runCatching {
-    val file = File(File(c.cacheDir, "cards").apply { mkdirs() }, "WAYBACK-${s.serial}.png")
+    val file = File(File(c.cacheDir, "cards").apply { mkdirs() }, "WAYBACK-${s.number}.png")
     file.outputStream().use { Pictures.card(c, s, vm.sites.firstOrNull { it.id == s.site }?.name, vm.cost(s)).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     val uri = FileProvider.getUriForFile(c, c.packageName + ".files", file)
     c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, uri) }, null))

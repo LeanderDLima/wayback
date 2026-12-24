@@ -3,6 +3,8 @@ package com.leanderdlima.wayback.dial
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -19,11 +21,11 @@ import kotlin.math.sqrt
  * - the [Room] has white lamps that stay put in the world, so their reflections slide as you turn or tilt.
  *
  * Light is added up as light (linear), reflects more at a grazing angle (Fresnel), spreads on a slightly rough
- * surface (GGX), and is only turned into screen values at the end. Plain arithmetic on about fifteen hundred
+ * surface (GGX), and is only turned into screen values at the end. Plain arithmetic on about two thousand
  * points, the same on every phone and in the tests.
  */
 class Solid {
-    private val n = Shape.N / 2
+    private val n = Shape.N
     private val ring = floatArrayOf(0f, .12f, .26f, .40f, .54f, .67f, .78f, .86f, .91f, .95f, .98f, 1f)
     private val k = ring.size
     private val count = n * (k + 1)
@@ -38,10 +40,28 @@ class Solid {
     private val paint = Paint().apply { color = -1 }
     private val index = ShortArray(n * k * 6).also { t ->
         var i = 0
-        for (r in 0 until k) for (a in 0 until n) {
+        // From the glass up, so what stands higher covers what it leans over.
+        for (r in k - 1 downTo 0) for (a in 0 until n) {
             val b = (a + 1) % n
             val p = (r * n + a).toShort(); val q = (r * n + b).toShort(); val u = ((r + 1) * n + a).toShort(); val v = ((r + 1) * n + b).toShort()
             t[i++] = p; t[i++] = u; t[i++] = q; t[i++] = q; t[i++] = u; t[i++] = v
+        }
+    }
+
+    private fun gap(i: Int, j: Int) = ((Shape.turns[j] - Shape.turns[i] + 360) % 360).toFloat()
+    private fun next(i: Int, by: Int) = (i + by + n) % n
+    /** The neighbours a slope is measured between: 3 degrees off, however close together the points are, so a ridge stays round. */
+    private val before = IntArray(n) { i -> var j = next(i, -1); while (gap(j, i) < 2.999f) j = next(j, -1); j }
+    private val after = IntArray(n) { i -> var j = next(i, 1); while (gap(i, j) < 2.999f) j = next(j, 1); j }
+    /** For every point four others, about 1 and 2 degrees to each side, and how much of their colour it takes. A glint fades out this way and has no edge. */
+    private val mates = IntArray(n * 4); private val share = FloatArray(n * 4)
+    private val raw = IntArray(n)
+    init {
+        for (i in 0 until n) for (m in 0 until 4) {
+            val side = if (m < 2) 1 else -1; val want = 1f + m % 2
+            fun off(j: Int) = if (side > 0) gap(i, j) else gap(j, i)
+            var j = next(i, side); while (abs(off(next(j, side)) - want) < abs(off(j) - want)) j = next(j, side)
+            mates[4 * i + m] = j; share[4 * i + m] = max(0f, 1f - off(j) / 3f)
         }
     }
 
@@ -83,9 +103,8 @@ class Solid {
         val sum = (p.arrow + p.drop + p.dot + p.tile).takeIf { it > .001f } ?: 1f
         val wa = p.arrow / sum; val wd = p.drop / sum; val wo = p.dot / sum; val wt = p.tile / sum
         for (i in 0 until n) {
-            val j = i * 2
-            val r = wa * Shape.arrow[j] + wd * Shape.drop[j] + wo * Shape.dot[j] + wt * Shape.tile[j]
-            val px = r * Shape.sines[j]; val py = -r * Shape.cosines[j]
+            val r = wa * Shape.arrow[i] + wd * Shape.drop[i] + wo * Shape.dot[i] + wt * Shape.tile[i]
+            val px = r * Shape.sines[i]; val py = -r * Shape.cosines[i]
             val back = ((py + 1f) / 1.8f).coerceIn(0f, 1f)
             val t = Math.toRadians((p.angle + p.trail * back * back).toDouble())
             val s = sin(t).toFloat(); val c = cos(t).toFloat()
@@ -108,20 +127,53 @@ class Solid {
     fun draw(canvas: Canvas?, p: Pose, cx: Float, cy: Float, unit: Float): Path {
         form(p)
         place(cx, cy, unit)
-        if (canvas != null) shade(p)
-        rim.rewind()
+        if (canvas != null) { shade(p); soften() }
+        val foot = (k - 1) * n; val skirt = k * n
+        // The silhouette. Lean it over and the rounded rim stands out past its own foot, so look for the furthest ring at every point.
         for (i in 0 until n) {
-            val v = (k - 1) * n + i
-            if (i == 0) rim.moveTo(flat[2 * v], flat[2 * v + 1]) else rim.lineTo(flat[2 * v], flat[2 * v + 1])
-            // A thin skirt outside the rim, so the silhouette can be cut cleanly out of it.
-            val w = k * n + i
-            val dx = flat[2 * v] - cx; val dy = flat[2 * v + 1] - cy
-            val g = 1f + 3f / max(8f, sqrt(dx * dx + dy * dy))
-            flat[2 * w] = cx + dx * g; flat[2 * w + 1] = cy + dy * g; colour[w] = colour[v]
+            val v = foot + i; val a = foot + next(i, -1); val b = foot + next(i, 1)
+            val tx = flat[2 * b] - flat[2 * a]; val ty = flat[2 * b + 1] - flat[2 * a + 1]; val l = max(1e-3f, sqrt(tx * tx + ty * ty))
+            outX[i] = ty / l; outY[i] = -tx / l
+            var most = 0f; var top = v
+            for (q in k - 2 downTo k - 6) {
+                val o = q * n + i
+                val f = (flat[2 * o] - flat[2 * v]) * outX[i] + (flat[2 * o + 1] - flat[2 * v + 1]) * outY[i]
+                if (f > most) { most = f; top = o }
+            }
+            far[i] = most; colour[skirt + i] = colour[top]
+        }
+        // Evened out along the edge, or it would step wherever another ring takes over.
+        repeat(2) { far.copyInto(even); for (i in 0 until n) far[i] = (even[next(i, -1)] + 2 * even[i] + even[next(i, 1)]) / 4 }
+        rim.rewind(); rim.fillType = PathFillType.NonZero
+        for (i in 0 until n) {
+            val v = foot + i; val w = skirt + i
+            val sx = flat[2 * v] + outX[i] * far[i]; val sy = flat[2 * v + 1] + outY[i] * far[i]
+            if (i == 0) rim.moveTo(sx, sy) else rim.lineTo(sx, sy)
+            // A thin skirt outside it, so the silhouette can be cut cleanly out.
+            flat[2 * w] = sx + outX[i] * 2.5f; flat[2 * w + 1] = sy + outY[i] * 2.5f
         }
         rim.close()
         canvas?.drawVertices(Canvas.VertexMode.TRIANGLES, count * 2, flat, 0, null, 0, colour, 0, index, 0, index.size, paint)
         return rim
+    }
+
+    private val outX = FloatArray(n); private val outY = FloatArray(n); private val far = FloatArray(n); private val even = FloatArray(n)
+
+    private fun soften() {
+        for (q in 0 until k) {
+            val o = q * n
+            colour.copyInto(raw, 0, o, o + n)
+            for (i in 0 until n) {
+                var sum = 1f; val c = raw[i]
+                var r = (c shr 16 and 255).toFloat(); var g = (c shr 8 and 255).toFloat(); var b = (c and 255).toFloat()
+                for (m in 4 * i until 4 * i + 4) {
+                    val s = share[m]; if (s == 0f) continue
+                    val e = raw[mates[m]]
+                    sum += s; r += s * (e shr 16 and 255); g += s * (e shr 8 and 255); b += s * (e and 255)
+                }
+                colour[o + i] = (0xFF shl 24) or ((r / sum + .5f).toInt() shl 16) or ((g / sum + .5f).toInt() shl 8) or (b / sum + .5f).toInt()
+            }
+        }
     }
 
     private fun turn(p: Pose) {
@@ -196,7 +248,7 @@ class Solid {
         for (q in 0 until k) for (i in 0 until n) {
             val v = q * n + i
             // The slope of the surface here, from its neighbours along the ring and across it.
-            val l = q * n + (i + n - 1) % n; val r = q * n + (i + 1) % n
+            val l = q * n + before[i]; val r = q * n + after[i]
             val inn = if (q == 0) v else v - n; val out = if (q == k - 1) v else v + n
             var nx = 0f; var ny = 0f; var nz = 1f
             if (q > 0) {

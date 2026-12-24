@@ -191,6 +191,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.SETTINGS -> SettingsPage(vm)
                     Place.CODE -> CodePage(vm, stop.id)
                     Place.PHOTO -> PhotoPage(vm, stop.id, shoot)
+                    Place.PASS -> com.leanderdlima.wayback.ui.PassPage(vm, stop.id, shoot)
                     Place.BACK -> BackPage(vm, notify)
                     Place.PARKING -> ParkingPage(vm, notify)
                     Place.PHONE -> PhonePage(vm, allow)

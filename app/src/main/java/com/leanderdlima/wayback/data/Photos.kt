@@ -10,7 +10,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * A picture of the pillar. Taken by the phone's own camera app, so WAYBACK needs no camera permission, and kept
+ * Pictures of the pillar and of the car park's ticket. Taken by the phone's own camera app, so WAYBACK needs no camera permission, and kept
  * in the app's private folder, so it never shows up in the gallery or a cloud album.
  */
 class Photos(private val c: Context) {
@@ -35,6 +35,15 @@ class Photos(private val c: Context) {
         File(dir, name).outputStream().use { up.compress(Bitmap.CompressFormat.JPEG, 84, it) }
         draft.delete()
         name
+    }.getOrNull()
+
+    /** The code in the new picture. Read before [keep], from the picture as the camera made it: a small code needs every pixel. */
+    fun code(): PassCode.Found? = runCatching {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(draft.path, size)
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 2000) sample *= 2
+        BitmapFactory.decodeFile(draft.path, BitmapFactory.Options().apply { inSampleSize = sample })?.let(PassCode::read)
     }.getOrNull()
 
     fun load(name: String, longest: Int): Bitmap? = runCatching {

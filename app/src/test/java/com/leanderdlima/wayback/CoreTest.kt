@@ -119,7 +119,14 @@ class CoreTest {
             val n = s.size; for (i in 1 until n / 2) assertEquals("left is right at $i", s[i], s[n - i], .002f)
             assertTrue("no jumps", (0 until n).all { abs(s[it] - s[(it + 1) % n]) < .09f })
         }
-        assertEquals(0, com.leanderdlima.wayback.dial.Shape.arrow.indices.maxBy { if (it < 30 || it > 210) com.leanderdlima.wayback.dial.Shape.arrow[it] else 0f })
+        assertEquals(0, com.leanderdlima.wayback.dial.Shape.arrow.indices.maxBy { if (com.leanderdlima.wayback.dial.Shape.cosines[it] > .7f) com.leanderdlima.wayback.dial.Shape.arrow[it] else 0f })
+    }
+
+    @Test fun `the tips get enough points to be round`() {
+        val t = com.leanderdlima.wayback.dial.Shape.turns
+        assertTrue("clockwise, never twice the same", (1 until t.size).all { t[it] > t[it - 1] }); assertEquals(180.0, t[t.size / 2], 1e-9)
+        val wing = Math.toDegrees(kotlin.math.atan2(.80, -.74)); assertTrue("the ridge ends in a point of its own", t.any { abs(it - wing) < 1e-9 })
+        assertTrue(t.count { it < 4 || it > 356 } >= 9); assertTrue(t.count { abs(it - wing) < 5 } >= 9)
     }
 
     @Test fun `needle does not overshoot`() {
@@ -381,6 +388,18 @@ class MoonTest {
 }
 
 class PlaceTest {
+    @org.junit.Test fun `every kind of car park code can be drawn again and still says the same`() {
+        for ((kind, text) in listOf("QR_CODE" to "PARK*0042*2026", "DATA_MATRIX" to "PARK0042", "AZTEC" to "PARK0042", "PDF_417" to "PARK0042-2026", "CODE_128" to "T-004217", "CODE_39" to "T004217", "ITF" to "0042172026", "EAN_13" to "4006381333931")) {
+            val m = com.leanderdlima.wayback.data.PassCode.draw(text, kind)!!
+            val u = 8; val edge = 80; val tall = if (m.height == 1) 30 else 1; val w = m.width * u + 2 * edge; val h = m.height * u * tall + 2 * edge
+            val px = IntArray(w * h) { val x = it % w - edge; val y = it / w - edge; if (x >= 0 && y >= 0 && x < m.width * u && y < m.height * u * tall && m[x / u, y / (u * tall)]) 0xFF000000.toInt() else -1 }
+            val hints = mapOf(com.google.zxing.DecodeHintType.POSSIBLE_FORMATS to listOf(com.google.zxing.BarcodeFormat.valueOf(kind)), com.google.zxing.DecodeHintType.TRY_HARDER to true)
+            val back = com.google.zxing.MultiFormatReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(w, h, px))), hints)
+            org.junit.Assert.assertEquals(kind, text, back.text)
+        }
+        org.junit.Assert.assertNull(com.leanderdlima.wayback.data.PassCode.draw("not a number", "EAN_13")); org.junit.Assert.assertNull(com.leanderdlima.wayback.data.PassCode.draw("x", "NONSENSE"))
+    }
+
     @org.junit.Test fun `a QR code comes back as the same place`() {
         val pin = com.leanderdlima.wayback.data.Pin(name = "Mum's tent", lat = 25.197197, lon = 55.274376)
         // Read back with a real decoder, the way another phone would.

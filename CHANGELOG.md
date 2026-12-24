@@ -4,6 +4,11 @@
 
 - **It knows you haven't left yet.** After you press Done the car stays in the middle of the dial and it says "Off you go". The arrow starts once you've walked about 20 metres. Before, it could tell you that you had arrived at a car you were still standing next to.
 - **One ticket, from parking to the log.** It prints when you park and slides into the card at the bottom, which carries its number and tear line until you're back. When you find the car it tears, and the half with the number goes up into the menu. In the log every record is that stub.
+- **A better ticket.** It is made of the same dark glass as the rest of the app, with the car's light on it. It moves more slowly and blurs as it goes. When you find the car it really tears: from one side to the other, with a rough edge, bits of paper and a vibration that follows it.
+- **Name your ticket.** Under the notes in the garage details. The name shows on the ticket, the card and the log. Leave it empty and it goes by its number.
+- **Keep the car park's own ticket.** Take a photo of it in the garage details. If it has a QR code or a barcode, WAYBACK reads it on the phone and draws it again, large and sharp. No camera permission and no internet.
+- **A smooth arrow.** Its edges were jagged and its tips cut off. Now they're clean and round.
+- About now says what WAYBACK is made with, and links to the source code.
 - **Metal looks like metal.** It stays silver and mirrors the car's light, so the red runs over its faces as you turn and tilt. Before, it was simply painted red when you faced the car.
 - **The ceramic arrow is firmer.** It bends and rolls about a third as much.
 - **The car on the red tile holds stiller.** It leans, slides and rolls about a third as far.

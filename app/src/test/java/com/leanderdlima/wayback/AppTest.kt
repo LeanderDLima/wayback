@@ -167,7 +167,7 @@ class AppTest {
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
         ui.onNodeWithContentDescription("That's my car.", substring = true).performTouchInput { down(center) }; repeat(30) { if (vm.torn == null) pass(50) }; assertEquals("WB-001", vm.torn!!.serial)
-        ui.onRoot().performTouchInput { up() }; for (i in 0..6) { shot("08-torn-$i"); pass(200) }; pass(600); assertNull("torn, and out of the way", vm.torn)
+        ui.onRoot().performTouchInput { up() }; for (i in 0..12) { shot("08-torn-$i"); pass(200) }; pass(900); assertNull("torn, and out of the way", vm.torn)
         assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back"); assertEquals("WB-001", vm.active!!.serial)
     }
 
@@ -246,7 +246,7 @@ class AppTest {
     }
 
     @Test fun `a ticket prints when you park and goes away again`() {
-        allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-ticket"); pass(3000); shot("93-ticket-gone")
+        allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-ticket-printing"); pass(1100); shot("93-ticket"); pass(4000); shot("93-ticket-gone")
         chip("Level B2"); assertEquals("B2", vm.active!!.garage.level)
         sees("WB-001"); shot("93-ticket-in-the-card")
     }
@@ -424,6 +424,24 @@ class AppTest {
         ui.runOnUiThread { vm.photoTaken() }; repeat(20) { if (vm.active!!.photo == null) { Thread.sleep(100); pass(50) } }
         val name = vm.active!!.photo!!; assertTrue(java.io.File(dir, name).exists()); assertFalse(java.io.File(dir, "draft.jpg").exists()); repeat(5) { Thread.sleep(60); pass(100) }; shot("45-photo"); ui.runOnUiThread { vm.home() }; pass(600); repeat(12) { gps(carLat, carLon); pass(900) }; repeat(6) { Thread.sleep(60); pass(500) }; assertTrue(vm.guidance!!.arrived); ui.onNodeWithContentDescription("Back to the dial").assertExists(); shot("46-photo-arrived"); ui.onNodeWithContentDescription("Back to the dial").performClick(); pass(600); ui.onNodeWithContentDescription("Back to the dial").assertDoesNotExist()
         ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
+    }
+
+    @Test fun `the car park's ticket is read and kept, and yours can have a name`() {
+        find(head = 12f, east = 80.0); val id = vm.active!!.id; val dir = java.io.File(app.filesDir, "photos")
+        fun take(paint: (android.graphics.Canvas) -> Unit) {
+            vm.photoFor = -id; vm.photos.draftUri(); val b = android.graphics.Bitmap.createBitmap(1500, 2000, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFFF4F1EA.toInt()); paint(this) }
+            java.io.File(dir, "draft.jpg").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+            ui.runOnUiThread { vm.photoTaken() }; repeat(150) { if (vm.readingPass) { Thread.sleep(100); pass(50) } }; assertFalse(vm.readingPass)
+        }
+        take { c -> val m = PassCode.draw("PARK*0042*2026", "QR_CODE")!!; val ink = android.graphics.Paint().apply { color = 0xFF222222.toInt() }; for (y in 0 until m.height) for (x in 0 until m.width) if (m[x, y]) c.drawRect(400f + x * 26, 600f + y * 26, 426f + x * 26, 626f + y * 26, ink) }
+        val first = vm.active!!; assertEquals("PARK*0042*2026", first.passCode); assertEquals("QR_CODE", first.passKind); assertNull("not the photo of the spot", first.photo); assertTrue(java.io.File(dir, first.pass!!).exists())
+        pass(400); sees("Car park's ticket"); shot("47-pass-on-the-card"); ui.runOnUiThread { vm.open(Place.PASS, id) }; pass(900); sees("PARK*0042*2026"); shot("47-pass")
+        take { }; assertNull("a blank ticket has no code", vm.active!!.passCode); assertNotNull(vm.active!!.pass); assertFalse("the old picture is gone", java.io.File(dir, first.pass!!).exists()); pass(400); sees("No code found", true)
+        ui.runOnUiThread { vm.dropPass(id) }; pass(600); assertNull(vm.active!!.pass)
+
+        ui.runOnUiThread { vm.home(); vm.open(Place.NOTES, id) }; pass(900); ui.onNodeWithContentDescription("Name of this ticket").performTextInput("Mall, Saturday"); pass(700); shot("48-name")
+        assertEquals("Mall, Saturday", store().all().first { it.active }.serial); ui.runOnUiThread { vm.home() }; pass(700); sees("Mall, Saturday"); shot("48-named-card")
+        ui.runOnUiThread { vm.nameTicket(id, "") }; pass(300); sees("WB-042")
     }
 
     @Test fun `an export brings the photo back, and old exports still work`() {

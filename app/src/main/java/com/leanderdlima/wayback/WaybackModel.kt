@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH, PLACES, PLACE }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH, PLACES, PLACE, PASS }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -264,7 +264,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN, Place.INSTRUMENTS, Place.READINGS -> { positions.listen(if (capturing || aim != null || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE, Place.PLACES, Place.PLACE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> {
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.PASS, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> {
                 positions.stop()
                 // Steps still count on the way back. With nowhere to go, nobody needs the compass behind a sheet of settings.
                 if (here.place == Place.PHONE || active != null || aim != null || capture != null) compass.start() else compass.stop()
@@ -555,6 +555,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun spot(id: Long) = spots.firstOrNull { it.id == id }
     fun edit(id: Long, garage: Garage) { spot(id)?.let { save(it.copy(garage = garage)) } }
+    /** Typed letter by letter, so it is stored as typed. An empty name brings the number back. */
+    fun nameTicket(id: Long, name: String) { spot(id)?.let { save(it.copy(name = name)) } }
     fun useVehicle(id: Long, vehicle: Long?) { prefs.lastVehicle = vehicle ?: 0; spot(id)?.let { save(it.copy(vehicle = vehicle)) } }
     fun useSite(id: Long, site: Long?) { spot(id)?.let { save(it.copy(site = site)) } }
     fun remind(id: Long, at: Long?) { spot(id)?.let { howFar(); save(it.copy(remindAt = at)); watch() } }
@@ -575,13 +577,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (s.refined) save(s.copy(lat = s.sensorLat, lon = s.sensorLon, sensorLat = null, sensorLon = null))
     }
 
-    /** Survives the camera app pushing us out of memory. */
+    /** Whose picture the camera is taking. Below zero it is the car park's ticket and not the spot. Survives the camera app pushing us out of memory. */
     var photoFor: Long
         get() = saved["photoFor"] ?: 0L
         set(v) { saved["photoFor"] = v }
 
     fun photoTaken() {
-        val id = photoFor
+        val id = kotlin.math.abs(photoFor)
+        if (photoFor < 0) { passTaken(id); return }
         viewModelScope.launch {
             val name = withContext(Dispatchers.IO) { photos.keep(id) } ?: return@launch
             spot(id)?.let { save(it.copy(photo = name)) }
@@ -590,7 +593,23 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     fun dropPhoto(id: Long) { spot(id)?.let { save(it.copy(photo = null)) }; sweep() }
-    private fun sweep() = photos.sweep(spots.mapNotNull { it.photo }.toSet())
+
+    /** The car park's ticket is being looked at for a code. That can take a second or two. */
+    var readingPass by mutableStateOf(false); private set
+
+    private fun passTaken(id: Long) {
+        readingPass = true
+        viewModelScope.launch {
+            try {
+                val (code, name) = withContext(Dispatchers.IO) { photos.code() to photos.keep(id) }
+                if (name != null) spot(id)?.let { save(it.copy(pass = name, passCode = code?.text, passKind = code?.kind)) }
+                sweep()
+            } finally { readingPass = false }
+        }
+    }
+
+    fun dropPass(id: Long) { spot(id)?.let { save(it.copy(pass = null, passCode = null, passKind = null)) }; sweep() }
+    private fun sweep() = photos.sweep(spots.flatMap { it.pictures }.toSet())
 
     /** Set by the tile and the shortcut, acted on once the screen is there to ask for permission. */
     var parkRequest by mutableStateOf(false)
@@ -713,9 +732,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun export(to: Uri) = file { resolver -> exportTo(resolver.openOutputStream(to, "wt") ?: error("no stream")) }
 
     fun exportTo(out: java.io.OutputStream): String {
-        val pictures = spots.mapNotNull { it.photo }.distinct().mapNotNull(photos::file)
+        val pictures = spots.flatMap { it.pictures }.distinct().mapNotNull(photos::file)
         val there = pictures.map { it.name }.toSet()
-        out.use { Archive.pack(it, Archive.write(spots.map { s -> if (s.photo in there) s else s.copy(photo = null) }, sites, vehicles, pins, prefs.pack()), pictures) }
+        out.use { Archive.pack(it, Archive.write(spots.map { s -> s.copy(photo = s.photo?.takeIf { it in there }, pass = s.pass?.takeIf { it in there }) }, sites, vehicles, pins, prefs.pack()), pictures) }
         return "Exported ${counted(spots.size, "record")}${if (pictures.isEmpty()) "" else ", ${counted(pictures.size, "photo")}"} and your settings."
     }
 

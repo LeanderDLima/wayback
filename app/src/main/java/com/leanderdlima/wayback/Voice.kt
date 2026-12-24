@@ -263,6 +263,10 @@ object Voice {
     const val REMINDER = "Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed."
     const val REMINDER_BLOCKED = "Android is blocking WAYBACK's notifications, so this reminder can't reach you. Allow them in Android's settings."
 
+    const val PASS = "Some gates give you a paper ticket. Take a picture and WAYBACK keeps it with your car, and reads the code if there is one. Keep the paper too."
+    const val PASS_REDRAWN = "Drawn again from your photo. If the machine won't take it, use the paper."
+    const val PASS_NONE = "No code found in this picture. If there is one, lay the ticket flat, get closer and take it again."
+
     fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."
     const val HISTORY_EMPTY = "Nothing here. Suspiciously clean."
     const val ERASED = "Everything erased. We never met."

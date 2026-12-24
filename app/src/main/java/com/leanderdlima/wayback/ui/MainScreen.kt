@@ -231,8 +231,8 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                     Spacer(Modifier.height(10.dp))
                 }
             }
-            Printed(vm, { printing = it }) { dock.translate(-root.left, -root.top) }
-            Torn(vm, { menu.translate(-root.left, -root.top) }) { dock.translate(-root.left, -root.top) }
+            Printed(vm, motion, { printing = it }) { dock.translate(-root.left, -root.top) }
+            Torn(vm, motion, { menu.translate(-root.left, -root.top) }) { dock.translate(-root.left, -root.top) }
         }
     }
 }
@@ -491,7 +491,7 @@ private fun Empty(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow:
 @Composable
 private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, printing: Boolean) {
     // The ticket slides into the glass, and this is where it ends up. Its room is kept from the start, so nothing jumps.
-    val settled by animateFloatAsState(if (printing) 0f else 1f, if (printing || LocalStill.current) snap() else tween(240), label = "ticket")
+    val settled by animateFloatAsState(if (printing) 0f else 1f, if (printing || LocalStill.current) snap() else tween(320), label = "ticket")
     Column(side.fillMaxWidth().graphicsLayer { alpha = settled }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             BasicText(s.serial, style = pixel(14), maxLines = 1, softWrap = false)
@@ -545,7 +545,7 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(s.serial, style = pixel(14), maxLines = 1, softWrap = false)
             Say(listOfNotNull(site?.name, Readout.age(vm.wallNow - s.created).calm(), vm.cost(s)?.replace("about ", "~")).joinToString("  ·  "), Modifier.padding(start = 10.dp).weight(1f), size = 13, weight = 500, color = Ink.soft, lines = 1)
-            if (s.hasPosition && roomy && vm.settings.showCode) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
+            if (s.hasPosition && roomy && s.name.isBlank() && vm.settings.showCode) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
         }
         // Where it tears once the car is found.
         Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
@@ -564,6 +564,7 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
         }
     }
     if (g?.reason == Reason.NO_PERMISSION || g?.reason == Reason.APPROXIMATE) Pill("Allow precise location", onAllow, side.fillMaxWidth(), height = 46.dp)
+    if (s.pass != null) Pill("Car park's ticket", { vm.open(Place.PASS, s.id) }, side.fillMaxWidth(), height = 46.dp)
     // Holding fills the button with the car's colour. A stray tap does nothing, so nothing has to ask "are you sure".
     AnimatedContent(here, side.fillMaxWidth(), transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, label = "ending") { home ->
         if (home) HoldPill("That's my car", vm::found, Modifier.fillMaxWidth(), holding = "Hold", height = 62.dp, tone = Tone.ACCENT, ms = 600)

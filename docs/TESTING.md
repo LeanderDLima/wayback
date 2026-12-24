@@ -27,7 +27,9 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Park. The ticket prints above the glass, can be read, and never gets in the way of the buttons.
 - [ ] The ticket slides into the card and its number is there a moment later, without a jump.
 - [ ] Press Done and stay by the car. It says "Off you go", not "Arrived". Walk about 20 metres: the car turns into the arrow.
-- [ ] Hold "That's my car". The ticket tears as you feel it, and the half with the number goes into the menu button.
+- [ ] Hold "That's my car". The ticket tears from left to right as you feel it, and the half with the number goes into the menu button.
+- [ ] The arrow's edges and tips are smooth, flat on a table and tilted.
+- [ ] Take a photo of a real car park ticket in the garage details. Its code is read, or it says that it found none.
 - [ ] Turn fast and stop. It must not overshoot the car.
 - [ ] Hold "Take the position again", then Undo: the record is still there, with its old position.
 - [ ] Set a parking end. The time shows on the main screen, and "I added 30 min" on the warning moves it.

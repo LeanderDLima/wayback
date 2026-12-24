@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -302,8 +303,11 @@ private fun Centre(motion: Motion) {
         val c = center + Offset(sin(a).toFloat(), -cos(a).toFloat()) * go
         if (Build.VERSION.SDK_INT >= 29) {
             val rim = drawIntoCanvas { solid.draw(it.nativeCanvas, pose, c.x, c.y, unit) }
-            // Triangles have rough edges. Cutting along the outline gives a clean one.
-            drawPath(rim, Color.White, blendMode = BlendMode.DstIn)
+            // Triangles have rough edges. Rubbing out everything around the outline gives a clean one. It has to be the
+            // outside that is painted: keeping only the inside would leave the pixels beyond the outline untouched.
+            rim.fillType = PathFillType.EvenOdd
+            rim.addRect(androidx.compose.ui.geometry.Rect(c, unit * 1.7f))
+            drawPath(rim, Color.Black, blendMode = BlendMode.DstOut)
         } else drawPath(solid.draw(null, pose, c.x, c.y, unit), Color(pose.mr, pose.mg, pose.mb))
         if (l.tile > .35f) car(solid, pose, c, unit, ((l.tile - .35f) / .65f).coerceIn(0f, 1.1f), stand)
     }

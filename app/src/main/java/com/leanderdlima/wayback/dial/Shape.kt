@@ -1,20 +1,25 @@
 package com.leanderdlima.wayback.dial
 
-import androidx.compose.ui.graphics.Path
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * The one shape in WAYBACK. Arrow, drop, dot and car tile are the same 240 points at different distances
+ * The one shape in WAYBACK. Arrow, drop, dot and car tile are the same 160 points at different distances
  * from the centre, so any of them can flow into any other, and stop halfway if the situation changes.
+ * The points crowd together where the arrow has its tips, because a tip is only a few degrees wide.
  */
 object Shape {
-    const val N = 240
-    val sines = FloatArray(N) { sin(2 * Math.PI * it / N).toFloat() }
-    val cosines = FloatArray(N) { cos(2 * Math.PI * it / N).toFloat() }
+    const val N = 160
+    /** Which way each point lies, in degrees clockwise from up. Left mirrors right. */
+    val turns = directions()
+    val sines = FloatArray(N) { sin(Math.toRadians(turns[it])).toFloat() }
+    val cosines = FloatArray(N) { cos(Math.toRadians(turns[it])).toFloat() }
 
     private class Corner(val x: Float, val y: Float, val cut: Float)
 
@@ -34,6 +39,19 @@ object Shape {
 
     /** The car: a rounded tile. */
     val tile = FloatArray(N) { .60f / (abs(sines[it]).pow(5) + abs(cosines[it]).pow(5)).pow(.2f) }
+
+    private fun directions(): DoubleArray {
+        val wing = Math.toDegrees(atan2(.80, -.74)) // the ridge runs there, so a point has to be exactly on it
+        fun crowd(t: Double) = 1 + 5 * (exp(-(t / 6).pow(2)) + exp(-((t - wing) / 7.5).pow(2)))
+        val fine = 9000; val half = N / 2
+        val total = DoubleArray(fine + 1); for (i in 1..fine) total[i] = total[i - 1] + crowd(180.0 * (i - .5) / fine)
+        val there = total[(wing / 180 * fine).roundToInt()]; val w = (there / total[fine] * half).roundToInt()
+        val right = DoubleArray(half + 1) { k ->
+            val goal = if (k <= w) there * k / w else there + (total[fine] - there) * (k - w) / (half - w)
+            when (k) { 0 -> 0.0; w -> wing; half -> 180.0; else -> 180.0 * total.indexOfFirst { it >= goal } / fine }
+        }
+        return DoubleArray(N) { if (it <= half) right[it] else 360 - right[N - it] }
+    }
 
     /** Distance from the centre to the edge of a rounded polygon, for each of the N directions. */
     private fun outline(vararg c: Corner): FloatArray {
@@ -65,26 +83,5 @@ object Shape {
             }
             best
         }
-    }
-
-    /**
-     * Writes the blended shape into [out], centred on [cx],[cy] and pointing [angle] degrees clockwise from up.
-     * [trail] bends the tail: the tip is always exactly on [angle], the back arrives a moment later.
-     */
-    fun draw(out: Path, cx: Float, cy: Float, size: Float, angle: Float, trail: Float, a: Float, d: Float, o: Float, t: Float) {
-        out.rewind()
-        val sum = (a + d + o + t).takeIf { it > .001f } ?: 1f
-        for (i in 0 until N) {
-            val r = (a * arrow[i] + d * drop[i] + o * dot[i] + t * tile[i]) / sum
-            val x = r * sines[i]
-            val y = -r * cosines[i]
-            val back = ((y + 1f) / 1.8f).coerceIn(0f, 1f)
-            val turn = Math.toRadians((angle + trail * back * back).toDouble())
-            val s = sin(turn).toFloat(); val c = cos(turn).toFloat()
-            val px = cx + (x * c - y * s) * size
-            val py = cy + (x * s + y * c) * size
-            if (i == 0) out.moveTo(px, py) else out.lineTo(px, py)
-        }
-        out.close()
     }
 }

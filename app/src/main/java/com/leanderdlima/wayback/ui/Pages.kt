@@ -136,7 +136,7 @@ fun LogPage(vm: WaybackModel) {
     val shown = remember(vm.spots, vm.sites, find) {
         val words = find.trim().split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) vm.spots else vm.spots.filter { s ->
-            val all = listOf(s.serial, s.garage.entries().joinToString(" ") { it.second }, s.garage.notes, vm.sites.firstOrNull { it.id == s.site }?.name.orEmpty(), stamp(s.created, long = true)).joinToString(" ")
+            val all = listOf(s.serial, s.number, s.garage.entries().joinToString(" ") { it.second }, s.garage.notes, vm.sites.firstOrNull { it.id == s.site }?.name.orEmpty(), stamp(s.created, long = true)).joinToString(" ")
             words.all { all.contains(it, ignoreCase = true) }
         }
     }
@@ -185,7 +185,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val tile = s.garage.headline()
             if (tile != null) { LevelTile(tile.second, 84.dp); Spacer(Modifier.width(16.dp)) }
-            Column { BasicText(s.serial, style = pixel(26)); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
+            Column { BasicText(s.serial, style = pixel(if (s.serial.length > 11) 19 else 26)); if (s.name.isNotBlank()) Say(s.number, size = 13, color = Ink.faint); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
         }
         if (s.garage.notes.isNotBlank()) Say(s.garage.notes, Modifier.padding(top = 12.dp, start = 4.dp), color = Ink.soft)
         if (s.photo != null) Photo(vm.photos, s.photo, 1000, Modifier.padding(top = 16.dp).fillMaxWidth().height(190.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(22.dp)))
@@ -193,6 +193,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
             CodeText(s.code!!, s.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 12.dp), 26)
             CodeKeys(s.lat!!, s.lon!!, s.error, s, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
         }
+        PassGroup(vm, s, null)
         val context = LocalContext.current
         Group("Park card", "A picture of this record to post or send. It leaves out where the car is.") { LinkRow("Share the card", last = true) { shareCard(context, vm, s) } }
         Group("When") {
@@ -247,11 +248,13 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
         }
         Pick("Entrance", g.entrance, site?.doorList().orEmpty().ifEmpty { DOORS }) { set(g.copy(entrance = it)) }
         Entry("Notes", g.notes, "Near the blue lift", notes = true) { set(g.copy(notes = it)) }
+        Entry("Name of this ticket", spot.name, spot.number, Modifier.padding(top = 14.dp), caps = false) { vm.nameTicket(id, it) }
 
         Group("Photo") {
             if (spot.photo != null) Photo(vm.photos, spot.photo, 1000, Modifier.fillMaxWidth().height(170.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" })
             else LinkRow("Take a photo of the pillar", last = true) { onPhoto(id) }
         }
+        PassGroup(vm, spot, onPhoto)
         Group("Garage", if (vm.sites.isEmpty()) "Save the places you use a lot. WAYBACK then knows their levels when you park there again." else null) {
             vm.sites.forEach { o -> LinkRow(o.name, if (o.id == site?.id) "Here" else "") { vm.useSite(id, if (o.id == site?.id) null else o.id) } }
             if (site == null) LinkRow("Save this garage", last = true) { vm.open(Place.GARAGE, -id) } else LinkRow("Edit ${site.name}", last = true) { vm.open(Place.GARAGE, site.id) }
@@ -545,8 +548,12 @@ fun SettingsPage(vm: WaybackModel) {
             Split()
             Fact("Internet permission", "None")
             Fact("Accounts, ads, tracking", "None")
-            Fact("Licence", "GPL-3.0")
-            Fact("Fonts", "Inter Tight, Departure Mono", last = true)
+            Fact("Google services", "None")
+            Fact("Licence", "GPL-3.0, open source")
+            Fact("Made with", "Jetpack Compose, ZXing, Plus Codes")
+            Fact("Fonts", "Inter Tight, Departure Mono")
+            val web = LocalContext.current
+            LinkRow("Source code", "Opens your browser", last = true) { runCatching { web.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/LeanderDLima/wayback"))) } }
         }
         Spacer(Modifier.height(30.dp))
     }
