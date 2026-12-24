@@ -79,6 +79,8 @@ object Touch {
     fun nearly(v: View) { if (crisp) play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.CLICK, .5f), Beat(P.CLICK, .75f, 330)) }
     /** And the arrow coming down on the tile: heavy, with a small bounce. */
     fun arrive(v: View) = play(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS, TWICE, Beat(P.THUD, 1f), Beat(P.CLICK, 1f, 20), Beat(P.TICK, .5f, 90))
+    /** Paper giving way along its holes, and coming off. */
+    fun tear(v: View) = play(v, HapticFeedbackConstants.CLOCK_TICK, TICK, Beat(P.TICK, .5f), Beat(P.TICK, .65f, 24), Beat(P.TICK, .8f, 24), Beat(P.CLICK, .9f, 30))
     /** Uneven on purpose: something is not as good as it should be. */
     fun unsure(v: View) = play(v, if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS, TWICE, Beat(P.CLICK, .9f), Beat(P.TICK, .6f, 60), Beat(P.TICK, .9f, 150))
     /** A button filling up under your finger. [full] runs from 0 to 1. */

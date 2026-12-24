@@ -25,6 +25,9 @@ car park can show. Tick them off before calling a version stable.
 - [ ] Walk up to the car. The thud comes as the arrow lands on the tile, not before or after.
 - [ ] Guide by touch with a poor signal feels clearly softer than with a good one, but you can still feel it.
 - [ ] Park. The ticket prints above the glass, can be read, and never gets in the way of the buttons.
+- [ ] The ticket slides into the card and its number is there a moment later, without a jump.
+- [ ] Press Done and stay by the car. It says "Off you go", not "Arrived". Walk about 20 metres: the car turns into the arrow.
+- [ ] Hold "That's my car". The ticket tears as you feel it, and the half with the number goes into the menu button.
 - [ ] Turn fast and stop. It must not overshoot the car.
 - [ ] Hold "Take the position again", then Undo: the record is still there, with its old position.
 - [ ] Set a parking end. The time shows on the main screen, and "I added 30 min" on the warning moves it.

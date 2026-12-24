@@ -171,6 +171,11 @@ class Prefs(context: Context) {
         get() = p.getLong("last_vehicle", 0)
         set(v) = p.edit().putLong("last_vehicle", v).apply()
 
+    /** The record you are still standing next to, and when that was last known to be so. Null once you have walked off. */
+    var staying: Pair<Long, Long>?
+        get() = p.getLong("stay_spot", 0).takeIf { it > 0 }?.let { it to p.getLong("stay_at", 0) }
+        set(v) = p.edit().putLong("stay_spot", v?.first ?: 0).putLong("stay_at", v?.second ?: 0).apply()
+
     /** Air pressure at the car, and which record it belongs to. */
     var ground: Ground?
         get() = p.getLong("ground_spot", 0).takeIf { it > 0 }?.let { Ground(it, p.getFloat("ground_hpa", 0f), p.getLong("ground_at", 0)) }

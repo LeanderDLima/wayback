@@ -3,6 +3,7 @@ package com.leanderdlima.wayback.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -129,7 +131,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
         }
     }
     // Once, when a direction you were following stops being worth following.
-    val trusted = g?.confidence == Confidence.SOLID || g?.confidence == Confidence.ROUGH
+    val trusted = !vm.leaving && (g?.confidence == Confidence.SOLID || g?.confidence == Confidence.ROUGH)
     var followed by remember { mutableStateOf(false) }
     LaunchedEffect(trusted, mode) { if (followed && !trusted && g?.arrived != true && mode == Mode.RETURN && vm.here.place == Place.MAIN) Touch.unsure(view); followed = trusted && mode == Mode.RETURN }
     // Off the stairs and on the right floor. Only said if you were on the wrong one.
@@ -162,7 +164,7 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
         if (!vm.settings.touchGuide || mode == Mode.RECORDING || vm.here.place != Place.MAIN) return@LaunchedEffect
         while (true) {
             val now = vm.guidance
-            val sure = if (mode == Mode.EMPTY) vm.way != null && motion.course != null else now != null && !now.arrived && (now.confidence == Confidence.SOLID || now.confidence == Confidence.ROUGH)
+            val sure = if (mode == Mode.EMPTY) vm.way != null && motion.course != null else now != null && !vm.leaving && !now.arrived && (now.confidence == Confidence.SOLID || now.confidence == Confidence.ROUGH)
             val off = kotlin.math.abs(Geo.delta(0f, motion.look.angle))
             when {
                 !sure -> kotlinx.coroutines.delay(600)
@@ -178,6 +180,9 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
     var slot by remember { mutableStateOf(Rect.Zero) }
     var root by remember { mutableStateOf(Rect.Zero) }
     var dock by remember { mutableStateOf(Rect.Zero) }
+    var menu by remember { mutableStateOf(Rect.Zero) }
+    val hat = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != menu) menu = it } }
+    var printing by remember { mutableStateOf(false) }
     val foot = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != dock) dock = it } }
     // Moves everything by a pixel or two each minute. Nobody sees it, and an OLED panel wears evenly.
     val minute by remember { androidx.compose.runtime.derivedStateOf { (vm.elapsedNow / 60_000).toInt() } } // once a minute, not once a second
@@ -209,24 +214,25 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
                 val hole = Modifier.onGloballyPositioned { c -> c.boundsInRoot().let { if (it != slot) slot = it } }
                 if (w > h) Row(Modifier.fillMaxSize().padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Head(vm, mode, spot)
+                        Head(vm, mode, spot, hat)
                         Spacer(Modifier.weight(1f))
                         Number(vm, motion, mode, head, 72)
                         Spacer(Modifier.weight(1.2f))
                     }
                     Sight(vm, motion, mode, Modifier.width(minOf(h, w * .37f)).fillMaxHeight(), hole)
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, foot) }
+                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center) { Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small = false, max = h, printing, foot) }
                 } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Head(vm, mode, spot)
+                    Head(vm, mode, spot, hat)
                     Spacer(Modifier.height(if (small) 4.dp else 18.dp))
                     Sight(vm, motion, mode, Modifier.fillMaxWidth().weight(1f), hole)
                     Number(vm, motion, mode, head, if (small) 60 else 88)
                     Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, foot)
+                    Dock(vm, motion, mode, spot, onPark, onAllow, onPhoto, small, max = h * .46f, printing, foot)
                     Spacer(Modifier.height(10.dp))
                 }
             }
-            Printed(vm) { dock.translate(-root.left, -root.top) }
+            Printed(vm, { printing = it }) { dock.translate(-root.left, -root.top) }
+            Torn(vm, { menu.translate(-root.left, -root.top) }) { dock.translate(-root.left, -root.top) }
         }
     }
 }
@@ -234,9 +240,15 @@ fun MainScreen(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow: ()
 @Composable
 private fun headline(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?): Headline = when (mode) {
     Mode.PLACE -> Headlines.pick(vm.guidance, null, emptyList(), vm.settings.units, motion.metres.toDouble()).copy(label = vm.aim?.name.orEmpty())
-    Mode.RETURN -> Headlines.pick(vm.guidance, null, spot!!.garage.entries(), vm.settings.units, motion.metres.toDouble())
+    Mode.RETURN -> if (vm.leaving) parkedAt(vm.clock(spot!!.created)) else Headlines.pick(vm.guidance, null, spot!!.garage.entries(), vm.settings.units, motion.metres.toDouble())
     Mode.EMPTY -> motion.course?.let { Headline(vm.way?.let { w -> "Holding ${Voice.facing(Math.round(vm.onDial(w)) % 360)}" } ?: "Facing", "$it°") } ?: Headlines.pick(null, vm.fix?.accuracy, emptyList(), vm.settings.units, null)
     Mode.RECORDING -> Headlines.pick(null, spot?.error?.takeIf { spot.hasPosition }, emptyList(), vm.settings.units, null).copy(label = if (spot?.hasPosition == true) "Saved to within" else "No position yet")
+}
+
+/** "2:32 PM" as a big number and its small unit, however this phone writes the time. */
+private fun parkedAt(clock: String): Headline {
+    val from = clock.indexOfFirst { it.isDigit() }; val to = clock.indexOfLast { it.isDigit() }
+    return if (from < 0) Headline("Parked at", clock) else Headline("Parked at", clock.substring(from, to + 1), (clock.take(from) + clock.drop(to + 1)).trim())
 }
 
 /**
@@ -244,7 +256,7 @@ private fun headline(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?):
  * the dial, so the car's light always has room.
  */
 @Composable
-private fun Head(vm: WaybackModel, mode: Mode, spot: Spot?) {
+private fun Head(vm: WaybackModel, mode: Mode, spot: Spot?, menu: Modifier) {
     val still = LocalStill.current
     val news = news(vm, mode, spot)
     var open by remember { mutableStateOf(false) }
@@ -263,7 +275,7 @@ private fun Head(vm: WaybackModel, mode: Mode, spot: Spot?) {
                 Round(Icon.SETTINGS, "Settings", { open = false; vm.open(Place.SETTINGS) })
             }
         }
-        Round(if (open) Icon.CLOSE else Icon.MORE, if (open) "Close menu" else "Menu", { open = !open })
+        Round(if (open) Icon.CLOSE else Icon.MORE, if (open) "Close menu" else "Menu", { open = !open }, menu)
     }
 }
 
@@ -273,7 +285,7 @@ private data class News(val text: String, val icon: Icon?, val color: Color, val
 @Composable
 private fun news(vm: WaybackModel, mode: Mode, spot: Spot?): News? {
     val g = vm.guidance
-    val alert = g?.takeIf { mode == Mode.RETURN }?.let { Voice.alert(it, vm.settings.units, vm.fix?.ageMs(vm.elapsedNow), vm.strides) }
+    val alert = if (mode == Mode.RETURN) Voice.trouble(vm) else null
     val left = spot?.remindAt?.minus(vm.wallNow)
     fun dot(t: String, c: Color) = News(t, null, c)
     return when {
@@ -289,7 +301,8 @@ private fun news(vm: WaybackModel, mode: Mode, spot: Spot?): News? {
         g?.arrived == true -> News("Arrived", Icon.CHECK, Ink.good)
         // Before the GPS alerts: in a garage there is nearly always one, and it is said under the number too.
         left != null && left < 15 * 60_000 && (alert == null || left > -30 * 60_000) -> News(if (left > 0) "Parking ends in ${Readout.age(left + 59_000).calm()}" else "Parking ran out", Icon.WARN, Ink.unsure, true)
-        alert != null -> if (!alert.grave) dot(alert.title, Ink.accent) else if (Voice.isSensor(g.reason)) News(alert.title, Icon.COMPASS, Ink.fault, true) else News(alert.title, Icon.WARN, Ink.unsure, true)
+        alert != null -> if (!alert.grave) dot(alert.title, Ink.accent) else if (Voice.isSensor(g?.reason)) News(alert.title, Icon.COMPASS, Ink.fault, true) else News(alert.title, Icon.WARN, Ink.unsure, true)
+        vm.leaving -> News("Parked", Icon.CHECK, Ink.white)
         else -> null
     }
 }
@@ -316,6 +329,7 @@ private fun Sight(vm: WaybackModel, motion: Motion, mode: Mode, modifier: Modifi
         mode == Mode.EMPTY -> if (motion.course == null) "No car parked" else "Compass. Facing ${Voice.winds[motion.wind].lowercase()}" + if (vm.way == null) "" else if (motion.aligned) ". On course" else ". Course: ${SECTORS[motion.sector].lowercase()}"
         mode == Mode.RECORDING -> "Car recorded here"
         mode == Mode.PLACE -> if (g?.bearing == null) "No direction yet" else if (g.arrived) "You are there" else "${vm.aim?.name}: ${SECTORS[motion.sector]}"
+        vm.leaving -> "Car recorded here"
         g == null || g.bearing == null -> "No direction. Use the garage details."
         g.arrived -> "You are at the saved position"
         g.confidence == Confidence.NONE -> "No compass. The car is ${Geo.cardinal(g.bearing)} of you."
@@ -352,9 +366,11 @@ private val SECTORS = listOf("Straight ahead", "Half right", "Right", "Behind, r
 private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline, size: Int) {
     val g = vm.guidance
     val shown = (size / LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt() // already huge, so large type leaves it alone
-    val going = mode == Mode.RETURN || mode == Mode.PLACE
+    val leaving = mode == Mode.RETURN && vm.leaving
+    val going = (mode == Mode.RETURN || mode == Mode.PLACE) && !leaving
     val sure = going && g != null && !g.arrived && (g.confidence == Confidence.SOLID || g.confidence == Confidence.ROUGH)
     val order = when {
+        leaving -> Voice.LEAVING
         mode == Mode.RETURN && g?.arrived == true -> "You're probably at your car"
         mode == Mode.PLACE && g?.arrived == true -> "You're probably there"
         sure -> if (motion.still) SECTORS[motion.sector] else motion.turn
@@ -364,7 +380,7 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
         mode == Mode.RETURN -> if (head.label in listOf("LEVEL", "ZONE", "PILLAR", "SLOT", "ROW")) "Go by the ${head.label.lowercase()}" else "Not sure of the way"
         else -> null
     }
-    val alert = g?.takeIf { mode == Mode.RETURN }?.let { Voice.alert(it, vm.settings.units, vm.fix?.ageMs(vm.elapsedNow), vm.strides) }
+    val alert = if (mode == Mode.RETURN) Voice.trouble(vm) else null
     val c = vm.capture
     val line = when (mode) {
         Mode.EMPTY -> vm.notice ?: if (motion.course != null) Voice.compassLine(vm) else Voice.idle(vm.gps, vm.fix?.accuracy, vm.settings.units)
@@ -373,7 +389,7 @@ private fun Number(vm: WaybackModel, motion: Motion, mode: Mode, head: Headline,
         Mode.RETURN -> {
             // A different floor is worth more than any remark, and most of all when GPS has gone.
             val floor = Voice.height(vm.aboveCar, vm.settings.units) ?: if (vm.levelled) Voice.LEVEL else if (vm.aboveCar == null) Voice.moved(vm.sinceOpening, vm.settings.units) else null
-            vm.notice ?: if (floor == null) alert?.detail ?: g?.let { Voice.guide(it, motion.aligned, vm.settings.units) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
+            vm.notice ?: if (floor == null) alert?.detail ?: if (leaving) Voice.LEAVING_MORE else g?.let { Voice.guide(it, motion.aligned, vm.settings.units) }.orEmpty() else if (alert?.grave == true) "${alert.detail} $floor" else floor
         }
     }
     // The light on the ring hangs a little below the dial, and needs room when it stands behind you.
@@ -425,7 +441,7 @@ private fun Extras(vm: WaybackModel, pictures: Boolean, modifier: Modifier) {
 
 /** The glass at the bottom. Its contents, and its height, follow what you are doing. */
 @Composable
-private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, modifier: Modifier) {
+private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPark: () -> Unit, onAllow: () -> Unit, onPhoto: (Long) -> Unit, small: Boolean, max: Dp, printing: Boolean, modifier: Modifier) {
     val still = LocalStill.current
     Glass(modifier.fillMaxWidth(), corner = 34.dp) {
         AnimatedContent(
@@ -440,7 +456,7 @@ private fun Dock(vm: WaybackModel, motion: Motion, mode: Mode, spot: Spot?, onPa
                     m == Mode.PLACE -> Going(vm)
                     m == Mode.EMPTY -> Empty(vm, motion, onPark, onAllow, small)
                     s == null -> Unit // on its way out
-                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto)
+                    m == Mode.RECORDING -> Recording(vm, s, onAllow, onPhoto, printing)
                     else -> Return(vm, s, onPark, onAllow, small)
                 }
             }
@@ -473,7 +489,16 @@ private fun Empty(vm: WaybackModel, motion: Motion, onPark: () -> Unit, onAllow:
 }
 
 @Composable
-private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit) {
+private fun Recording(vm: WaybackModel, s: Spot, onAllow: () -> Unit, onPhoto: (Long) -> Unit, printing: Boolean) {
+    // The ticket slides into the glass, and this is where it ends up. Its room is kept from the start, so nothing jumps.
+    val settled by animateFloatAsState(if (printing) 0f else 1f, if (printing || LocalStill.current) snap() else tween(240), label = "ticket")
+    Column(side.fillMaxWidth().graphicsLayer { alpha = settled }) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            BasicText(s.serial, style = pixel(14), maxLines = 1, softWrap = false)
+            BasicText(vm.clock(s.created), style = pixel(12, Ink.soft), maxLines = 1, softWrap = false)
+        }
+        Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
+    }
     val site = vm.sites.firstOrNull { it.id == s.site }
     val known = site?.levelList().orEmpty()
     Say(if (site != null) site.name else "Which level?", side.padding(horizontal = 6.dp), size = 15, weight = 600)
@@ -517,10 +542,13 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
     val edit = Modifier.press(label = "Edit garage details", depth = .985f) { vm.open(Place.NOTES, s.id) }
 
     Column(side.fillMaxWidth().then(edit)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Say(listOfNotNull(s.serial, site?.name, Readout.age(vm.wallNow - s.created).calm(), vm.cost(s)?.replace("about ", "~")).joinToString("  ·  "), Modifier.weight(1f, fill = false), size = 13, weight = 500, color = Ink.soft, lines = 1)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(s.serial, style = pixel(14), maxLines = 1, softWrap = false)
+            Say(listOfNotNull(site?.name, Readout.age(vm.wallNow - s.created).calm(), vm.cost(s)?.replace("about ", "~")).joinToString("  ·  "), Modifier.padding(start = 10.dp).weight(1f), size = 13, weight = 500, color = Ink.soft, lines = 1)
             if (s.hasPosition && roomy && vm.settings.showCode) CodeText(s.code!!, s.error, Modifier.padding(start = 12.dp).press(label = "Open Plus Code", depth = .95f) { vm.open(Place.CODE, s.id) }, 13, Ink.faint)
         }
+        // Where it tears once the car is found.
+        Perforation(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp))
         // At the car the sign is the main thing on screen, up where the distance was.
         if (signs.isNotEmpty() && !here) Sign(signs, Modifier.padding(top = 10.dp))
         else if (signs.isEmpty()) Row(Modifier.padding(start = 6.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -540,7 +568,7 @@ private fun Return(vm: WaybackModel, s: Spot, onPark: () -> Unit, onAllow: () ->
     AnimatedContent(here, side.fillMaxWidth(), transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) }, label = "ending") { home ->
         if (home) HoldPill("That's my car", vm::found, Modifier.fillMaxWidth(), holding = "Hold", height = 62.dp, tone = Tone.ACCENT, ms = 600)
         else Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            HoldPill("Found it", vm::found, Modifier.weight(if (roomy) 1.7f else 1.05f), holding = "Hold to close it", height = 58.dp, tone = Tone.WHITE)
+            HoldPill("Found it", vm::found, Modifier.weight(if (roomy) 1.7f else 1.05f), holding = "Hold to close it", height = 58.dp, tone = if (vm.leaving) Tone.GLASS else Tone.WHITE) // nothing to find yet
             HoldPill("Park again", onPark, Modifier.weight(1f), holding = "Hold", height = 58.dp)
         }
     }

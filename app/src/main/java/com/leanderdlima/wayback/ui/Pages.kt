@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -149,16 +150,20 @@ fun LogPage(vm: WaybackModel) {
     }
 }
 
+/** The half of the ticket you kept. The one still parked is lit, because its car is still out there. */
 @Composable
 private fun LogRow(s: Spot, modifier: Modifier, onOpen: () -> Unit) = Row(
-    modifier.fillMaxWidth().press(depth = .98f, onClick = onOpen).clip(RoundedCornerShape(22.dp)).background(if (s.active) Ink.accent.copy(alpha = .22f) else Ink.fill).padding(12.dp),
+    modifier.fillMaxWidth().press(depth = .98f, onClick = onOpen).background(if (s.active) Ink.accent.copy(alpha = .22f) else Ink.fill, StubShape).stubTear().padding(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     val tile = s.garage.headline()
     if (tile != null) LevelTile(tile.second, 48.dp) else Box(Modifier.size(48.dp).background(Ink.fill, RoundedCornerShape(14.dp)), Alignment.Center) { Glyph(Icon.PIN, Ink.soft, 22.dp) }
-    Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+    Column(Modifier.weight(1f).padding(start = 26.dp, end = 13.dp)) {
         Say(s.garage.rest().ifEmpty { if (tile != null) tile.first else "No garage details" }, weight = 600, size = 16, lines = 1)
-        Say("${s.serial}  ·  ${stamp(s.created)}", size = 13, color = Ink.soft, lines = 1)
+        Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(s.serial, style = pixel(12, Ink.soft), maxLines = 1, softWrap = false)
+            Say(stamp(s.created), Modifier.padding(start = 9.dp), size = 13, color = Ink.soft, lines = 1)
+        }
         if (s.garage.notes.isNotBlank()) Say(s.garage.notes, size = 13, color = Ink.faint, lines = 1)
     }
     Say(if (s.active) "Parked" else s.foundAt?.let { Readout.age(it - s.created).calm() }.orEmpty(), size = 13, weight = if (s.active) 600 else 400, color = if (s.active) Ink.accentText else Ink.faint, lines = 1)
@@ -180,7 +185,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val tile = s.garage.headline()
             if (tile != null) { LevelTile(tile.second, 84.dp); Spacer(Modifier.width(16.dp)) }
-            Column { Say(s.serial, size = 26, weight = 600); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
+            Column { BasicText(s.serial, style = pixel(26)); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
         }
         if (s.garage.notes.isNotBlank()) Say(s.garage.notes, Modifier.padding(top = 12.dp, start = 4.dp), color = Ink.soft)
         if (s.photo != null) Photo(vm.photos, s.photo, 1000, Modifier.padding(top = 16.dp).fillMaxWidth().height(190.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(22.dp)))
@@ -797,7 +802,7 @@ fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
     val units = vm.settings.units
     val g = vm.guidance
     val f = vm.fix
-    val (title, detail) = Voice.certainty(g, units)
+    val (title, detail) = if (vm.leaving) Voice.justParked else Voice.certainty(g, units)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding()) {
         Say(title, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, size = 24, weight = 600)
         Say(detail, Modifier.padding(start = 4.dp, top = 6.dp), color = Ink.soft)

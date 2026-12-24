@@ -68,7 +68,7 @@ fun sans(size: Int, weight: Int = 500, color: Color = Ink.white, tight: Boolean 
     fontFeatureSettings = "tnum", platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = trim,
 )
 
-/** Kept for one word: the second half of the name. */
+/** Kept for the second half of the name, and for what is printed on a ticket. */
 fun pixel(size: Int, color: Color = Ink.white) = TextStyle(fontFamily = Pixel, fontSize = size.sp, color = color, platformStyle = PlatformTextStyle(includeFontPadding = false))
 
 /** "±5 M" to "±5 m". For readings, never for coordinates. */

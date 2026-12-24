@@ -153,19 +153,21 @@ class AppTest {
         tap("Details")
         ui.onNodeWithContentDescription("Row").performTextInput("14"); ui.onNodeWithContentDescription("Pillar").performTextInput("c-08"); pass(400); shot("04-details")
         tap("Done"); tap("Done")
+        assertTrue(vm.leaving); assertFalse("nobody arrives at a car they have not left", vm.guidance!!.arrived); sees("Off you go"); sees("Parked"); reads("Parked at"); ui.onNodeWithText("You're probably at your car").assertDoesNotExist(); shot("04-leaving")
         store().all().single().let { assertEquals(Garage(level = "B2", row = "14", pillar = "C-08"), it.garage); assertEquals(4.6f, it.accuracy!!, .01f); assertTrue(Geo.distance(carLat, carLon, it.lat!!, it.lon!!) < 1); assertTrue(it.readings >= 4) }
         val saved = store().all().single()
 
         repeat(12) { gps(carLat - metresNorth(124.0 * (it + 1) / 12), carLon); face(0f, ms = 900) }
         repeat(6) { gps(carLat - metresNorth(124.0), carLon); face(0f, ms = 900) }
-        assertEquals("the car stays put", saved, store().all().single())
+        assertEquals("the car stays put", saved, store().all().single()); assertFalse(vm.leaving)
         sees("Straight ahead"); assertEquals(Confidence.SOLID, vm.guidance!!.confidence); assertEquals(124.0, vm.guidance!!.distance!!, 2.0); shot("05-return-ahead")
         face(300f); sees("60° right"); shot("06-return-right")
 
         repeat(12) { gps(carLat - metresNorth(maxOf(4.0, 124.0 - 11 * it)), carLon); face(0f, ms = 900) }
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
-        hold("That's my car")
+        ui.onNodeWithContentDescription("That's my car.", substring = true).performTouchInput { down(center) }; repeat(30) { if (vm.torn == null) pass(50) }; assertEquals("WB-001", vm.torn!!.serial)
+        ui.onRoot().performTouchInput { up() }; for (i in 0..6) { shot("08-torn-$i"); pass(200) }; pass(600); assertNull("torn, and out of the way", vm.torn)
         assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back"); assertEquals("WB-001", vm.active!!.serial)
     }
 
@@ -246,6 +248,20 @@ class AppTest {
     @Test fun `a ticket prints when you park and goes away again`() {
         allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-ticket"); pass(3000); shot("93-ticket-gone")
         chip("Level B2"); assertEquals("B2", vm.active!!.garage.level)
+        sees("WB-001"); shot("93-ticket-in-the-card")
+    }
+
+    @Test fun `with no signal, steps say you have left the car`() {
+        allow(); launch(); gps(carLat, carLon); face(0f); tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }; ui.runOnUiThread { vm.settle() }; pass(300); assertTrue(vm.leaving)
+        pass(48_000); assertNotEquals(GpsState.LIVE, vm.gps); assertTrue("waiting is not walking", vm.leaving); walk(12, 0f); assertTrue(vm.leaving); walk(24, 0f); assertFalse(vm.leaving)
+    }
+
+    @Test fun `beside the car it stays quiet, and taking the phone out later is coming back`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }; ui.runOnUiThread { vm.settle() }; pass(300)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(guideAway = true)); val s = vm.active!!; vm.edit { it.update(s.copy(created = s.created - 6 * 60_000)) } }; gps(carLat, carLon); assertTrue(vm.leaving); assertFalse("no guiding to a car beside you", vm.guidesAway())
+        fun away(minutes: Long) { scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ShadowSystemClock.advanceBy(Duration.ofMinutes(minutes)); scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200) }
+        away(2); assertTrue("a short look elsewhere", vm.leaving); scenario.recreate(); pass(800); assertTrue("turning the phone", vm.leaving)
+        away(6); assertFalse(vm.leaving); repeat(4) { gps(carLat, carLon); pass(900) }; assertTrue("back at the car", vm.guidance!!.arrived)
     }
 
     @Test fun `the arrow lands on the tile`() {
@@ -537,7 +553,7 @@ class AppTest {
     @Test fun `taking the position again can be undone, and the record stays`() {
         find(); val was = vm.active!!
         ui.runOnUiThread { vm.retake(was.id) }; gps(carLat - metresNorth(95.0), carLon); pass(300); assertNotEquals(was.lat!!, vm.active!!.lat!!, 1e-6)
-        ui.runOnUiThread { vm.discardCapture() }; pass(300); assertEquals(was, store().all().first { it.active }); assertEquals(42, vm.spots.size)
+        ui.runOnUiThread { vm.discardCapture() }; pass(300); assertFalse("as it was: already left", vm.leaving); assertEquals(was, store().all().first { it.active }); assertEquals(42, vm.spots.size)
         ui.runOnUiThread { vm.retake(was.id); vm.delete(was.id) }; pass(300); assertNull("nothing left to record", vm.capture)
     }
 

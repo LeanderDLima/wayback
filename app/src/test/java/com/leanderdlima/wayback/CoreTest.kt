@@ -173,6 +173,13 @@ class CoreTest {
         assertFalse(guide(edge, GpsState.LIVE).arrived); assertTrue("does not flicker", guide(edge, GpsState.LIVE, arrived = true).arrived)
     }
 
+    @Test fun `a car is left once you are clearly out of its circle`() {
+        assertFalse(Guide.left(18.0, 5f)); assertTrue(Guide.left(20.0, 5f))
+        assertFalse("a rough position proves nothing yet", Guide.left(40.0, 30f)); assertTrue(Guide.left(50.0, 30f))
+        // Whatever still counts as arrived has not been left.
+        for (m in 4..20) { val at = fix(25.0 - m / 111_195.0, 55.0); val g = guide(at, GpsState.LIVE, arrived = true); if (g.arrived) assertFalse("$m m", Guide.left(g.distance!!, g.margin!!)) }
+    }
+
     @Test fun `turn instructions`() {
         assertEquals("26° right", Guide.turn(26f)); assertEquals("90° left", Guide.turn(270f))
         assertEquals("Straight ahead", Guide.turn(357f)); assertEquals("Behind you", Guide.turn(178f))

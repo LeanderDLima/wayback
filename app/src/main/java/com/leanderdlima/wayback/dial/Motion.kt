@@ -248,7 +248,9 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         val offset = if (vm.settings.north == North.MAGNETIC) vm.declination ?: 0f else 0f
         l.heading = Geo.norm360(shown - offset)
 
-        val pointing = g?.bearing != null && c == null
+        // Beside a car you have just parked the tile stays where it is, as while saving. It turns into the arrow once you walk off.
+        val leaving = vm.leaving
+        val pointing = g?.bearing != null && c == null && !leaving
         // Nothing parked: it is a compass. The arrow shows north, or the course you hold.
         val pin = vm.aim != null && c == null
         val compass = vm.active == null && c == null && !pin && (l.hasHeading || vm.heading.state == CompassState.WAITING)
@@ -327,7 +329,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         l.drop = drop.go(if (showArrow) near else if (aloft) 1f else 0f)
         l.tile = tile.go(if (showTile) 1f else 0f)
         l.dot = dot.go(if (!showArrow && !showTile && !compass && !aloft) 1f else 0f)
-        l.lock = lock.go(if (aligned && !compass && !pin || showTile && c == null && g?.arrived == true) 1f else if (c != null) 1f else 0f)
+        l.lock = lock.go(if (aligned && !compass && !pin || showTile && c == null && g?.arrived == true) 1f else if (c != null || leaving) 1f else 0f)
         l.size = size.go(when { aloft -> 1.22f; showArrow || compass -> if (aligned) 1.07f else 1f; g?.arrived == true -> 1.1f; else -> .86f })
         l.push = push.go(0f)
         if (dt > 0f) {
@@ -344,7 +346,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         l.doubt = doubt.step(if (pointing) g.doubt.coerceIn(5f, 90f) else 8f, if (calm) 1f else dt)
         if (pointing && abs(l.doubt - g.doubt.coerceIn(5f, 90f)) > .3f) moving = true
 
-        val inCentre = c != null || g?.arrived == true
+        val inCentre = c != null || leaving || g?.arrived == true
         l.light = light.go(when {
             inCentre -> .95f
             pointing -> when (conf) { Confidence.SOLID -> if (aligned) 1f else .72f; Confidence.ROUGH -> .55f; else -> .26f }
@@ -367,7 +369,7 @@ class Motion(private val vm: WaybackModel, private val show: Boolean = false) {
         l.sun = day.go(if (sky > 0f) 1f else 0f)
         l.tint = if (l.car > .999f) Ink.accent else mix(mix(Color.White, glow, l.sun.coerceIn(0f, 1f)), Ink.accent, l.car)
         l.way = way.go(if (held != null) 1f else 0f)
-        val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (vm.active == null && !compass) vm.fix?.accuracy else null
+        val acc = if (pointing) null else if (c != null) vm.spot(c.spotId)?.accuracy else if (leaving) vm.active?.accuracy else if (vm.active == null && !compass) vm.fix?.accuracy else null
         l.halo = halo.go(acc?.let { .30f + .52f * kotlin.math.sqrt(it.coerceIn(0f, 60f) / 60f) } ?: 0f)
 
         // ---- moments ----

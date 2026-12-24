@@ -40,6 +40,18 @@ object Voice {
         }
     }
 
+    /** What is wrong on the way to the car. Beside a car you have just parked, only what would keep the arrow from ever starting. */
+    fun trouble(vm: WaybackModel): Alert? {
+        val g = vm.guidance ?: return null
+        val lasting = g.reason == Reason.NO_PERMISSION || g.reason == Reason.APPROXIMATE || g.reason == Reason.OFF || g.reason == Reason.ABSENT
+        return if (vm.leaving && !lasting) null else alert(g, vm.settings.units, vm.fix?.ageMs(vm.elapsedNow), vm.strides)
+    }
+
+    /** Saved, and not walked away yet. */
+    const val LEAVING = "Off you go"
+    const val LEAVING_MORE = "It's on record. The arrow starts once you've walked a little."
+    val justParked = "You've just parked" to "There's nothing to find yet. The arrow starts once you've walked a little."
+
     val winds = listOf("North", "North east", "East", "South east", "South", "South west", "West", "North west")
 
     /** Under the heading while nothing is parked. Trouble first, then the course, then the sky. */
@@ -169,8 +181,8 @@ object Voice {
             Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { vm.airTrend?.way?.let { w -> if (w == Air.Way.FALLING) name = "Falling" else if (w == Air.Way.RISING) name = "Rising" }; String.format(java.util.Locale.US, "%.1f hPa", it) }
             Extra.SATELLITES -> vm.sats?.let { "${it.first} of ${it.second}" }
             Extra.SIGNAL -> vm.sky?.let { "${it.strength} dB" }
-            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { facing(vm.onDial(it).toInt()) }
-            Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.distance?.let { d -> (d / 1.3 / 60).let { if (it < 1) "< 1 min" else "${kotlin.math.ceil(it).toInt()} min" } }
+            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !vm.leaving && !it.arrived }?.bearing?.let { facing(vm.onDial(it).toInt()) }
+            Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !vm.leaving && !it.arrived }?.distance?.let { d -> (d / 1.3 / 60).let { if (it < 1) "< 1 min" else "${kotlin.math.ceil(it).toInt()} min" } }
             Extra.FIELD -> vm.heading.fieldUt?.let { "${it.toInt()} µT" }
             Extra.SPEED -> f?.takeIf { vm.gps == GpsState.LIVE }?.speed?.let { if (metric) "${Math.round(it * 3.6f)} km/h" else "${Math.round(it * 2.23694f)} mph" }
             Extra.ALTITUDE -> f?.altitude?.let { whole(it) }
