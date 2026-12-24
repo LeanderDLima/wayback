@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 (in beta)
 
 - **It knows you haven't left yet.** After you press Done the car stays in the middle of the dial and it says "Off you go". The arrow starts once you've walked about 20 metres. Before, it could tell you that you had arrived at a car you were still standing next to.
 - **One ticket, from parking to the log.** It prints when you park and slides into the card at the bottom, which carries its number and tear line until you're back. When you find the car it tears, and the half with the number goes up into the menu. In the log every record is that stub.
