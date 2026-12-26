@@ -151,7 +151,7 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
  <div class="two">
   <p><b>1 tap</b>saves your level.</p>
   <p><b>~6 m down</b>Wrong level? Air pressure gives it away. Good for about 40 minutes, if your phone has the sensor.</p>
-  <p><b>94 steps</b>No signal? It still points the way, from your last spot and every step since. Less sure as you walk.</p>
+  <p><b><span id="steps">94</span> steps</b>No signal? It still points the way, from your last spot and every step since. Less sure as you walk.</p>
  </div>
 </div></section>
 
@@ -171,6 +171,16 @@ nav,.hero>div:first-child{transition:filter .38s ease-out,opacity .6s}
 .inks button{flex:0 1 44px;height:44px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
 .inks button::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--c);transition:transform .35s cubic-bezier(.3,1.6,.5,1),box-shadow .2s}
 .inks button[aria-pressed=true]::before{transform:scale(.68);box-shadow:0 0 0 5px #000,0 0 0 8px var(--c)}
+/* The ticket that flies off when you find the car. */
+.slip{position:fixed;z-index:30;width:264px;pointer-events:none;filter:drop-shadow(0 14px 34px #000c)}
+.slip>div{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:radial-gradient(circle at 50% -20px,color-mix(in srgb,var(--red) 42%,#0000),#0000 90%),#1b1b1e}
+.slip>div:first-child{border-radius:20px 20px 0 0;-webkit-mask:radial-gradient(circle 7px at 0 100%,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 7px at 100% 100%,#0000 98%,#000) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle 7px at 0 100%,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 7px at 100% 100%,#0000 98%,#000) 100% 0/51% 100% no-repeat}
+.slip>div:last-child{position:relative;border-radius:0 0 20px 20px;background:#151517;-webkit-mask:radial-gradient(circle 7px at 0 0,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 7px at 100% 0,#0000 98%,#000) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle 7px at 0 0,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 7px at 100% 0,#0000 98%,#000) 100% 0/51% 100% no-repeat}
+.slip>div:last-child::before{content:"";position:absolute;left:14px;right:14px;top:0;border-top:1px dashed #ffffff42}
+.slip>div:first-child b{font:400 27px/1 Back,monospace;letter-spacing:-.07em}
+.slip i{width:9px;height:9px;border-radius:50%;background:var(--red)}
+.slip span{font-size:13px;line-height:1.3;color:#ffffff9c}.slip span+span{text-align:right}
+.slip span b{display:block;font-size:18px;font-weight:600;color:#fff}
 @media(max-width:700px){#more li{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section id="more" data-l="B4"><div class="in">
@@ -253,7 +263,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;pa
 <div id="corner"><div id="tag" aria-hidden="true"></div></div>
 <button id="dial" aria-label="Go to the download"><canvas id="glow"></canvas><canvas id="ring"></canvas><canvas id="gl"></canvas>
 <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M20 48l8.500-21.500Q31 20 38 20H62Q69 20 71.500 26.500L80 48" fill="none" stroke="var(--on)" stroke-width="7.500" stroke-linecap="round"/><rect x="13" y="45" width="74" height="27" rx="10" fill="var(--on)"/><rect x="17" y="64" width="12" height="17" rx="4" fill="var(--on)"/><rect x="71" y="64" width="12" height="17" rx="4" fill="var(--on)"/><circle cx="26.500" cy="58.500" r="4.500" fill="var(--red)"/><circle cx="73.500" cy="58.500" r="4.500" fill="var(--red)"/></svg></button>
-<script src="arrow.js?v=9"></script>
-<script src="touches.js?v=9"></script>
+<script src="arrow.js?v=10"></script>
+<script src="touches.js?v=10"></script>
 </body>
 </html>

@@ -231,7 +231,20 @@
   };
 
   addEventListener('resize', () => { size(); if (calm) requestAnimationFrame(step); });
-  addEventListener('pointermove', e => { px = e.clientX / W * 2 - 1; py = e.clientY / H * 2 - 1; }, { passive: true });
+  let tilted = false;
+  addEventListener('pointermove', e => { if (tilted && e.pointerType !== 'mouse') return; px = e.clientX / W * 2 - 1; py = e.clientY / H * 2 - 1; }, { passive: true });
+  // On a phone you turn the phone. However you are holding it slowly becomes the middle. iPhones would have to ask first, so they don't.
+  if (!calm && matchMedia('(pointer:coarse)').matches && window.DeviceOrientationEvent && !DeviceOrientationEvent.requestPermission) {
+    let mb = null, mg = 0;
+    addEventListener('deviceorientation', e => {
+      if (e.beta === null || e.gamma === null || Math.abs(e.beta) > 80) return;
+      if (mb === null) { mb = e.beta; mg = e.gamma; }
+      mb += (e.beta - mb) * .008; mg += (e.gamma - mg) * .008; tilted = true;
+      px = clamp((e.gamma - mg) / 22, -1, 1); py = clamp((e.beta - mb) / 22, -1, 1);
+    }, { passive: true });
+  }
+  // The arrow is only as sure as the picture you are looking at.
+  addEventListener('doubt', e => { if (fixed && !calm) hazeGoal = e.detail; });
   if (calm) addEventListener('scroll', () => requestAnimationFrame(step), { passive: true });
   dial.addEventListener('click', () => car.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }));
   size(); far.v = document.documentElement.scrollHeight / 20;

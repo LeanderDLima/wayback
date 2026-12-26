@@ -17,13 +17,33 @@
     dispatchEvent(new CustomEvent('ink', { detail: v }));
   }));
 
+  // Find the car and your ticket flies off, as in the app. You were parked here for as long as the page was open.
+  const came = Date.now(); let slip = null;
+  const ticket = over => {
+    if (calm || !document.body.animate) return;
+    slip?.remove();
+    const now = new Date(), min = Math.floor((now - came) / 60000), at = over.getBoundingClientRect();
+    slip = document.createElement('div'); slip.className = 'slip'; slip.setAttribute('aria-hidden', 'true');
+    slip.innerHTML = `<div><b>WAYBACK</b><i></i></div><div><span>Stayed<b>${min ? min + ' min' : Math.max(1, Math.round((now - came) / 1000)) + ' s'}</b></span><span>Found<b>${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b></span></div>`;
+    document.body.append(slip);
+    const w = slip.offsetWidth, h = slip.offsetHeight, y = Math.max(12, at.top - h - 16), me = slip;
+    me.style.left = Math.min(innerWidth - w - 12, Math.max(12, at.left + at.width / 2 - w / 2)) + 'px'; me.style.top = y + 'px';
+    me.animate([
+      { transform: 'translateY(34px)', opacity: 0, easing: 'cubic-bezier(0,0,.2,1)' },
+      { transform: 'none', opacity: 1, offset: .19 },
+      { transform: 'none', opacity: 1, offset: .7, easing: 'ease-out' },
+      { transform: 'translateY(12px) rotate(-1.5deg)', filter: 'blur(0)', opacity: 1, offset: .78, easing: 'cubic-bezier(.6,0,.9,.5)' },
+      { transform: `translate(46px,${-(y + h + 60)}px) rotate(9deg)`, filter: 'blur(5px)', opacity: 1 },
+    ], { duration: 2050, fill: 'both' }).onfinish = () => me.remove();
+  };
+
   // Hold to end parking. Let go early and nothing happens, as in the app.
   const hold = $('hold'), says = hold.querySelector('b'), ask = says.textContent; let timer = 0, back = 0;
   const press = () => {
     if (timer || hold.classList.contains('done')) return;
     clearTimeout(back); says.textContent = 'Keep holding'; hold.classList.add('down');
     timer = setTimeout(() => {
-      timer = 0; hold.classList.replace('down', 'done'); says.textContent = 'Found it.'; navigator.vibrate?.(60);
+      timer = 0; hold.classList.replace('down', 'done'); says.textContent = 'Found it.'; navigator.vibrate?.(60); ticket(hold);
       back = setTimeout(() => { hold.classList.remove('done'); says.textContent = ask; }, 1800);
     }, 900);
   };
@@ -43,6 +63,24 @@
   if (!calm && matchMedia('(pointer:fine)').matches) {
     phone.style.transition = 'transform .25s ease-out';
     addEventListener('pointermove', e => { phone.style.transform = `perspective(1100px) rotateY(${((e.clientX / innerWidth - .5) * 12).toFixed(1)}deg) rotateX(${((.5 - e.clientY / innerHeight) * 9).toFixed(1)}deg)`; }, { passive: true });
+  }
+
+  // Look at a blurry photo and the real arrow gets just as unsure.
+  const doubt = n => dispatchEvent(new CustomEvent('doubt', { detail: n })), figs = [...document.querySelectorAll('.three figure')], how = [0, .45, 1];
+  figs.forEach((f, i) => { f.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') doubt(how[i]); }); f.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') doubt(0); }); });
+  if (!calm && 'IntersectionObserver' in window && matchMedia('(max-width:700px)').matches) {
+    const inView = new Set(), eye = new IntersectionObserver(seen => {
+      seen.forEach(e => inView[e.isIntersecting ? 'add' : 'delete'](figs.indexOf(e.target)));
+      doubt(inView.size ? how[Math.max(...inView)] : 0);
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    figs.forEach(f => eye.observe(f));
+  }
+
+  // Steps are counted as you scroll past, because that is the walking you do here.
+  const steps = $('steps'), all = +steps.textContent;
+  if (!calm) {
+    const count = () => { const p = Math.min(1, Math.max(0, (innerHeight * .96 - steps.getBoundingClientRect().top) / (innerHeight * .4))); steps.textContent = Math.round(all * p); };
+    addEventListener('scroll', count, { passive: true }); count();
   }
 
   // Buzzing faster and faster, on phones that can.
@@ -69,7 +107,7 @@
   // Say what happens next, and don't let an iPhone find out the hard way.
   const note = $('note');
   if (/iPhone|iPad/.test(navigator.userAgent)) note.textContent = "This one's Android only. Send it to a friend who has one.";
-  $('car').addEventListener('click', () => { note.textContent = /Android/.test(navigator.userAgent) ? 'Found it. Open WAYBACK.apk from your downloads. Android will ask if you trust it.' : 'Found it. Now get WAYBACK.apk onto an Android phone.'; });
+  $('car').addEventListener('click', () => { ticket($('car')); note.textContent = /Android/.test(navigator.userAgent) ? 'Found it. Open WAYBACK.apk from your downloads. Android will ask if you trust it.' : 'Found it. Now get WAYBACK.apk onto an Android phone.'; });
 
   // Leave the tab and it remembers where you left it.
   const name = document.title;
