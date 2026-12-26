@@ -1,16 +1,37 @@
 # Changelog
 
-## Unreleased
+## 2.2.0
 
+- **It knows you haven't left yet.** After you press Done the car stays in the middle of the dial and it says "Off you go". The arrow starts once you've walked about 20 metres. Before, it could tell you that you had arrived at a car you were still standing next to.
+- **Parking gives you a ticket.** It slides up when you park, and back into the card at the bottom, which carries its number until you're back. When you find the car it comes up once more, shows how long you stayed, and flies off the screen.
+- **The log is a box of glass slides.** Run a finger over them: each one opens as you pass, rocks a little, and rattles in your hand. Tap one for its record. With a screen reader or in still mode it is a plain list.
+- **Name your ticket.** Under the notes in the garage details. The name shows on the ticket, the card and the log. Leave it empty and it goes by its number.
+- **Keep the car park's own ticket.** Take a photo of it in the garage details. If it has a QR code or a barcode, WAYBACK reads it on the phone and draws it again, large and sharp. No camera permission and no internet.
+- **A smooth arrow.** Its edges were jagged and its tips cut off. Now they're clean and round.
+- **Guide by touch is on from the start.** Pulses quicken as you turn towards the car. It used to be off, so it also comes on once for everyone who already has WAYBACK. Turn it off under Touch. The dial's own clicks only go quiet while it is guiding you.
+- About now says what WAYBACK is made with, and links to the source code.
 - **Metal looks like metal.** It stays silver and mirrors the car's light, so the red runs over its faces as you turn and tilt. Before, it was simply painted red when you faced the car.
 - **The ceramic arrow is firmer.** It bends and rolls about a third as much.
 - **The car on the red tile holds stiller.** It leans, slides and rolls about a third as far.
 - **Advanced settings**, folded away at the foot of their menu. Your dial: how much the arrow bends, how far it tips with the phone, and how sharp metal glints. Getting back: how long the lock screen keeps guiding.
 - **The first-open card is a parking ticket**, WB-000, that says what is asked for and on what terms. Notifications are asked for at the same time as location.
+- **The moon at night.** With no car parked, the light on the compass is the moon once the sun's glow has gone. It stands where the real one is and has the same face: full, half or a sliver, leaning the same way. "Off" for the sun switches off both.
+- **The sun sets.** The yellow sun turns orange towards the horizon, and either sun fades out after sunset instead of switching off. White stays white.
+- **Arriving lands.** The arrow lifts, the ring closes, and it comes down as the red tile with a thud at that same moment.
+- **Doubt you can feel.** When the direction is unsure, the touch feedback is softer and slower and stumbles a little, as the arrow goes out of focus.
 - **An export holds everything.** Your photos, and which garage and car each record belongs to. It is a zip now. Exports from older versions still import, but older versions can't open the new ones.
 - **The live notification and the Now Bar are gone.** They never worked reliably on a real phone. The reminder before your parking ends stays, and tells you in time to walk back.
 - **The parking time you pick stays lit**, not only "Off".
 - Night red is gone.
+- **Undo after "Take the position again" puts the old position back.** It used to delete the whole record.
+- **Pages stay open while you type.** Walking away from the car, or a slow photo, used to close them. Turning the phone no longer clears a half-filled garage or car.
+- **Asking for the car always points at the car**, also when the arrow was on the way to a place: from the widget, the tile, a notification or the log.
+- **The early parking warning is never skipped.** If you are already too far away for it, it comes at once. "I added 30 min" on it moves the end.
+- **When parking ends is on the main screen** from the moment you set it, and in the last 15 minutes it comes before any GPS message.
+- **Levels you have used at a place come first** when you park there again.
+- Number keys for prices, heights and minutes.
+- "Erase everything" also removes shared park cards and a half-taken photo. Export works with only places or garages saved.
+- Lighter while you type in a record and while the compass is running.
 
 ## 2.1.0
 

@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         act(intent)
     }
 
-    private fun act(i: Intent) = when (i.action) { RETURN -> vm.home(); PARK -> vm.wantPark(); LOG -> { vm.home(); vm.open(Place.LOG) }; PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); Intent.ACTION_VIEW -> vm.receive(i.dataString.orEmpty()); else -> Unit }
+    private fun act(i: Intent) = when (i.action) { RETURN -> vm.toCar(); PARK -> vm.wantPark(); LOG -> { vm.home(); vm.open(Place.LOG) }; PARKED_HERE -> vm.parkedByCar(i.getLongExtra("id", 0)); FOUND -> vm.foundByCar(i.getLongExtra("id", 0)); Intent.ACTION_VIEW -> vm.receive(i.dataString.orEmpty()); else -> Unit }
 
     companion object { const val RETURN = "com.leanderdlima.wayback.RETURN"; const val PARK = "com.leanderdlima.wayback.PARK"; const val LOG = "com.leanderdlima.wayback.LOG"; const val PARKED_HERE = "com.leanderdlima.wayback.PARKED_HERE"; const val FOUND = "com.leanderdlima.wayback.FOUND" }
 
@@ -191,6 +191,7 @@ fun App(vm: WaybackModel, canAsk: () -> Boolean, openSettings: () -> Unit) {
                     Place.SETTINGS -> SettingsPage(vm)
                     Place.CODE -> CodePage(vm, stop.id)
                     Place.PHOTO -> PhotoPage(vm, stop.id, shoot)
+                    Place.PASS -> com.leanderdlima.wayback.ui.PassPage(vm, stop.id, shoot)
                     Place.BACK -> BackPage(vm, notify)
                     Place.PARKING -> ParkingPage(vm, notify)
                     Place.PHONE -> PhonePage(vm, allow)

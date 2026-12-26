@@ -10,7 +10,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 
 /**
- * A picture of the pillar. Taken by the phone's own camera app, so WAYBACK needs no camera permission, and kept
+ * Pictures of the pillar and of the car park's ticket. Taken by the phone's own camera app, so WAYBACK needs no camera permission, and kept
  * in the app's private folder, so it never shows up in the gallery or a cloud album.
  */
 class Photos(private val c: Context) {
@@ -37,6 +37,15 @@ class Photos(private val c: Context) {
         name
     }.getOrNull()
 
+    /** The code in the new picture. Read before [keep], from the picture as the camera made it: a small code needs every pixel. */
+    fun code(): PassCode.Found? = runCatching {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(draft.path, size)
+        var sample = 1
+        while (maxOf(size.outWidth, size.outHeight) / (sample * 2) >= 2000) sample *= 2
+        BitmapFactory.decodeFile(draft.path, BitmapFactory.Options().apply { inSampleSize = sample })?.let(PassCode::read)
+    }.getOrNull()
+
     fun load(name: String, longest: Int): Bitmap? = runCatching {
         val f = File(dir, name)
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -55,6 +64,8 @@ class Photos(private val c: Context) {
         if (size.outWidth <= 0) return null
         return "in-${java.util.UUID.randomUUID()}.jpg".also { f.copyTo(File(dir, it)) }
     }
+
+    fun clear() { runCatching { dir.deleteRecursively() } }
 
     /** Deletes pictures whose record is gone. */
     fun sweep(keep: Set<String>) { runCatching { dir.listFiles()?.forEach { if (it.name !in keep && it.name != "draft.jpg") it.delete() } } }

@@ -37,6 +37,7 @@ import com.leanderdlima.wayback.data.Store
 import com.leanderdlima.wayback.data.Vehicle
 import com.leanderdlima.wayback.notify.Watch
 import com.leanderdlima.wayback.rig.Rig
+import com.leanderdlima.wayback.core.Moon
 import com.leanderdlima.wayback.core.Sun
 import com.leanderdlima.wayback.sensor.Barometer
 import com.leanderdlima.wayback.sensor.HeadingSource
@@ -49,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** There is one screen, MAIN. Everything else is a sheet that slides over it. */
-enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH, PLACES, PLACE }
+enum class Place { MAIN, NOTES, LOG, RECORD, SETTINGS, CODE, MOVE, GARAGE, PHOTO, INSTRUMENTS, DIAL, BACK, PARKING, PHONE, READINGS, TOUCH, PLACES, PLACE, PASS }
 
 /** A position being taken. Readings collect until they agree, time runs out, or the driver walks off. */
 data class Capture(
@@ -59,6 +60,8 @@ data class Capture(
     val phase: Phase = Phase.LISTENING,
     val firstAt: Long? = null,
     val steps: Int = 0,
+    /** The record as it was, when this only takes its position again. Undo goes back to it. */
+    val before: Spot? = null,
 ) {
     enum class Phase { LISTENING, REFINING, LOCKED, NO_SKY }
     val running get() = phase == Phase.LISTENING || phase == Phase.REFINING
@@ -114,6 +117,26 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Something moved. The drawing loop sleeps until this says otherwise. */
     val wake = Channel<Unit>(Channel.CONFLATED)
 
+    // ---- leaving ----
+
+    /** The record you parked and have not walked away from yet. */
+    private var staying by mutableStateOf(prefs.staying?.first)
+    private var stayedBefore: Long? = null
+    private var strolled = 0
+    /** Parked, saved, and still beside the car. There is nothing to find yet, so nothing is pointed at and nobody has arrived. */
+    val leaving get() = capture == null && aim == null && staying != null && active.let { it != null && it.id == staying && it.hasPosition }
+
+    private fun stay(id: Long?) { staying = id; strolled = 0; prefs.staying = id?.let { it to System.currentTimeMillis() }; wake.trySend(Unit) }
+
+    /** Looks at the car itself, so it also notices when the arrow is pointing at a place meanwhile. */
+    private fun watchLeaving() {
+        val car = active ?: return; val f = fix ?: return
+        if (staying != car.id || capture != null || !car.hasPosition) return
+        if (gps != GpsState.LIVE && gps != GpsState.WEAK && gps != GpsState.ESTIMATED) return
+        val margin = kotlin.math.sqrt(f.accuracy * f.accuracy + car.error * car.error)
+        if (Guide.left(Geo.distance(f.lat, f.lon, car.lat!!, car.lon!!), margin, settings.arriveM.toDouble())) stay(null)
+    }
+
     // ---- drawers ----
 
     data class Stop(val place: Place, val id: Long = 0)
@@ -166,6 +189,8 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var strayed = false
     /** Where the sun stands, and when it next rises or sets. Null until a position is known. */
     var sun by mutableStateOf<Sun.Position?>(null); private set
+    /** The moon, for when the sun has gone. */
+    var moon by mutableStateOf<Moon.Position?>(null); private set
     var sunNext by mutableStateOf<Sun.Turn?>(null); private set
     private var sunAt = 0L
     /** A course held on the compass. Kept as the needle saw it, so learning true north later does not shift it. */
@@ -183,17 +208,23 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         viewModelScope.launch { positions.fix.collect { onFix(it) } }
         viewModelScope.launch { positions.sats.collect { sats = it } }
         viewModelScope.launch { positions.sky.collect { sky = it } }
-        viewModelScope.launch { compass.status.collect { heading = it; refresh() } }
+        viewModelScope.launch { compass.status.collect { val was = heading; heading = it; if (it.state != was.state || it.errorDeg != was.errorDeg) refresh() } }
         positions.onRaw = ::onRawFix
         compass.onTurn = { wake.trySend(Unit) }
         compass.onStep = ::onStep
+        Watch.onChange = ::reload
     }
 
     fun resume() {
+        val wasOut = !foreground // turning the phone comes through here too
         foreground = true
         lastUse = SystemClock.elapsedRealtime()
         // Pocketed the phone without pressing Done, and back a while later: what is wanted now is the arrow.
-        if (awaySince > 0 && lastUse - awaySince > 30_000 && capture != null) settle()
+        // After only a photo, the page you were on stays open.
+        val gone = if (awaySince > 0) lastUse - awaySince else 0L
+        if (gone > 30_000 && capture != null) { settle(); if (gone > 120_000) home() }
+        // The app sees nothing in a pocket. The clock on the wall is for when Android closed it meanwhile.
+        if (wasOut && (gone >= Guide.LEFT_MS || prefs.staying.let { it != null && System.currentTimeMillis() - it.second >= Guide.LEFT_MS })) stay(null)
         awaySince = 0
         barometer.start()
         torch.start()
@@ -207,11 +238,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
+    /** Remembered for one thing only: telling you in time how long the walk back is. */
+    private fun howFar() { val g = guidance; val s = active; if (s != null && aim == null && g?.distance != null && gps == GpsState.LIVE) prefs.away = s.id to g.distance.toInt() }
+
     fun pause() {
         foreground = false
-        // Remembered for one thing only: telling you in time how long the walk back is.
-        val g = guidance; val s = active
-        if (s != null && aim == null && g?.distance != null && gps == GpsState.LIVE) { prefs.away = s.id to g.distance.toInt(); if (s.remindAt != null) watch() }
+        prefs.staying?.let { prefs.staying = it.first to System.currentTimeMillis() }
+        howFar()
+        if (active?.remindAt != null || later?.isActive == true) { later?.cancel(); watch() }
         awaySince = SystemClock.elapsedRealtime()
         ticker?.cancel()
         positions.stop()
@@ -230,7 +264,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         when (here.place) {
             Place.MAIN, Place.INSTRUMENTS, Place.READINGS -> { positions.listen(if (capturing || aim != null || active?.hasPosition == true) 1_000 else 2_000); compass.start() }
             Place.NOTES, Place.CODE, Place.MOVE, Place.PLACES, Place.PLACE -> { positions.listen(if (capturing) 1_000 else 3_000); compass.start() }
-            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> {
+            Place.SETTINGS, Place.LOG, Place.RECORD, Place.GARAGE, Place.PHOTO, Place.PASS, Place.DIAL, Place.BACK, Place.PARKING, Place.PHONE, Place.TOUCH -> {
                 positions.stop()
                 // Steps still count on the way back. With nowhere to go, nobody needs the compass behind a sheet of settings.
                 if (here.place == Place.PHONE || active != null || aim != null || capture != null) compass.start() else compass.stop()
@@ -248,8 +282,10 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun savePin(name: String) { val f = fix ?: return; store.save(com.leanderdlima.wayback.data.Pin(name = name, lat = f.lat, lon = f.lon, accuracy = f.accuracy, created = System.currentTimeMillis())); pins = store.pins() }
     fun rename(p: com.leanderdlima.wayback.data.Pin, name: String) { store.save(p.copy(name = name)); pins = store.pins(); if (aim?.id == p.id) aim = pins.firstOrNull { it.id == p.id } }
     fun deletePin(p: com.leanderdlima.wayback.data.Pin) { if (aim?.id == p.id) turnTo(null); back(); store.deletePin(p.id); pins = store.pins() }
-    fun aimAt(p: com.leanderdlima.wayback.data.Pin) { settle(); turnTo(p) }
+    fun aimAt(p: com.leanderdlima.wayback.data.Pin) { settle(); home(); turnTo(p) }
     fun dropAim() { turnTo(null); notice = null }
+    /** To the car, whatever the arrow was pointing at. */
+    fun toCar() { if (aim != null) turnTo(null); home() }
     private fun turnTo(p: com.leanderdlima.wayback.data.Pin?) { aim = p; saved["aim"] = p?.id; guidance = null; if (foreground) tune() else refresh(); wake.trySend(Unit) }
 
     /** A geo: link, from a QR code or another app. Shown first: a link must not be able to move the arrow by itself. */
@@ -292,6 +328,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         val at = realFix ?: positions.lastKnown() ?: return
         sunAt = elapsedNow
         sun = Sun.at(at.lat, at.lon, wallNow)
+        moon = Moon.at(at.lat, at.lon, wallNow)
         if (sunNext.let { it == null || it.at <= wallNow }) sunNext = Sun.next(at.lat, at.lon, wallNow)
         wake.trySend(Unit)
     }
@@ -354,6 +391,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
             capture = it.copy(steps = n)
             if (n >= CapturePolicy.WALKED_OFF) endCapture()
         }
+        if (staying != null && capture == null && gps != GpsState.LIVE && gps != GpsState.WEAK && ++strolled >= Guide.LEFT_STEPS) { stay(null); refresh() }
         onStride?.invoke()
         val base = realFix ?: return
         val h = course() ?: trueHeading()
@@ -386,13 +424,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
             if (m != null && kotlin.math.abs(m.lat - lat) < .01 && kotlin.math.abs(m.lon - lon) < .01 && now - m.at < 3_600_000) m.value
             else HeadingSource.declination(lat, lon, alt, System.currentTimeMillis()).also { modelled = Modelled(lat, lon, now, it) }
         }
+        watchLeaving()
         val target = active
         val pin = aim
         val next = if (pin != null) Guide.compute(pin.lat, pin.lon, pin.accuracy ?: 5f, fix, gps, compassState(), heading.errorDeg, guidance?.arrived == true, now, settings.arriveM.toDouble())
         else if (target == null) null else Guide.compute(
             target.lat, target.lon, target.error, fix, gps, compassState(), heading.errorDeg,
             guidance?.arrived == true, now, settings.arriveM.toDouble(),
-        )
+        ).let { if (leaving) it.copy(arrived = false) else it } // you cannot arrive at a car you have not left
         if (next != guidance) { guidance = next; wake.trySend(Unit) }
     }
 
@@ -433,7 +472,10 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         needle = null; saved["course"] = null as Float?
         aim = null; saved["aim"] = null as Long?; guidance = null
         estimator = Estimator()
+        strayed = false; levelled = false
         capture = Capture(spot.id, started, previous)
+        stay(spot.id)
+        kept = null
         reload()
         positions.stop(); tune()
         if (fresh != null) onRawFix(fresh)
@@ -453,7 +495,7 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         save(
             s.copy(
                 lat = e.lat, lon = e.lon, accuracy = e.accuracy, altitude = e.best.altitude, mock = f.mock, readings = e.used,
-                fixTime = s.created + (e.best.elapsed - c.startedAt), source = Source.GPS, sensorLat = null, sensorLon = null,
+                fixTime = System.currentTimeMillis() - e.best.ageMs(SystemClock.elapsedRealtime()), source = Source.GPS, sensorLat = null, sensorLon = null,
                 site = s.site ?: Site.near(sites, e.lat, e.lon)?.id,
             )
         )
@@ -474,16 +516,31 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Take the position again, for a record the driver is still standing next to. */
     fun retake(id: Long) {
         val now = SystemClock.elapsedRealtime()
+        val c = capture?.takeIf { it.spotId == id }
+        if (c == null) { groundWas = ground; stayedBefore = staying }
+        stay(id)
         estimator = Estimator()
         ground = null
-        capture = Capture(id, now, capture?.previousActive)
+        // A record from earlier is remembered as it was. One you are just making has nothing to go back to.
+        capture = Capture(id, now, c?.previousActive, before = if (c == null) spot(id) else c.before)
         realFix?.takeIf { it.ageMs(now) < 4_000 }?.let(::onRawFix)
     }
 
-    /** Undo an accidental save: the new record goes, the old destination comes back. */
+    private var groundWas: Prefs.Ground? = null
+
+    /** Undo an accidental save: the new record goes, the old destination comes back. A record that was there before never goes, only its position goes back. */
     fun discardCapture() {
         val c = capture ?: return
         capture = null
+        c.before?.let { old ->
+            ground = groundWas; prefs.ground = groundWas
+            stay(stayedBefore)
+            spot(c.spotId)?.let { save(it.copy(lat = old.lat, lon = old.lon, accuracy = old.accuracy, altitude = old.altitude, fixTime = old.fixTime, source = old.source, mock = old.mock, readings = old.readings, sensorLat = old.sensorLat, sensorLon = old.sensorLon)) }
+            home()
+            notice = "Undone. The position is as it was."
+            return
+        }
+        stay(null)
         store.delete(c.spotId)
         store.activate(c.previousActive?.takeIf { p -> spots.any { it.id == p } })
         home()
@@ -491,16 +548,18 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         notice = "Undone. Nothing was saved."
     }
 
-    /** The driver is done at the car. From here the instrument points back. */
-    fun settle() { byCar = false; endCapture(); capture = null; notice = null; home() }
+    /** The driver is done at the car. From here the instrument points back. An open page stays open: somebody may be typing in it. */
+    fun settle() { val was = capture; byCar = false; endCapture(); capture = null; notice = null; if (was != null) refresh() }
 
     // ---- the record ----
 
     fun spot(id: Long) = spots.firstOrNull { it.id == id }
     fun edit(id: Long, garage: Garage) { spot(id)?.let { save(it.copy(garage = garage)) } }
+    /** Typed letter by letter, so it is stored as typed. An empty name brings the number back. */
+    fun nameTicket(id: Long, name: String) { spot(id)?.let { save(it.copy(name = name)) } }
     fun useVehicle(id: Long, vehicle: Long?) { prefs.lastVehicle = vehicle ?: 0; spot(id)?.let { save(it.copy(vehicle = vehicle)) } }
     fun useSite(id: Long, site: Long?) { spot(id)?.let { save(it.copy(site = site)) } }
-    fun remind(id: Long, at: Long?) { spot(id)?.let { save(it.copy(remindAt = at)) } }
+    fun remind(id: Long, at: Long?) { spot(id)?.let { howFar(); save(it.copy(remindAt = at)); watch() } }
 
     fun remindIn(id: Long, min: Int) { val at = System.currentTimeMillis() + min * 60_000L; prefs.endPick = at to min; remind(id, at) }
     /** The minutes picked for this end time, or null if it was not set with those buttons. */
@@ -518,13 +577,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (s.refined) save(s.copy(lat = s.sensorLat, lon = s.sensorLon, sensorLat = null, sensorLon = null))
     }
 
-    /** Survives the camera app pushing us out of memory. */
+    /** Whose picture the camera is taking. Below zero it is the car park's ticket and not the spot. Survives the camera app pushing us out of memory. */
     var photoFor: Long
         get() = saved["photoFor"] ?: 0L
         set(v) { saved["photoFor"] = v }
 
     fun photoTaken() {
-        val id = photoFor
+        val id = kotlin.math.abs(photoFor)
+        if (photoFor < 0) { passTaken(id); return }
         viewModelScope.launch {
             val name = withContext(Dispatchers.IO) { photos.keep(id) } ?: return@launch
             spot(id)?.let { save(it.copy(photo = name)) }
@@ -533,11 +593,27 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     fun dropPhoto(id: Long) { spot(id)?.let { save(it.copy(photo = null)) }; sweep() }
-    private fun sweep() = photos.sweep(spots.mapNotNull { it.photo }.toSet())
+
+    /** The car park's ticket is being looked at for a code. That can take a second or two. */
+    var readingPass by mutableStateOf(false); private set
+
+    private fun passTaken(id: Long) {
+        readingPass = true
+        viewModelScope.launch {
+            try {
+                val (code, name) = withContext(Dispatchers.IO) { photos.code() to photos.keep(id) }
+                if (name != null) spot(id)?.let { save(it.copy(pass = name, passCode = code?.text, passKind = code?.kind)) }
+                sweep()
+            } finally { readingPass = false }
+        }
+    }
+
+    fun dropPass(id: Long) { spot(id)?.let { save(it.copy(pass = null, passCode = null, passKind = null)) }; sweep() }
+    private fun sweep() = photos.sweep(spots.flatMap { it.pictures }.toSet())
 
     /** Set by the tile and the shortcut, acted on once the screen is there to ask for permission. */
     var parkRequest by mutableStateOf(false)
-    fun wantPark() { home(); if (active == null) parkRequest = true else notice = null }
+    fun wantPark() { home(); val s = active; if (s == null) parkRequest = true else notice = "${s.serial} is still open. Hold Park again to replace it." }
 
     /** The answer to "Parked here?". Late answers are not saved, because by then you may be standing somewhere else. */
     fun parkedByCar(vehicle: Long) {
@@ -554,29 +630,45 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** "Back in the car?" answered with yes. Only closes the record that was asked about. */
     fun foundByCar(id: Long) { Watch.forgetCar(getApplication()); if (active?.id == id) found() else home() }
 
+    /** The record that was just closed, until its ticket has flown off the screen. */
+    var kept by mutableStateOf<Spot?>(null); private set
+    fun putAway() { kept = null }
+
     fun found() {
         val s = active ?: return
         val now = System.currentTimeMillis()
-        store.update(s.copy(foundAt = now, active = false, remindAt = null))
+        val done = s.copy(foundAt = now, active = false, remindAt = null)
+        store.update(done)
+        kept = done
         capture = null
+        stay(null)
         home()
         reload()
         notice = Voice.found(now - s.created) + (cost(s.copy(foundAt = now))?.let { " Parking came to $it." } ?: "")
-        aim = null; saved["aim"] = null as Long?; guidance = null; refresh()
+        aim = null; saved["aim"] = null as Long?; guidance = null; strayed = false; levelled = false; refresh()
     }
 
-    fun setDestination(id: Long) { capture = null; store.activate(id); home(); reload() }
+    fun setDestination(id: Long) {
+        capture = null; strayed = false; levelled = false
+        if (aim != null) turnTo(null)
+        // A parking time from back then has nothing to say now.
+        spot(id)?.takeIf { (it.remindAt ?: Long.MAX_VALUE) < System.currentTimeMillis() }?.let { store.update(it.copy(remindAt = null)) }
+        kept = null
+        store.activate(id); home(); reload()
+    }
 
     /** Points the instrument at a code somebody gave you. */
     fun goToCode(full: String) {
         val a = PlusCode.decode(full)
-        capture = null
+        capture = null; strayed = false; levelled = false
+        if (aim != null) turnTo(null)
+        kept = null
         store.insertActive(Spot(created = System.currentTimeMillis(), lat = a.lat, lon = a.lon, accuracy = (PlusCode.cellMetres(a.length) / 2).toFloat().coerceAtLeast(1f), source = Source.CODE))
         home()
         reload()
     }
 
-    fun delete(id: Long) { if (here.id == id) back(); store.delete(id); reload(); sweep() }
+    fun delete(id: Long) { if (here.id == id) back(); if (capture?.spotId == id) capture = null; if (staying == id) stay(null); store.delete(id); reload(); sweep() }
     fun clearHistory() { store.clearHistory(); reload(); sweep() }
 
     fun saveSite(s: Site): Long = store.save(s).also { sites = store.sites() }
@@ -586,13 +678,14 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun eraseEverything() {
         store.eraseEverything(); prefs.erase(); ground = null; air = emptyList()
-        aim = null; offered = null; pins = emptyList()
+        aim = null; offered = null; pins = emptyList(); kept = null; stay(null)
         capture = null
         positions.clear()
         configure(prefs.load())
         home()
         reload()
-        sweep()
+        photos.clear(); java.io.File(getApplication<Application>().cacheDir, "cards").deleteRecursively()
+        needle = null; saved["course"] = null as Float?
         notice = Voice.ERASED
     }
 
@@ -606,12 +699,21 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     /** Leaving the app while clearly on the way back, and not in the first minutes when you are walking away. */
     fun guidesAway(): Boolean {
         val s = active ?: return false; val g = guidance ?: return false
-        return settings.guideAway && aim == null && s.hasPosition && capture == null && System.currentTimeMillis() - s.created > 5 * 60_000 && !g.arrived && (g.distance ?: 1e9) < 5_000 && (gps == GpsState.LIVE || gps == GpsState.WEAK)
+        return settings.guideAway && aim == null && s.hasPosition && capture == null && !leaving && System.currentTimeMillis() - s.created > 5 * 60_000 && !g.arrived && (g.distance ?: 1e9) < 5_000 && (gps == GpsState.LIVE || gps == GpsState.WEAK)
     }
 
     fun configure(s: Settings) { settings = s; apply(s); prefs.save(s); watch(); if (foreground) tune(); wake.trySend(Unit) }
 
-    private fun save(s: Spot) { store.update(s); reload() }
+    private var later: Job? = null
+
+    /** One record changed. Typing does this with every letter, so the alarm and the widget wait until it goes quiet. */
+    private fun save(s: Spot) {
+        store.update(s)
+        spots = spots.map { if (it.id == s.id) s else it }
+        refresh()
+        later?.cancel()
+        later = viewModelScope.launch { delay(500); watch() }
+    }
 
     fun reload() {
         spots = store.all(); sites = store.sites(); vehicles = store.vehicles(); pins = store.pins()
@@ -630,9 +732,9 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun export(to: Uri) = file { resolver -> exportTo(resolver.openOutputStream(to, "wt") ?: error("no stream")) }
 
     fun exportTo(out: java.io.OutputStream): String {
-        val pictures = spots.mapNotNull { it.photo }.distinct().mapNotNull(photos::file)
+        val pictures = spots.flatMap { it.pictures }.distinct().mapNotNull(photos::file)
         val there = pictures.map { it.name }.toSet()
-        out.use { Archive.pack(it, Archive.write(spots.map { s -> if (s.photo in there) s else s.copy(photo = null) }, sites, vehicles, pins, prefs.pack()), pictures) }
+        out.use { Archive.pack(it, Archive.write(spots.map { s -> s.copy(photo = s.photo?.takeIf { it in there }, pass = s.pass?.takeIf { it in there }) }, sites, vehicles, pins, prefs.pack()), pictures) }
         return "Exported ${counted(spots.size, "record")}${if (pictures.isEmpty()) "" else ", ${counted(pictures.size, "photo")}"} and your settings."
     }
 
@@ -645,9 +747,11 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         try {
             val c = Archive.read(source.use { Archive.unpack(it, desk) })
             var pictures = 0
+            fun others() = store.sites().size + store.vehicles().size + store.pins().size
+            val had = others()
             val added = store.merge(c) { name -> java.io.File(desk, name).takeIf { it.isFile }?.let(photos::adopt)?.also { pictures++ } }
             prefs.unpack(c.settings)
-            return if (added == 0) "No new records in that file." else "Imported ${counted(added, "record")}${if (pictures == 0) "" else " and ${counted(pictures, "photo")}"}."
+            return if (added == 0) (if (others() > had) "Imported your places, garages and cars." else "No new records in that file.") else "Imported ${counted(added, "record")}${if (pictures == 0) "" else " and ${counted(pictures, "photo")}"}."
         } finally { desk.deleteRecursively() }
     }
 
@@ -664,5 +768,5 @@ class WaybackModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
     }
 
-    override fun onCleared() { positions.stop(); compass.stop(); store.close() }
+    override fun onCleared() { Watch.onChange = null; positions.stop(); compass.stop(); store.close() }
 }

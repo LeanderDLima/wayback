@@ -25,7 +25,7 @@ Follow one arrow when you come back.
 
 **Before you park**
 - It's a compass. The arrow points north and the big number is the way you're facing.
-- The light is white and stands where the sun really is, so you can check the compass against the sky.
+- The light is white and stands where the sun really is, so you can check the compass against the sky. At night it is the moon, with the face it has that night.
 - Hold course keeps a direction for you, and tells you the way back from it.
 
 **Not only the car**
@@ -114,7 +114,7 @@ first are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). QR codes are drawn with [ZXing](https://github.com/zxing/zxing) (Apache 2.0). Fonts under the SIL Open Font License, see [licenses/](licenses):
+GPL-3.0, see [LICENSE](LICENSE). Codes are drawn and read with [ZXing](https://github.com/zxing/zxing) (Apache 2.0). Fonts under the SIL Open Font License, see [licenses/](licenses):
 Inter Tight, Departure Mono. Plus Codes follow Google's open
 [Open Location Code](https://github.com/google/open-location-code) specification. Its test data, in
 `app/src/test/resources`, is Apache-2.0.

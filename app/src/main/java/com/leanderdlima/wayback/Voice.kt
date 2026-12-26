@@ -40,6 +40,18 @@ object Voice {
         }
     }
 
+    /** What is wrong on the way to the car. Beside a car you have just parked, only what would keep the arrow from ever starting. */
+    fun trouble(vm: WaybackModel): Alert? {
+        val g = vm.guidance ?: return null
+        val lasting = g.reason == Reason.NO_PERMISSION || g.reason == Reason.APPROXIMATE || g.reason == Reason.OFF || g.reason == Reason.ABSENT
+        return if (vm.leaving && !lasting) null else alert(g, vm.settings.units, vm.fix?.ageMs(vm.elapsedNow), vm.strides)
+    }
+
+    /** Saved, and not walked away yet. */
+    const val LEAVING = "Off you go"
+    const val LEAVING_MORE = "It's on record. The arrow starts once you've walked a little."
+    val justParked = "You've just parked" to "There's nothing to find yet. The arrow starts once you've walked a little."
+
     val winds = listOf("North", "North east", "East", "South east", "South", "South west", "West", "North west")
 
     /** Under the heading while nothing is parked. Trouble first, then the course, then the sky. */
@@ -89,7 +101,7 @@ object Voice {
             Reason.OFF -> Alert("Location is off", "Switch it on in your phone's quick settings.", true)
             Reason.ABSENT -> Alert("No GPS here", "This device can only keep notes.", true)
             Reason.SEARCHING -> Alert("Finding you", "Indoors this may never arrive. The level is what counts.", false)
-            Reason.STALE -> Alert("Signal lost ${Readout.age(fixAgeMs ?: 0).lowercase()} ago", "Last known direction. Don't trust the arrow.", true)
+            Reason.STALE -> Alert(if ((fixAgeMs ?: 0) < 60_000) "Signal lost" else "Signal lost ${Readout.age(fixAgeMs ?: 0).lowercase()} ago", "Last known direction. Don't trust the arrow.", true)
             Reason.ESTIMATED -> Alert("No GPS, counting steps", "$steps steps since the last fix, so $m. Less sure as you walk.", true)
             Reason.INSIDE_MARGIN -> Alert("Very close, $m", "GPS can't point any finer than this. Look around.", false)
             Reason.WEAK -> Alert("Weak signal, $m", "Rough direction only. Trust the level more.", true)
@@ -142,8 +154,9 @@ object Voice {
     fun lean(t: Int) = Reading("Tilt", tilt(t).replaceFirstChar { it.uppercase() })
     fun heading(c: Int) = Reading("Facing", "$c°", com.leanderdlima.wayback.core.Geo.cardinal(c.toFloat()))
 
-    /** With nothing parked the big number is the heading, so this corner has the sun. At night, which north it is. */
+    /** With nothing parked the big number is the heading, so this corner has the sun, or the moon at night. With neither, which north it is. */
     private fun sky(vm: WaybackModel) = vm.sun?.takeIf { it.height > -.8f }?.let { s -> (Math.round(vm.onDial(s.bearing)) % 360).let { Reading("Sun", "$it°", com.leanderdlima.wayback.core.Geo.cardinal(it.toFloat())) } }
+        ?: vm.moon?.takeIf { com.leanderdlima.wayback.core.Sky.moonlit(vm.sun, it) }?.let { m -> (Math.round(vm.onDial(m.bearing)) % 360).let { Reading("Moon", "$it°", com.leanderdlima.wayback.core.Geo.cardinal(it.toFloat())) } }
         ?: Reading("North", if (vm.declination != null && vm.settings.north == com.leanderdlima.wayback.data.North.TRUE) "True" else "Magnetic")
 
     /** "Your car is about 6 m below you." [c] is how far you are above it. */
@@ -168,8 +181,8 @@ object Voice {
             Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { vm.airTrend?.way?.let { w -> if (w == Air.Way.FALLING) name = "Falling" else if (w == Air.Way.RISING) name = "Rising" }; String.format(java.util.Locale.US, "%.1f hPa", it) }
             Extra.SATELLITES -> vm.sats?.let { "${it.first} of ${it.second}" }
             Extra.SIGNAL -> vm.sky?.let { "${it.strength} dB" }
-            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { facing(vm.onDial(it).toInt()) }
-            Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.distance?.let { d -> (d / 1.3 / 60).let { if (it < 1) "< 1 min" else "${kotlin.math.ceil(it).toInt()} min" } }
+            Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !vm.leaving && !it.arrived }?.bearing?.let { facing(vm.onDial(it).toInt()) }
+            Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !vm.leaving && !it.arrived }?.distance?.let { d -> (d / 1.3 / 60).let { if (it < 1) "< 1 min" else "${kotlin.math.ceil(it).toInt()} min" } }
             Extra.FIELD -> vm.heading.fieldUt?.let { "${it.toInt()} µT" }
             Extra.SPEED -> f?.takeIf { vm.gps == GpsState.LIVE }?.speed?.let { if (metric) "${Math.round(it * 3.6f)} km/h" else "${Math.round(it * 2.23694f)} mph" }
             Extra.ALTITUDE -> f?.altitude?.let { whole(it) }
@@ -249,6 +262,10 @@ object Voice {
 
     const val REMINDER = "Counted from now. You're told while there's still time to walk back, and again when it ends, even if WAYBACK is closed."
     const val REMINDER_BLOCKED = "Android is blocking WAYBACK's notifications, so this reminder can't reach you. Allow them in Android's settings."
+
+    const val PASS = "Some gates give you a paper ticket. Take a picture and WAYBACK keeps it with your car, and reads the code if there is one. Keep the paper too."
+    const val PASS_REDRAWN = "Drawn again from your photo. If the machine won't take it, use the paper."
+    const val PASS_NONE = "No code found in this picture. If there is one, lay the ticket flat, get closer and take it again."
 
     fun found(parkedMs: Long) = "Found, after ${Readout.age(parkedMs).lowercase()}."
     const val HISTORY_EMPTY = "Nothing here. Suspiciously clean."

@@ -96,6 +96,13 @@ object Guide {
         return Guidance(gps, compass, d, b, margin, doubt, confidence, arrived, reason)
     }
 
+    /** Clearly away from a car you have just parked. The same slack as staying arrived, so the two never argue. */
+    fun left(distance: Double, margin: Float, arriveM: Double = ARRIVE_M) = distance > maxOf(arriveM, margin.toDouble()) * 1.6
+    /** With no GPS to say so, this many steps will do. About 20 metres. */
+    const val LEFT_STEPS = 30
+    /** The phone was put away for this long. Whoever takes it out again is on the way back. */
+    const val LEFT_MS = 5 * 60_000L
+
     private fun gpsReason(gps: GpsState) = when (gps) {
         GpsState.NO_PERMISSION -> Reason.NO_PERMISSION
         GpsState.APPROXIMATE -> Reason.APPROXIMATE

@@ -32,6 +32,10 @@ object Ink {
     val good = Color(0xFF4ADE80)     // you are there
     /** The sun, for those who want it warm. Deeper than the yellow a car can be. */
     val sun = Color(0xFFFFC145)
+    /** The same sun on the horizon. Orange, and never as red as a car. */
+    val ember = Color(0xFFFF9A3D)
+    /** Moonlight: white, with a breath of blue. */
+    val moon = Color(0xFFDCE5F7)
     /** Things you cannot undo, and things typed wrong. */
     val alarm = Color(0xFFFF6961)
     val danger = Color(0xFFFF2D2A)
@@ -64,7 +68,7 @@ fun sans(size: Int, weight: Int = 500, color: Color = Ink.white, tight: Boolean 
     fontFeatureSettings = "tnum", platformStyle = PlatformTextStyle(includeFontPadding = false), lineHeightStyle = trim,
 )
 
-/** Kept for one word: the second half of the name. */
+/** Kept for the second half of the name, and for what is printed on a ticket. */
 fun pixel(size: Int, color: Color = Ink.white) = TextStyle(fontFamily = Pixel, fontSize = size.sp, color = color, platformStyle = PlatformTextStyle(includeFontPadding = false))
 
 /** "±5 M" to "±5 m". For readings, never for coordinates. */

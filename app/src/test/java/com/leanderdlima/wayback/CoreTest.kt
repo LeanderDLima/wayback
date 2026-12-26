@@ -119,7 +119,14 @@ class CoreTest {
             val n = s.size; for (i in 1 until n / 2) assertEquals("left is right at $i", s[i], s[n - i], .002f)
             assertTrue("no jumps", (0 until n).all { abs(s[it] - s[(it + 1) % n]) < .09f })
         }
-        assertEquals(0, com.leanderdlima.wayback.dial.Shape.arrow.indices.maxBy { if (it < 30 || it > 210) com.leanderdlima.wayback.dial.Shape.arrow[it] else 0f })
+        assertEquals(0, com.leanderdlima.wayback.dial.Shape.arrow.indices.maxBy { if (com.leanderdlima.wayback.dial.Shape.cosines[it] > .7f) com.leanderdlima.wayback.dial.Shape.arrow[it] else 0f })
+    }
+
+    @Test fun `the tips get enough points to be round`() {
+        val t = com.leanderdlima.wayback.dial.Shape.turns
+        assertTrue("clockwise, never twice the same", (1 until t.size).all { t[it] > t[it - 1] }); assertEquals(180.0, t[t.size / 2], 1e-9)
+        val wing = Math.toDegrees(kotlin.math.atan2(.80, -.74)); assertTrue("the ridge ends in a point of its own", t.any { abs(it - wing) < 1e-9 })
+        assertTrue(t.count { it < 4 || it > 356 } >= 9); assertTrue(t.count { abs(it - wing) < 5 } >= 9)
     }
 
     @Test fun `needle does not overshoot`() {
@@ -171,6 +178,13 @@ class CoreTest {
         assertFalse("badly saved", guide(close, GpsState.LIVE, err = 80f).arrived)
         val edge = fix(25.0 - 15 / 111_195.0, 55.0)
         assertFalse(guide(edge, GpsState.LIVE).arrived); assertTrue("does not flicker", guide(edge, GpsState.LIVE, arrived = true).arrived)
+    }
+
+    @Test fun `a car is left once you are clearly out of its circle`() {
+        assertFalse(Guide.left(18.0, 5f)); assertTrue(Guide.left(20.0, 5f))
+        assertFalse("a rough position proves nothing yet", Guide.left(40.0, 30f)); assertTrue(Guide.left(50.0, 30f))
+        // Whatever still counts as arrived has not been left.
+        for (m in 4..20) { val at = fix(25.0 - m / 111_195.0, 55.0); val g = guide(at, GpsState.LIVE, arrived = true); if (g.arrived) assertFalse("$m m", Guide.left(g.distance!!, g.margin!!)) }
     }
 
     @Test fun `turn instructions`() {
@@ -344,7 +358,48 @@ class SunTest {
     }
 }
 
+class MoonTest {
+    private fun at(iso: String) = java.time.Instant.parse(iso).toEpochMilli()
+
+    @Test fun `eclipses put the moon where it has to be`() {
+        // Total eclipse of the moon, 7 September 2025: full, and exactly opposite the sun.
+        val t = at("2025-09-07T18:12:00Z"); val full = Moon.at(25.2, 55.27, t); val sun = Sun.at(25.2, 55.27, t)
+        assertTrue("${full.lit}", full.lit > .995f); assertEquals(0f, Geo.delta(full.bearing, sun.bearing + 180), 2f); assertEquals(-sun.height, full.height, 2f)
+        // Total eclipse of the sun, 8 April 2024, seen from Mexico: the two are in the same place.
+        val s = at("2024-04-08T18:18:00Z"); val dark = Moon.at(25.3, -104.1, s); val behind = Sun.at(25.3, -104.1, s)
+        assertTrue("${dark.lit}", dark.lit < .005f); assertEquals(behind.height, dark.height, 1f); assertEquals(0f, Geo.delta(dark.bearing, behind.bearing), 2f)
+    }
+
+    @Test fun `half moons are lit on the right side`() {
+        // An evening half moon looks after the sun that has just set in the west, so facing south it is lit on the right.
+        val young = Moon.at(25.2, 55.27, at("2025-01-06T15:00:00Z")); assertEquals(.5f, young.lit, .06f); assertTrue("${young.limb}", young.limb in 90f..180f)
+        val old = Moon.at(25.2, 55.27, at("2025-01-21T22:00:00Z")); assertEquals(.5f, old.lit, .06f); assertTrue("${old.limb}", old.limb in 180f..270f)
+    }
+
+    @Test fun `the moon waits for the last of the sun`() {
+        assertEquals(1f, Sky.sun(-.8f), .001f); assertTrue(Sky.sun(-3f) in .2f..(.8f)); assertEquals(0f, Sky.sun(-6f), 0f)
+        val up = Moon.Position(90f, 30f, 1f, 0f)
+        assertFalse(Sky.moonlit(Sun.Position(270f, -3f), up)); assertTrue(Sky.moonlit(Sun.Position(270f, -7f), up)); assertFalse(Sky.moonlit(Sun.Position(270f, -7f), up.copy(height = -2f)))
+    }
+
+    @Test fun `an unsure hand is a slow one`() {
+        assertEquals(1000L, com.leanderdlima.wayback.ui.Touch.pace(1000f, 0f)); assertTrue(com.leanderdlima.wayback.ui.Touch.pace(1000f, .38f) in 1080L..1400L)
+    }
+}
+
 class PlaceTest {
+    @org.junit.Test fun `every kind of car park code can be drawn again and still says the same`() {
+        for ((kind, text) in listOf("QR_CODE" to "PARK*0042*2026", "DATA_MATRIX" to "PARK0042", "AZTEC" to "PARK0042", "PDF_417" to "PARK0042-2026", "CODE_128" to "T-004217", "CODE_39" to "T004217", "ITF" to "0042172026", "EAN_13" to "4006381333931")) {
+            val m = com.leanderdlima.wayback.data.PassCode.draw(text, kind)!!
+            val u = 8; val edge = 80; val tall = if (m.height == 1) 30 else 1; val w = m.width * u + 2 * edge; val h = m.height * u * tall + 2 * edge
+            val px = IntArray(w * h) { val x = it % w - edge; val y = it / w - edge; if (x >= 0 && y >= 0 && x < m.width * u && y < m.height * u * tall && m[x / u, y / (u * tall)]) 0xFF000000.toInt() else -1 }
+            val hints = mapOf(com.google.zxing.DecodeHintType.POSSIBLE_FORMATS to listOf(com.google.zxing.BarcodeFormat.valueOf(kind)), com.google.zxing.DecodeHintType.TRY_HARDER to true)
+            val back = com.google.zxing.MultiFormatReader().decode(com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(com.google.zxing.RGBLuminanceSource(w, h, px))), hints)
+            org.junit.Assert.assertEquals(kind, text, back.text)
+        }
+        org.junit.Assert.assertNull(com.leanderdlima.wayback.data.PassCode.draw("not a number", "EAN_13")); org.junit.Assert.assertNull(com.leanderdlima.wayback.data.PassCode.draw("x", "NONSENSE"))
+    }
+
     @org.junit.Test fun `a QR code comes back as the same place`() {
         val pin = com.leanderdlima.wayback.data.Pin(name = "Mum's tent", lat = 25.197197, lon = 55.274376)
         // Read back with a real decoder, the way another phone would.

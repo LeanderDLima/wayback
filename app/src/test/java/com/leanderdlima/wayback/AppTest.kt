@@ -153,19 +153,21 @@ class AppTest {
         tap("Details")
         ui.onNodeWithContentDescription("Row").performTextInput("14"); ui.onNodeWithContentDescription("Pillar").performTextInput("c-08"); pass(400); shot("04-details")
         tap("Done"); tap("Done")
+        assertTrue(vm.leaving); assertFalse("nobody arrives at a car they have not left", vm.guidance!!.arrived); sees("Off you go"); sees("Parked"); reads("Parked at"); ui.onNodeWithText("You're probably at your car").assertDoesNotExist(); shot("04-leaving")
         store().all().single().let { assertEquals(Garage(level = "B2", row = "14", pillar = "C-08"), it.garage); assertEquals(4.6f, it.accuracy!!, .01f); assertTrue(Geo.distance(carLat, carLon, it.lat!!, it.lon!!) < 1); assertTrue(it.readings >= 4) }
         val saved = store().all().single()
 
         repeat(12) { gps(carLat - metresNorth(124.0 * (it + 1) / 12), carLon); face(0f, ms = 900) }
         repeat(6) { gps(carLat - metresNorth(124.0), carLon); face(0f, ms = 900) }
-        assertEquals("the car stays put", saved, store().all().single())
+        assertEquals("the car stays put", saved, store().all().single()); assertFalse(vm.leaving)
         sees("Straight ahead"); assertEquals(Confidence.SOLID, vm.guidance!!.confidence); assertEquals(124.0, vm.guidance!!.distance!!, 2.0); shot("05-return-ahead")
         face(300f); sees("60° right"); shot("06-return-right")
 
         repeat(12) { gps(carLat - metresNorth(maxOf(4.0, 124.0 - 11 * it)), carLon); face(0f, ms = 900) }
         repeat(4) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 900) }
         assertTrue(vm.guidance!!.arrived); sees("You're probably at your car"); pass(800); shot("07-arrived")
-        hold("That's my car")
+        ui.onNodeWithContentDescription("That's my car.", substring = true).performTouchInput { down(center) }; repeat(30) { if (vm.kept == null) pass(50) }; assertEquals("WB-001", vm.kept!!.serial)
+        ui.onRoot().performTouchInput { up() }; for (i in 0..11) { shot("08-flown-$i"); pass(200) }; pass(900); assertNull("flown, and out of the way", vm.kept)
         assertNotNull(store().all().single().foundAt); assertNull(vm.active); tap("Bring back"); assertEquals("WB-001", vm.active!!.serial)
     }
 
@@ -231,6 +233,40 @@ class AppTest {
         Prefs(app).unpack(Archive.read(Archive.write(emptyList(), settings = kept)).settings); assertEquals(SunLight.YELLOW, Prefs(app).load().sun)
         Prefs(app).load().let { assertEquals(40, it.guideMin); assertEquals(Bend.FIRM, it.bend); assertEquals(Tip.NONE, it.tip); assertEquals(Glint.SHARP, it.glint) }
         Prefs(app).unpack(mapOf("guide_min" to "9999", "bend" to "RUBBER")); Prefs(app).load().let { assertEquals("nonsense is ignored", 40, it.guideMin); assertEquals(Bend.USUAL, it.bend) }
+    }
+
+    @Test fun `at night the light is the moon`() {
+        // Wherever on earth it is high in a dark sky right now. Around a new moon there is no such place.
+        val now = System.currentTimeMillis()
+        val lon = (-180 until 180 step 5).map { it.toDouble() }.filter { Sky.moonlit(Sun.at(10.0, it, now), Moon.at(10.0, it, now)) }.maxByOrNull { Moon.at(10.0, it, now).height }
+        org.junit.Assume.assumeTrue(lon != null && Moon.at(10.0, lon, now).height > 6)
+        allow(); launch(); repeat(3) { gps(10.0, lon!!); face(310f, ms = 500) }
+        val m = vm.moon!!; assertTrue(Sky.moonlit(vm.sun, m)); face(Geo.norm360(m.bearing - 40)); assertEquals("Moon", Voice.corners(vm, com.leanderdlima.wayback.dial.Motion(vm, show = true), false).last()!!.name); shot("92-moon")
+        ui.runOnUiThread { vm.configure(vm.settings.copy(sun = SunLight.OFF)) }; face(Geo.norm360(m.bearing - 40)); shot("92-moon-off")
+    }
+
+    @Test fun `a ticket comes up when you park and goes away again`() {
+        allow(); launch(); gps(carLat, carLon, 14f); face(20f); tap("Park"); pass(700); shot("93-ticket-rising"); pass(1100); shot("93-ticket"); pass(4000); shot("93-ticket-gone")
+        chip("Level B2"); assertEquals("B2", vm.active!!.garage.level)
+        sees("WB-001"); shot("93-ticket-in-the-card")
+    }
+
+    @Test fun `with no signal, steps say you have left the car`() {
+        allow(); launch(); gps(carLat, carLon); face(0f); tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }; ui.runOnUiThread { vm.settle() }; pass(300); assertTrue(vm.leaving)
+        pass(48_000); assertNotEquals(GpsState.LIVE, vm.gps); assertTrue("waiting is not walking", vm.leaving); walk(12, 0f); assertTrue(vm.leaving); walk(24, 0f); assertFalse(vm.leaving)
+    }
+
+    @Test fun `beside the car it stays quiet, and taking the phone out later is coming back`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }; ui.runOnUiThread { vm.settle() }; pass(300)
+        ui.runOnUiThread { vm.configure(vm.settings.copy(guideAway = true)); val s = vm.active!!; vm.edit { it.update(s.copy(created = s.created - 6 * 60_000)) } }; gps(carLat, carLon); assertTrue(vm.leaving); assertFalse("no guiding to a car beside you", vm.guidesAway())
+        fun away(minutes: Long) { scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ShadowSystemClock.advanceBy(Duration.ofMinutes(minutes)); scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); pass(1200) }
+        away(2); assertTrue("a short look elsewhere", vm.leaving); scenario.recreate(); pass(800); assertTrue("turning the phone", vm.leaving)
+        away(6); assertFalse(vm.leaving); repeat(4) { gps(carLat, carLon); pass(900) }; assertTrue("back at the car", vm.guidance!!.arrived)
+    }
+
+    @Test fun `the arrow lands on the tile`() {
+        find(head = 0f, dist = 30.0, east = 0.0); repeat(60) { if (!vm.guidance!!.arrived) { gps(carLat - metresNorth(4.0), carLon); face(0f, ms = 100) } }; assertTrue(vm.guidance!!.arrived)
+        for (i in 1..5) { pass(200); shot("94-landing-$i") }
     }
 
     @Test fun `the air is remembered and its trend is told`() {
@@ -390,6 +426,41 @@ class AppTest {
         ui.runOnUiThread { vm.delete(id) }; pass(200); assertFalse("gone with the record", java.io.File(dir, name).exists())
     }
 
+    @Test fun `the log is a box you run a finger over`() {
+        val now = System.currentTimeMillis()
+        store().use { d -> for (i in 1..30) { val s = d.insertActive(Spot(created = now - (31 - i) * 86_400_000L, garage = Garage(level = "B${i % 4 + 1}", notes = "Visit $i"))); d.update(s.copy(active = false, foundAt = s.created + 3_600_000)) } }
+        allow(); launch(); ui.runOnUiThread { vm.open(Place.LOG) }; pass(900); shot("32-box"); sees("Visit 30")
+        val box = ui.onNode(hasScrollAction() and SemanticsMatcher("long") { SemanticsProperties.VerticalScrollAxisRange in it.config })
+        box.performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, height * .2f)); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, height * .04f)) } }; pass(500); shot("32-box-flicked"); assertEquals("a finger going over them opens nothing", Place.LOG, vm.here.place)
+        box.performTouchInput { up() }; pass(400); assertEquals(Place.LOG, vm.here.place)
+        press(hasText("Visit 30") and hasClickAction()); pass(700); assertEquals("a tap does", Place.RECORD, vm.here.place)
+    }
+
+    @Test fun `guide by touch is on until you turn it off`() {
+        app.getSharedPreferences("settings", 0).edit().clear().putBoolean("touch_guide", false).commit()
+        assertTrue("off was only ever the old default", Prefs(app).load().touchGuide)
+        Prefs(app).let { it.save(it.load().copy(touchGuide = false)) }; assertFalse("your own choice stays", Prefs(app).load().touchGuide)
+        val kept = Prefs(app).pack(); Prefs(app).erase(); Prefs(app).unpack(kept); assertFalse("and travels in an export", Prefs(app).load().touchGuide); Prefs(app).erase()
+    }
+
+    @Test fun `the car park's ticket is read and kept, and yours can have a name`() {
+        find(head = 12f, east = 80.0); val id = vm.active!!.id; val dir = java.io.File(app.filesDir, "photos")
+        fun take(paint: (android.graphics.Canvas) -> Unit) {
+            vm.photoFor = -id; dir.mkdirs(); val b = android.graphics.Bitmap.createBitmap(1500, 2000, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(b).apply { drawColor(0xFFF4F1EA.toInt()); paint(this) }
+            java.io.File(dir, "draft.jpg").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+            ui.runOnUiThread { vm.photoTaken() }; repeat(150) { if (vm.readingPass) { Thread.sleep(100); pass(50) } }; assertFalse(vm.readingPass)
+        }
+        take { c -> val m = PassCode.draw("PARK*0042*2026", "QR_CODE")!!; val ink = android.graphics.Paint().apply { color = 0xFF222222.toInt() }; for (y in 0 until m.height) for (x in 0 until m.width) if (m[x, y]) c.drawRect(400f + x * 26, 600f + y * 26, 426f + x * 26, 626f + y * 26, ink) }
+        val first = vm.active!!; assertEquals("PARK*0042*2026", first.passCode); assertEquals("QR_CODE", first.passKind); assertNull("not the photo of the spot", first.photo); assertTrue(java.io.File(dir, first.pass!!).exists())
+        pass(400); sees("Car park's ticket"); shot("47-pass-on-the-card"); ui.runOnUiThread { vm.open(Place.PASS, id) }; pass(900); sees("PARK*0042*2026"); shot("47-pass")
+        take { }; assertNull("a blank ticket has no code", vm.active!!.passCode); assertNotNull(vm.active!!.pass); assertFalse("the old picture is gone", java.io.File(dir, first.pass!!).exists()); pass(400); sees("No code found", true)
+        ui.runOnUiThread { vm.dropPass(id) }; pass(600); assertNull(vm.active!!.pass)
+
+        ui.runOnUiThread { vm.home(); vm.open(Place.NOTES, id) }; pass(900); ui.onNodeWithContentDescription("Name of this ticket").performTextInput("Mall, Saturday"); pass(700); shot("48-name")
+        assertEquals("Mall, Saturday", store().all().first { it.active }.serial); ui.runOnUiThread { vm.home() }; pass(700); sees("Mall, Saturday"); shot("48-named-card")
+        ui.runOnUiThread { vm.nameTicket(id, "") }; pass(300); sees("WB-042")
+    }
+
     @Test fun `an export brings the photo back, and old exports still work`() {
         allow(); launch(); val dir = java.io.File(app.filesDir, "photos").apply { mkdirs() }
         java.io.File(dir, "7-1.jpg").outputStream().use { android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
@@ -512,6 +583,43 @@ class AppTest {
         fun card(n: String, x: com.leanderdlima.wayback.data.Spot, g: String?, c: String?) = java.io.File("build/shots/$n.png").apply { parentFile!!.mkdirs() }.outputStream().use { com.leanderdlima.wayback.notify.Pictures.card(app, x, g, c).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         card("112-card", s.copy(foundAt = s.created + 8_000_000), "Dubai Mall", "about 30 AED"); card("113-card-bare", s.copy(garage = Garage(level = "P3")), null, null)
         ui.runOnUiThread { vm.found() }; pass(200); assertTrue(vm.notice!!, vm.notice!!.contains("Parking came to about 30 AED"))
+    }
+
+    @Test fun `taking the position again can be undone, and the record stays`() {
+        find(); val was = vm.active!!
+        ui.runOnUiThread { vm.retake(was.id) }; gps(carLat - metresNorth(95.0), carLon); pass(300); assertNotEquals(was.lat!!, vm.active!!.lat!!, 1e-6)
+        ui.runOnUiThread { vm.discardCapture() }; pass(300); assertFalse("as it was: already left", vm.leaving); assertEquals(was, store().all().first { it.active }); assertEquals(42, vm.spots.size)
+        ui.runOnUiThread { vm.retake(was.id); vm.delete(was.id) }; pass(300); assertNull("nothing left to record", vm.capture)
+    }
+
+    @Test fun `walking off does not close the page you are typing in`() {
+        allow(); launch(); repeat(3) { gps(carLat, carLon); face(0f, ms = 500) }; tap("Park"); repeat(5) { gps(carLat, carLon); pass(900) }
+        ui.runOnUiThread { vm.open(Place.NOTES, vm.active!!.id) }; pass(700); repeat(20) { gps(carLat + metresNorth(90.0), carLon); pass(900) }
+        assertNull(vm.capture); assertEquals(Place.NOTES, vm.here.place)
+    }
+
+    @Test fun `asking for the car lets go of a place`() {
+        find(); ui.runOnUiThread { vm.savePin("Hotel"); vm.aimAt(vm.pins[0]) }; pass(300); assertNotNull(vm.aim)
+        send(MainActivity.RETURN, 0); assertNull(vm.aim); assertEquals("WB-042", vm.active!!.serial)
+    }
+
+    @Test fun `too far for the early warning, so it comes now, and once`() {
+        allow(); shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS); seed()
+        val end = System.currentTimeMillis() + 20 * 60_000; val s = store().all().first { it.active }.copy(remindAt = end); Prefs(app).away = s.id to 1500
+        val w = com.leanderdlima.wayback.notify.Watch; val alarms = shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+        w.sync(app, s); assertTrue(alarms.nextScheduledAlarm!!.triggerAtMs < System.currentTimeMillis() + 10_000)
+        w.fireReminder(app, s); w.sync(app, s); assertEquals(end, alarms.nextScheduledAlarm!!.triggerAtMs)
+    }
+
+    @Test fun `more parking time, straight from the notification`() {
+        find(); val end = System.currentTimeMillis() + 5 * 60_000; ui.runOnUiThread { vm.remind(vm.active!!.id, end) }; pass(300); sees("Parking ends in", true); sees("Parking ends at", true); shot("120-ends")
+        com.leanderdlima.wayback.notify.WatchReceiver().onReceive(app, android.content.Intent(com.leanderdlima.wayback.notify.Watch.EXTEND)); pass(300)
+        assertEquals(end + 30 * 60_000, vm.active!!.remindAt)
+    }
+
+    @Test fun `turning the phone keeps what was typed`() {
+        allow(); launch(); ui.runOnUiThread { vm.open(Place.GARAGE) }; pass(900); ui.onNodeWithContentDescription("Name").performTextInput("Mall"); pass(300)
+        scenario.recreate(); pass(1200); assertEquals(Place.GARAGE, vm.here.place); sees("Mall")
     }
 
     @Test fun `still mode`() {

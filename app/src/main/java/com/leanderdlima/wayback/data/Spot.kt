@@ -60,8 +60,18 @@ data class Spot(
     val active: Boolean = false,
     /** Price of an hour, when it belongs to no saved garage. */
     val rate: Double? = null,
+    /** What you call this ticket. Empty means it goes by its number. */
+    val name: String = "",
+    /** File name of the picture of the car park's own ticket, and the code that was on it. */
+    val pass: String? = null,
+    val passCode: String? = null,
+    val passKind: String? = null,
 ) {
-    val serial get() = "WB-" + id.toString().padStart(3, '0')
+    /** The number it was printed with. It never changes. */
+    val number get() = "WB-" + id.toString().padStart(3, '0')
+    /** What the ticket says: your name for it, or its number. */
+    val serial get() = name.trim().ifEmpty { number }
+    val pictures get() = listOfNotNull(photo, pass)
     val hasPosition get() = lat != null && lon != null
 
     val code get() = if (lat != null && lon != null) PlusCode.encode(lat, lon) else null

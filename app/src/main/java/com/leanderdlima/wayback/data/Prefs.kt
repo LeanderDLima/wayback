@@ -63,7 +63,7 @@ data class Settings(
     val north: North = North.TRUE,
     val movement: Movement = Movement.SMOOTH,
     /** Ticks that quicken as you turn towards the car, for walking without looking. */
-    val touchGuide: Boolean = false,
+    val touchGuide: Boolean = true,
     val finish: Finish = Finish.CERAMIC,
     val shine: Shine = Shine.FULL,
     val sun: SunLight = SunLight.WHITE,
@@ -104,7 +104,7 @@ class Prefs(context: Context) {
         units = read("units", usualUnits()),
         north = read("north", North.TRUE),
         movement = read("movement", Movement.SMOOTH),
-        touchGuide = p.getBoolean("touch_guide", false),
+        touchGuide = p.getBoolean("by_touch", true), // was "touch_guide", saved as off for everyone who never chose
         finish = read("finish", Finish.CERAMIC), shine = read("shine", Shine.FULL), sun = read("sun", SunLight.WHITE), detail = read("detail", Detail.STANDARD),
         clicks = read("dial_clicks", if (p.getBoolean("clicks", true)) Clicks.ALL else Clicks.OFF), arriveM = p.getInt("arrive_m", 12), awakeMin = p.getInt("awake_min", 1),
         feel = read("feel", Feel.STRONG) /* FULL, the old name for the top, lands here too */, response = read("response", Response.BALANCED), torch = read("torch", TorchButton.DARK), guideAway = p.getBoolean("guide_away", false),
@@ -122,7 +122,7 @@ class Prefs(context: Context) {
     fun save(s: Settings) = p.edit()
         .putString("accent", s.accent.name)
         .putString("units", s.units.name).putString("north", s.north.name)
-        .putString("movement", s.movement.name).putBoolean("touch_guide", s.touchGuide)
+        .putString("movement", s.movement.name).putBoolean("by_touch", s.touchGuide)
         .putString("finish", s.finish.name).putString("shine", s.shine.name).putString("sun", s.sun.name).putString("detail", s.detail.name)
         .putString("dial_clicks", s.clicks.name).putString("extras", s.extras.joinToString(",") { it.name }).putBoolean("show_code", s.showCode).putInt("arrive_m", s.arriveM).putInt("awake_min", s.awakeMin)
         .putString("feel", s.feel.name).putString("response", s.response.name).putString("torch", s.torch.name).putBoolean("guide_away", s.guideAway).putString("currency", s.currency)
@@ -135,7 +135,7 @@ class Prefs(context: Context) {
     /** Settings from an export. A value this version does not know falls back to the usual one when it is read. */
     fun unpack(from: Map<String, String>) = p.edit().also { e ->
         for ((k, v) in from) if (k in PACKED) when (k) {
-            "touch_guide", "show_code" -> v.toBooleanStrictOrNull()?.let { e.putBoolean(k, it) }
+            "by_touch", "show_code" -> v.toBooleanStrictOrNull()?.let { e.putBoolean(k, it) }
             "arrive_m" -> v.toIntOrNull()?.takeIf { it in listOf(8, 12, 20) }?.let { e.putInt(k, it) }
             "awake_min" -> v.toIntOrNull()?.takeIf { it in listOf(0, 1, 5, 15) }?.let { e.putInt(k, it) }
             "guide_min" -> v.toIntOrNull()?.takeIf { it in listOf(20, 40, 60) }?.let { e.putInt(k, it) }
@@ -144,7 +144,7 @@ class Prefs(context: Context) {
     }.apply()
 
     private companion object {
-        val PACKED = setOf("accent", "units", "north", "movement", "touch_guide", "finish", "shine", "sun", "detail", "dial_clicks", "extras", "show_code", "arrive_m", "awake_min", "feel", "response", "torch", "currency", "bend", "tip", "glint", "guide_min")
+        val PACKED = setOf("accent", "units", "north", "movement", "by_touch", "finish", "shine", "sun", "detail", "dial_clicks", "extras", "show_code", "arrive_m", "awake_min", "feel", "response", "torch", "currency", "bend", "tip", "glint", "guide_min")
     }
 
     /** Whether the system permission dialog has been shown, so we know when it will not show again. */
@@ -171,6 +171,11 @@ class Prefs(context: Context) {
         get() = p.getLong("last_vehicle", 0)
         set(v) = p.edit().putLong("last_vehicle", v).apply()
 
+    /** The record you are still standing next to, and when that was last known to be so. Null once you have walked off. */
+    var staying: Pair<Long, Long>?
+        get() = p.getLong("stay_spot", 0).takeIf { it > 0 }?.let { it to p.getLong("stay_at", 0) }
+        set(v) = p.edit().putLong("stay_spot", v?.first ?: 0).putLong("stay_at", v?.second ?: 0).apply()
+
     /** Air pressure at the car, and which record it belongs to. */
     var ground: Ground?
         get() = p.getLong("ground_spot", 0).takeIf { it > 0 }?.let { Ground(it, p.getFloat("ground_hpa", 0f), p.getLong("ground_at", 0)) }
@@ -190,6 +195,11 @@ class Prefs(context: Context) {
     var endPick: Pair<Long, Int>?
         get() = p.getLong("end_at", 0).takeIf { it > 0 }?.let { it to p.getInt("end_min", 0) }
         set(v) = p.edit().putLong("end_at", v?.first ?: 0).putInt("end_min", v?.second ?: 0).apply()
+
+    /** The parking end you have been told about already, so the early warning comes once. */
+    var warned: Long
+        get() = p.getLong("warned_end", 0)
+        set(v) = p.edit().putLong("warned_end", v).apply()
 
     data class Ground(val spot: Long, val hpa: Float, val at: Long)
 

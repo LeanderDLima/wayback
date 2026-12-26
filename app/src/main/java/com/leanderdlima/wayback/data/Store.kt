@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Plain SQLite. It survives restarts, dead batteries and being ignored for a year. */
-class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 4) {
+class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(context, name, null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -20,7 +20,8 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
                 site INTEGER, vehicle INTEGER, remind_at INTEGER, photo TEXT,
                 level TEXT NOT NULL, zone TEXT NOT NULL, bay_row TEXT NOT NULL, pillar TEXT NOT NULL,
                 slot TEXT NOT NULL, entrance TEXT NOT NULL, notes TEXT NOT NULL,
-                found_at INTEGER, active INTEGER NOT NULL, rate REAL)"""
+                found_at INTEGER, active INTEGER NOT NULL, rate REAL,
+                name TEXT, pass TEXT, pass_code TEXT, pass_kind TEXT)"""
         )
         db.execSQL("CREATE TABLE site(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, levels TEXT NOT NULL, doors TEXT NOT NULL, clearance INTEGER, notes TEXT NOT NULL, lat REAL, lon REAL, rate REAL, free INTEGER)")
         db.execSQL(PINS)
@@ -35,6 +36,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         if (old < 2) add("spot", "photo")
         if (old < 3) { add("vehicle", "bt"); add("vehicle", "bt_name") }
         if (old < 4) { add("spot", "rate", "REAL"); add("site", "rate", "REAL"); add("site", "free", "INTEGER"); db.execSQL(PINS) }
+        if (old < 5) for (c in listOf("name", "pass", "pass_code", "pass_kind")) add("spot", c)
     }
 
     fun all(): List<Spot> =
@@ -87,7 +89,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         val known = all().map { Triple(it.created, it.lat, it.lon) }.toHashSet()
         c.spots.sortedBy { it.created }.count { s ->
             known.add(Triple(s.created, s.lat, s.lon)).also { fresh ->
-                if (fresh) db.insertOrThrow("spot", null, s.copy(active = false, site = s.site?.let(garages::get), vehicle = s.vehicle?.let(cars::get), photo = s.photo?.let(photo)).values())
+                if (fresh) db.insertOrThrow("spot", null, s.copy(active = false, site = s.site?.let(garages::get), vehicle = s.vehicle?.let(cars::get), photo = s.photo?.let(photo), pass = s.pass?.let(photo)).let { if (it.pass == null) it.copy(passCode = null, passKind = null) else it }.values())
             }
         }
     }
@@ -155,6 +157,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
         it.put("pillar", garage.pillar); it.put("slot", garage.slot); it.put("entrance", garage.entrance)
         it.put("notes", garage.notes)
         it.put("found_at", foundAt); it.put("active", if (active) 1 else 0); it.put("rate", rate)
+        it.put("name", name); it.put("pass", pass); it.put("pass_code", passCode); it.put("pass_kind", passKind)
     }
 
     private fun Cursor.spot(): Spot {
@@ -172,6 +175,7 @@ class Store(context: Context, name: String? = "wayback.db") : SQLiteOpenHelper(c
             site = lng("site"), vehicle = lng("vehicle"), remindAt = lng("remind_at"), photo = str("photo").ifEmpty { null },
             garage = Garage(str("level"), str("zone"), str("bay_row"), str("pillar"), str("slot"), str("entrance"), str("notes")),
             foundAt = lng("found_at"), active = getInt(i("active")) == 1, rate = dbl("rate"),
+            name = str("name"), pass = str("pass").ifEmpty { null }, passCode = str("pass_code").ifEmpty { null }, passKind = str("pass_kind").ifEmpty { null },
         )
     }
 

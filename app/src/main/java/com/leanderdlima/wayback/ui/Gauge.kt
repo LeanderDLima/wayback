@@ -38,8 +38,8 @@ private fun shown(vm: WaybackModel, x: Extra): Shown? = when (x) {
     Extra.PRESSURE -> vm.barometer.hpa.takeIf { !it.isNaN() }?.let { p -> val low = if (p < 960f) 600f else 960f; Shown(((p - low) / (1060f - low)).coerceIn(0f, 1f), (1013.25f - low) / (1060f - low)) }
     Extra.SATELLITES -> vm.sats?.let { Shown(it.first.toFloat(), it.second.toFloat()) }
     Extra.SIGNAL -> vm.sky?.let { Shown(((it.strength - 10) / 35f).coerceIn(0f, 1f), tone = if (it.strength < 25) Ink.unsure else Ink.white) }
-    Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.bearing?.let { Shown(vm.onDial(it)) }
-    Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !it.arrived }?.distance?.let { Shown((it / 1.3 / 60).toFloat().coerceIn(0f, 7f)) }
+    Extra.BEARING -> vm.guidance?.takeIf { vm.capture == null && !vm.leaving && !it.arrived }?.bearing?.let { Shown(vm.onDial(it)) }
+    Extra.WALK -> vm.guidance?.takeIf { vm.capture == null && !vm.leaving && !it.arrived }?.distance?.let { Shown((it / 1.3 / 60).toFloat().coerceIn(0f, 7f)) }
     // Half way is what the Earth's field should be here, so anything off the middle is steel.
     Extra.FIELD -> vm.heading.fieldUt?.let { Shown((it / (vm.heading.expectedUt ?: 45f) / 2).coerceIn(0f, 1f), tone = if (vm.heading.state == CompassState.INTERFERENCE) Ink.fault else Ink.white) }
     Extra.SPEED -> vm.fix?.takeIf { vm.gps == GpsState.LIVE }?.speed?.let { Shown(sqrt((it * 3.6f / 120f).coerceIn(0f, 1f))) }

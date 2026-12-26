@@ -86,7 +86,7 @@ fun PlacesPage(vm: WaybackModel) {
 fun PlacePage(vm: WaybackModel, id: Long) {
     val p = if (id == 0L) vm.offered else vm.pins.firstOrNull { it.id == id }
     if (p == null) { LaunchedEffect(Unit) { if (vm.here.place == Place.PLACE) vm.back() }; return }
-    var name by remember(id) { mutableStateOf(p.name) }
+    var name by rememberSaveable(id) { mutableStateOf(p.name) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 30.dp), Arrangement.spacedBy(12.dp)) {
         if (id == 0L) Say("Somebody shared a place with you", Modifier.padding(top = 12.dp, start = 4.dp), size = 20, weight = 600)
         Entry("Name", name, "Hotel", Modifier.padding(top = 6.dp), caps = false, max = Limits.NAME) { name = it; if (id != 0L && it.isNotBlank()) vm.rename(p, it.trim()) }
@@ -125,7 +125,7 @@ private fun Qr(text: String, modifier: Modifier) {
 
 /** Makes the park card and hands it to Android's share sheet. */
 fun shareCard(c: Context, vm: WaybackModel, s: Spot) = runCatching {
-    val file = File(File(c.cacheDir, "cards").apply { mkdirs() }, "WAYBACK-${s.serial}.png")
+    val file = File(File(c.cacheDir, "cards").apply { mkdirs() }, "WAYBACK-${s.number}.png")
     file.outputStream().use { Pictures.card(c, s, vm.sites.firstOrNull { it.id == s.site }?.name, vm.cost(s)).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     val uri = FileProvider.getUriForFile(c, c.packageName + ".files", file)
     c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = android.content.ClipData.newRawUri(null, uri) }, null))

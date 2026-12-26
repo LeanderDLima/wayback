@@ -52,6 +52,15 @@ class StoreTest {
         assertEquals(before, s.all().map { it.copy(id = 0) })
     }
 
+    @Test fun `a ticket keeps its name and the car park's code`() {
+        val s = open(); val a = s.insertActive(full.copy(name = "Airport", pass = "1-2.jpg", passCode = "PARK*0042", passKind = "QR_CODE"))
+        assertEquals("Airport", a.serial); assertEquals("WB-001", a.number); assertEquals("WB-001", a.copy(name = "  ").serial); assertEquals(a, s.all().single())
+        val c = Archive.read(Archive.write(s.all())); s.eraseEverything(); s.merge(c) { it }
+        s.all().single().let { assertEquals("Airport", it.name); assertEquals("PARK*0042", it.passCode); assertEquals("1-2.jpg", it.pass) }
+        s.eraseEverything(); s.merge(c) { null }; s.all().single().let { assertNull(it.pass); assertNull("no picture, no code", it.passCode) }
+        assertNull("a kind nobody knows", Archive.read(Archive.write(listOf(full.copy(pass = "1-2.jpg", passCode = "x", passKind = "NONSENSE")))).spots.single().passCode)
+    }
+
     @Test fun `garages and cars come along`() {
         val s = open(); s.save(Site(name = "Mall", levels = "P2, P1, G", clearanceCm = 210, lat = 25.1, lon = 55.2)); s.save(Vehicle(name = "Van", plate = "A 1", heightCm = 205))
         val c = Archive.read(Archive.write(emptyList(), s.sites(), s.vehicles()))
@@ -73,5 +82,7 @@ class StoreTest {
             assertThrows(junk, IllegalArgumentException::class.java) { Archive.read(junk) }
         val odd = Archive.read("""{"app":"WAYBACK","format":1,"records":[{"created":9,"lat":999,"lon":55},{"lat":1},7]}""").spots.single()
         assertFalse(odd.hasPosition)
+        val half = Archive.read("""{"app":"WAYBACK","format":1,"records":[{"created":9,"lat":25,"lon":55,"sensorLat":25}]}""").spots.single()
+        assertTrue(half.hasPosition); assertNull("half a position is none", half.sensorLat)
     }
 }

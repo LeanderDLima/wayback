@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,11 +29,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -50,6 +48,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -110,6 +109,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 fun stamp(ms: Long, long: Boolean = false): String = SimpleDateFormat(if (long) "d MMM yyyy, HH:mm:ss" else "d MMM, HH:mm", Locale.ENGLISH).format(Date(ms))
 
@@ -133,33 +133,16 @@ fun LogPage(vm: WaybackModel) {
     val shown = remember(vm.spots, vm.sites, find) {
         val words = find.trim().split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) vm.spots else vm.spots.filter { s ->
-            val all = listOf(s.serial, s.garage.entries().joinToString(" ") { it.second }, s.garage.notes, vm.sites.firstOrNull { it.id == s.site }?.name.orEmpty(), stamp(s.created, long = true)).joinToString(" ")
+            val all = listOf(s.serial, s.number, s.garage.entries().joinToString(" ") { it.second }, s.garage.notes, vm.sites.firstOrNull { it.id == s.site }?.name.orEmpty(), stamp(s.created, long = true)).joinToString(" ")
             words.all { all.contains(it, ignoreCase = true) }
         }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         if (vm.spots.size > 8) Entry("Find", find, "A level, a garage, a month", Modifier.padding(horizontal = 18.dp).padding(bottom = 12.dp), caps = false, max = Limits.NAME) { find = it }
         if (shown.isEmpty()) Say("Nothing like that in the log.", Modifier.padding(horizontal = 22.dp, vertical = 12.dp), color = Ink.soft)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(shown, key = { it.id }) { s -> LogRow(s, Modifier.animateItem()) { vm.open(Place.RECORD, s.id) } }
-        }
+        SlideBox(shown, Modifier.weight(1f).fillMaxWidth()) { vm.open(Place.RECORD, it.id) }
         if (find.isBlank() && vm.spots.any { !it.active }) HoldPill("Clear the log", vm::clearHistory, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).navigationBarsPadding(), danger = true)
     }
-}
-
-@Composable
-private fun LogRow(s: Spot, modifier: Modifier, onOpen: () -> Unit) = Row(
-    modifier.fillMaxWidth().press(depth = .98f, onClick = onOpen).clip(RoundedCornerShape(22.dp)).background(if (s.active) Ink.accent.copy(alpha = .22f) else Ink.fill).padding(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    val tile = s.garage.headline()
-    if (tile != null) LevelTile(tile.second, 48.dp) else Box(Modifier.size(48.dp).background(Ink.fill, RoundedCornerShape(14.dp)), Alignment.Center) { Glyph(Icon.PIN, Ink.soft, 22.dp) }
-    Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
-        Say(s.garage.rest().ifEmpty { if (tile != null) tile.first else "No garage details" }, weight = 600, size = 16, lines = 1)
-        Say("${s.serial}  ·  ${stamp(s.created)}", size = 13, color = Ink.soft, lines = 1)
-        if (s.garage.notes.isNotBlank()) Say(s.garage.notes, size = 13, color = Ink.faint, lines = 1)
-    }
-    Say(if (s.active) "Parked" else s.foundAt?.let { Readout.age(it - s.created).calm() }.orEmpty(), size = 13, weight = if (s.active) 600 else 400, color = if (s.active) Ink.accentText else Ink.faint, lines = 1)
 }
 
 @Composable
@@ -167,7 +150,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
     val s = vm.spot(id)
     if (s == null) { LaunchedEffect(Unit) { if (vm.here.id == id) vm.back() }; return }
     Page(foot = {
-        if (s.active) Pill("Way back", vm::home, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp)
+        if (s.active) Pill("Way back", vm::toCar, Modifier.fillMaxWidth(), Tone.WHITE, 56.dp)
         else if (vm.active == null) Pill("Point me there", { vm.setDestination(id) }, Modifier.fillMaxWidth(), Tone.ACCENT, 56.dp)
         else HoldPill("Point me there instead", { vm.setDestination(id) }, Modifier.fillMaxWidth(), holding = "Hold to replace ${vm.active!!.serial}", height = 56.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -178,7 +161,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             val tile = s.garage.headline()
             if (tile != null) { LevelTile(tile.second, 84.dp); Spacer(Modifier.width(16.dp)) }
-            Column { Say(s.serial, size = 26, weight = 600); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
+            Column { BasicText(s.serial, style = pixel(if (s.serial.length > 11) 19 else 26)); if (s.name.isNotBlank()) Say(s.number, size = 13, color = Ink.faint); Say(s.garage.rest().ifEmpty { "No more details" }, color = Ink.soft) }
         }
         if (s.garage.notes.isNotBlank()) Say(s.garage.notes, Modifier.padding(top = 12.dp, start = 4.dp), color = Ink.soft)
         if (s.photo != null) Photo(vm.photos, s.photo, 1000, Modifier.padding(top = 16.dp).fillMaxWidth().height(190.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" }.clip(RoundedCornerShape(22.dp)))
@@ -186,6 +169,7 @@ fun RecordPage(vm: WaybackModel, id: Long) {
             CodeText(s.code!!, s.error, Modifier.padding(start = 16.dp, top = 15.dp, bottom = 12.dp), 26)
             CodeKeys(s.lat!!, s.lon!!, s.error, s, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
         }
+        PassGroup(vm, s, null)
         val context = LocalContext.current
         Group("Park card", "A picture of this record to post or send. It leaves out where the car is.") { LinkRow("Share the card", last = true) { shareCard(context, vm, s) } }
         Group("When") {
@@ -240,11 +224,13 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
         }
         Pick("Entrance", g.entrance, site?.doorList().orEmpty().ifEmpty { DOORS }) { set(g.copy(entrance = it)) }
         Entry("Notes", g.notes, "Near the blue lift", notes = true) { set(g.copy(notes = it)) }
+        Entry("Name of this ticket", spot.name, spot.number, Modifier.padding(top = 14.dp), caps = false) { vm.nameTicket(id, it) }
 
         Group("Photo") {
             if (spot.photo != null) Photo(vm.photos, spot.photo, 1000, Modifier.fillMaxWidth().height(170.dp).press(depth = .99f, label = "See the photo") { vm.open(Place.PHOTO, id) }.semantics { contentDescription = "Photo of the spot" })
             else LinkRow("Take a photo of the pillar", last = true) { onPhoto(id) }
         }
+        PassGroup(vm, spot, onPhoto)
         Group("Garage", if (vm.sites.isEmpty()) "Save the places you use a lot. WAYBACK then knows their levels when you park there again." else null) {
             vm.sites.forEach { o -> LinkRow(o.name, if (o.id == site?.id) "Here" else "") { vm.useSite(id, if (o.id == site?.id) null else o.id) } }
             if (site == null) LinkRow("Save this garage", last = true) { vm.open(Place.GARAGE, -id) } else LinkRow("Edit ${site.name}", last = true) { vm.open(Place.GARAGE, site.id) }
@@ -257,7 +243,7 @@ fun NotesPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit, onNotify: (()
             Tight(vm, spot, Modifier.padding(top = 12.dp, start = 4.dp))
         }
         if (spot.active) {
-            Say("Parking ends" + (spot.remindAt?.let { " at ${stamp(it).takeLast(5)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
+            Say("Parking ends" + (spot.remindAt?.let { " at ${vm.clock(it)}" } ?: ""), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), weight = 600, color = Ink.soft)
             val times = listOf("Off" to 0L, "30 min" to 30L, "1 h" to 60L, "2 h" to 120L, "3 h" to 180L, "4 h" to 240L, "6 h" to 360L, "8 h" to 480L)
             Chips(times.map { it.first }, if (spot.remindAt == null) "Off" else times.firstOrNull { it.second == vm.endPick(spot)?.toLong() }?.first.orEmpty(), "Reminder") { pick ->
                 val min = times.firstOrNull { it.first == pick }?.second ?: 0
@@ -285,7 +271,7 @@ private fun Money(vm: WaybackModel, spot: Spot) {
     var money by remember { mutableStateOf(vm.settings.currency) }
     Group("What it costs", (vm.cost(spot)?.let { "${it.replaceFirstChar { c -> c.uppercase() }} so far. " } ?: "") + if (site != null) "Kept with ${site.name}, for next time too. Every hour you start counts." else "Every hour you start counts. Save the garage and it's remembered for next time.") {
         Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
-            Entry("Per hour", price, "10", Modifier.weight(1f), max = 8) { price = it; vm.setRate(spot, com.leanderdlima.wayback.data.Cost.parse(it)) }
+            Entry("Per hour", price, "10", Modifier.weight(1f), max = 8, number = true) { price = it; vm.setRate(spot, com.leanderdlima.wayback.data.Cost.parse(it)) }
             Entry("Currency", money, "AED", Modifier.weight(1f), max = 6) { money = it; vm.configure(vm.settings.copy(currency = it.trim())) }
         }
     }
@@ -304,16 +290,26 @@ fun PhotoPage(vm: WaybackModel, id: Long, onPhoto: (Long) -> Unit) {
     }
 }
 
+/** What was typed has to outlive turning the phone. */
+private val siteSaver = listSaver<Site, Any?>(
+    { listOf(it.id, it.name, it.levels, it.doors, it.clearanceCm, it.notes, it.lat, it.lon, it.rate, it.freeMin) },
+    { Site(it[0] as Long, it[1] as String, it[2] as String, it[3] as String, it[4] as Int?, it[5] as String, it[6] as Double?, it[7] as Double?, it[8] as Double?, it[9] as Int?) },
+)
+private val carSaver = listSaver<Vehicle?, Any?>(
+    { v -> if (v == null) emptyList() else listOf(v.id, v.name, v.plate, v.heightCm, v.bluetooth, v.bluetoothName) },
+    { Vehicle(it[0] as Long, it[1] as String, it[2] as String, it[3] as Int?, it[4] as String?, it[5] as String?) },
+)
+
 /** A positive [id] edits a garage, zero starts an empty one, and a negative one starts from that parking record. */
 @Composable
 fun GaragePage(vm: WaybackModel, id: Long) {
     val from = if (id < 0) vm.spot(-id) else null
-    var s by remember(id) {
+    var s by rememberSaveable(id, stateSaver = siteSaver) {
         mutableStateOf(vm.sites.firstOrNull { it.id == id } ?: Site(name = "", levels = from?.garage?.level.orEmpty(), doors = from?.garage?.entrance.orEmpty(), lat = from?.lat, lon = from?.lon))
     }
-    var price by remember(id) { mutableStateOf(s.rate?.let { com.leanderdlima.wayback.data.Cost.text(it, "").trim() }.orEmpty()) }
-    var free by remember(id) { mutableStateOf(s.freeMin?.toString().orEmpty()) }
-    var height by remember(id) { mutableStateOf(s.clearanceCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty()) }
+    var price by rememberSaveable(id) { mutableStateOf(s.rate?.let { com.leanderdlima.wayback.data.Cost.text(it, "").trim() }.orEmpty()) }
+    var free by rememberSaveable(id) { mutableStateOf(s.freeMin?.toString().orEmpty()) }
+    var height by rememberSaveable(id) { mutableStateOf(s.clearanceCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty()) }
     Page(foot = {
         Pill("Save garage", {
             val key = vm.saveSite(s.copy(name = s.name.trim(), clearanceCm = Clearance.parse(height), rate = com.leanderdlima.wayback.data.Cost.parse(price), freeMin = free.trim().toIntOrNull()?.takeIf { it in 1..1440 }))
@@ -325,11 +321,11 @@ fun GaragePage(vm: WaybackModel, id: Long) {
             Entry("Name", s.name, "Dubai Mall, cinema side", caps = false, max = Limits.NAME) { s = s.copy(name = it) }
             Entry("Levels, in lift order", s.levels, "P3, P2, P1, G", max = 120) { s = s.copy(levels = it) }
             Entry("Entrances", s.doors, "Cinema, Fashion Avenue", caps = false, max = 120) { s = s.copy(doors = it) }
-            Entry("Height limit in metres", height, "2.10", max = 6) { height = it }
+            Entry("Height limit in metres", height, "2.10", max = 6, number = true) { height = it }
             if (height.isNotBlank() && Clearance.parse(height) == null) Say("That isn't a height.", size = 14, color = Ink.alarm)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Entry("${vm.settings.currency} per hour".trim(), price, "10", Modifier.weight(1f), caps = false, max = 8) { price = it }
-                Entry("Free minutes", free, "0", Modifier.weight(1f), max = 4) { free = it }
+                Entry("${vm.settings.currency} per hour".trim(), price, "10", Modifier.weight(1f), caps = false, max = 8, number = true) { price = it }
+                Entry("Free minutes", free, "0", Modifier.weight(1f), max = 4, number = true) { free = it }
             }
             Entry("Notes", s.notes, "Validate the ticket at the desk", notes = true) { s = s.copy(notes = it) }
             Hint(if (s.lat != null) "Recognised within 400 m of ${Readout.lat(s.lat!!)}, ${Readout.lon(s.lon!!)}." else "No position yet, so you pick it by hand.")
@@ -434,9 +430,9 @@ fun MovePage(vm: WaybackModel, id: Long) {
     val baseLat = spot.sensorLat ?: spot.lat!!
     val baseLon = spot.sensorLon ?: spot.lon!!
     val kx = Estimator.METRES * cos(Math.toRadians(baseLat))
-    var east by remember { mutableDoubleStateOf((spot.lon!! - baseLon) * kx) }
-    var north by remember { mutableDoubleStateOf((spot.lat!! - baseLat) * Estimator.METRES) }
-    var zoom by remember { mutableIntStateOf(1) }
+    var east by rememberSaveable { mutableDoubleStateOf((spot.lon!! - baseLon) * kx) }
+    var north by rememberSaveable { mutableDoubleStateOf((spot.lat!! - baseLat) * Estimator.METRES) }
+    var zoom by rememberSaveable { mutableIntStateOf(1) }
     val across = listOf(20f, 50f, 120f)[zoom]
     val lat = baseLat + north / Estimator.METRES
     val lon = baseLon + east / kx
@@ -517,8 +513,8 @@ fun SettingsPage(vm: WaybackModel) {
             LinkRow("Parking", listOf("${vm.vehicles.size} ${if (vm.vehicles.size == 1) "car" else "cars"}", "${vm.sites.size} ${if (vm.sites.size == 1) "garage" else "garages"}").joinToString(", ")) { vm.open(Place.PARKING) }
             LinkRow("This phone", "Sensors, permissions", last = true) { vm.open(Place.PHONE) }
         }
-        Group("Your data", vm.fileResult ?: "${vm.spots.size} records, on this phone only. An export holds everything, your photos and settings too. Anyone who has the file can see where you parked.") {
-            if (vm.spots.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") } }
+        Group("Your data", vm.fileResult ?: "${vm.spots.size} ${if (vm.spots.size == 1) "record" else "records"}, on this phone only. An export holds everything, your photos and settings too. Anyone who has the file can see where you parked.") {
+            if (vm.spots.isNotEmpty() || vm.pins.isNotEmpty() || vm.sites.isNotEmpty() || vm.vehicles.isNotEmpty()) LinkRow("Export") { runCatching { export.launch("wayback-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip") } }
             LinkRow("Import", last = true) { runCatching { import.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/json", "application/octet-stream", "text/plain")) } }
         }
         HoldPill("Erase everything", vm::eraseEverything, Modifier.fillMaxWidth().padding(top = 10.dp), holding = "Hold to erase", danger = true)
@@ -528,8 +524,12 @@ fun SettingsPage(vm: WaybackModel) {
             Split()
             Fact("Internet permission", "None")
             Fact("Accounts, ads, tracking", "None")
-            Fact("Licence", "GPL-3.0")
-            Fact("Fonts", "Inter Tight, Departure Mono", last = true)
+            Fact("Google services", "None")
+            Fact("Licence", "GPL-3.0, open source")
+            Fact("Made with", "Jetpack Compose, ZXing, Plus Codes")
+            Fact("Fonts", "Inter Tight, Departure Mono")
+            val web = LocalContext.current
+            LinkRow("Source code", "Opens your browser", last = true) { runCatching { web.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/LeanderDLima/wayback"))) } }
         }
         Spacer(Modifier.height(30.dp))
     }
@@ -684,20 +684,21 @@ fun ReadingsPage(vm: WaybackModel) {
 fun TouchPage(vm: WaybackModel) {
     val s = vm.settings
     val view = androidx.compose.ui.platform.LocalView.current
+    val hand = androidx.compose.runtime.rememberCoroutineScope()
     Page {
         Group("Strength", "Android's own touch feedback has to be on as well. Its strength slider counts too.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Light", "Medium", "Strong"), s.feel.ordinal, { vm.configure(s.copy(feel = Feel.entries[it])); Touch.confirm(view) }) }
         }
         Group("Try it") {
             LinkRow("Facing your car") { Touch.lock(view) }
-            LinkRow("Arriving") { Touch.arrive(view) }
+            LinkRow("Arriving") { hand.launch { Touch.nearly(view); kotlinx.coroutines.delay(720); Touch.arrive(view) } }
             LinkRow("Passing north") { Touch.point(view, true) }
             LinkRow("Something's not right", last = true) { Touch.unsure(view) }
         }
-        Group("Dial clicks", "What you feel as the dial turns past the mark. North is the heavy one. Silent while Guide by touch is on.") {
+        Group("Dial clicks", "What you feel as the dial turns past the mark. North is the heavy one. Silent while Guide by touch is showing you the way.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "N E S W", "Every 30°"), s.clicks.ordinal, { vm.configure(s.copy(clicks = Clicks.entries[it])) }) }
         }
-        Group("Guide by touch", "Pulses get quicker and harder as you turn towards the car, so you can walk with your eyes up.") {
+        Group("Guide by touch", "Pulses get quicker and harder as you turn towards the car, so you can walk with your eyes up. Only while there is something to point at.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "On"), if (s.touchGuide) 1 else 0, { vm.configure(s.copy(touchGuide = it == 1)) }) }
         }
         Spacer(Modifier.height(30.dp))
@@ -736,7 +737,7 @@ fun DialPage(vm: WaybackModel) {
         }
         Group("Arrow") { Box(Modifier.padding(12.dp)) { Segments(listOf("Ceramic", "Metal", "Colour"), s.finish.ordinal, { vm.configure(s.copy(finish = Finish.entries[it])) }) } }
         Group("Glow") { Box(Modifier.padding(12.dp)) { Segments(listOf("Off", "Soft", "Full"), s.shine.ordinal, { vm.configure(s.copy(shine = Shine.entries[it])) }) } }
-        Group("Sun", "Before you park, the light on the dial is where the sun is, so you can check the compass against the sky. Off leaves a plain compass.") {
+        Group("Sun", "Before you park, the light on the dial is where the sun is, so you can check the compass against the sky. It warms and fades as it sets, and then the moon takes over. Off leaves a plain compass.") {
             Box(Modifier.padding(12.dp)) { Segments(listOf("White", "Yellow", "Off"), s.sun.ordinal, { vm.configure(s.copy(sun = com.leanderdlima.wayback.data.SunLight.entries[it])); motion.showSun() }) }
         }
         Group("Motion", "Calm keeps the arrow flat and steady. Still shows eight fixed directions with nothing moving, and switches on by itself if Android's animations are off.") {
@@ -784,7 +785,7 @@ fun InstrumentsPage(vm: WaybackModel, motion: Motion) {
     val units = vm.settings.units
     val g = vm.guidance
     val f = vm.fix
-    val (title, detail) = Voice.certainty(g, units)
+    val (title, detail) = if (vm.leaving) Voice.justParked else Voice.certainty(g, units)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding()) {
         Say(title, Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() }, size = 24, weight = 600)
         Say(detail, Modifier.padding(start = 4.dp, top = 6.dp), color = Ink.soft)
@@ -858,8 +859,8 @@ private fun Vehicles(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
     var pick by remember { mutableStateOf<List<CarLink.Device>?>(null) }
     val show = { onNotify { pick = CarLink.paired(context) } }
     val askBluetooth = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) show() else pick = emptyList() }
-    var draft by remember { mutableStateOf<Vehicle?>(null) }
-    var height by remember { mutableStateOf("") }
+    var draft by rememberSaveable(stateSaver = carSaver) { mutableStateOf<Vehicle?>(null) }
+    var height by rememberSaveable { mutableStateOf("") }
     fun edit(v: Vehicle) { draft = v; pick = null; height = v.heightCm?.let { Clearance.metres(it).removeSuffix(" M") }.orEmpty() }
     Group("Cars", "Link a car's Bluetooth and WAYBACK asks \"Parked here?\" when you switch it off. It never saves by itself. With its height, and the garage's, it also warns you when it's tight.") {
         vm.vehicles.forEach { v -> LinkRow(v.name, listOfNotNull(v.plate.ifBlank { null }, v.bluetoothName?.let { "Linked" }, v.heightCm?.let { Clearance.metres(it).calm() }).joinToString(", ")) { edit(v) } }
@@ -869,7 +870,7 @@ private fun Vehicles(vm: WaybackModel, onNotify: (() -> Unit) -> Unit) {
             Entry("Name", d.name, "The white one", caps = false, max = Limits.NAME) { draft = d.copy(name = it) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Entry("Plate", d.plate, "Optional", Modifier.weight(1f)) { draft = d.copy(plate = it) }
-                Entry("Height in metres", height, "1.65", Modifier.weight(1f), max = 6) { height = it }
+                Entry("Height in metres", height, "1.65", Modifier.weight(1f), max = 6, number = true) { height = it }
             }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.fill)) {
                 val found = pick
