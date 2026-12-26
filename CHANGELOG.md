@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0 (in beta)
+## 2.2.0
 
 - **It knows you haven't left yet.** After you press Done the car stays in the middle of the dial and it says "Off you go". The arrow starts once you've walked about 20 metres. Before, it could tell you that you had arrived at a car you were still standing next to.
 - **Parking gives you a ticket.** It slides up when you park, and back into the card at the bottom, which carries its number until you're back. When you find the car it comes up once more, shows how long you stayed, and flies off the screen.

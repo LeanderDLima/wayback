@@ -30,9 +30,11 @@ For picking WAYBACK up in a new chat. Read this first, then only the files the t
 
 ## Where things stand (22 December 2026)
 
-**Merged, not released.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1) is in `main`. The latest release is still 2.1.0. None of it has been confirmed on a phone. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
+**Merged first.** [Pull request 1](https://github.com/LeanderDLima/wayback/pull/1) is in `main`. It went out with 2.2.0. The last session's Mac had no Java, so GitHub does the building. Don't merge unless Leander says so.
 
 **On `modern` since then (23 December 2026).** The moon (`core/Moon.kt`, `Sky` decides between sun and moon), a sun that warms and fades, the landing on arrival (`Motion.landed`), softer haptics when unsure (`Touch`, the `haze` argument), the printed ticket (`ui/Printed.kt`). Then a pass over the whole app: `Capture.before` lets Undo restore a retaken position, `settle()` no longer closes pages, `toCar()` drops a place, `Prefs.warned` makes the early parking warning come exactly once, `WatchReceiver` takes "I added 30 min", and `save()` waits before touching the alarm and widget.
+
+**Released.** 2.2.0 (26 December 2026), from `main`, after four betas. To release without breaking the download link: push the tag, create the release with `--prerelease`, wait for the workflow to add the APKs, then `gh release edit <tag> --prerelease=false --latest`.
 
 **Beta.** `v2.2.0-beta.1` to `v2.2.0-beta.4` (24 December 2026) are pre-releases made from `modern`, at Leander's request. The build workflow would publish any tag as the main download, so for a beta create the pre-release right after pushing the tag (`gh release create <tag> --prerelease --verify-tag`); the workflow then only adds the APKs.
 
